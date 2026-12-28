@@ -12,5 +12,7 @@ Multiple audio files can be imported and appended sequentially to an audio track
 
 This is an experimental browser adapter. Embedded video audio, waveforms, automation, effects, fades, mixed-audio export, native Windows/Android adapters and device profiling remain pending.
 
+The Android bridge now reports separate native audio decoder/encoder and video decoder/encoder inventories from `MediaCodecList`. This is capability discovery only: no native audio session, track scheduler, clock synchronization, or Android audio mixer is connected yet. The report is used as the foundation for device-specific codec selection and validation.
+
 
 The timeline render plan now includes `playbackRate` (source frames per timeline frame) for every active layer. Linear, frozen and Bézier curves expose deterministic instantaneous rates. The browser mixer still schedules decoded buffers at their native rate; it does not yet consume this field. Pitch-preserving time-stretch and variable-rate source scheduling remain a separate DSP step, so audio retiming is not advertised as playback-ready yet.
