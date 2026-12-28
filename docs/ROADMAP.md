@@ -51,7 +51,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add-track controls, zoom, playhead-based split for source-ranged clips, keyboard delete and Undo/Redo.
 - [x] Persist timeline command results through the versioned project autosave path.
 - [x] Add track reordering through drag-and-drop labels and reversible core track-order commands.
-- [ ] Add track deletion UI, marker creation, multi-selection and richer track controls.
+- [x] Add confirmed deletion control for empty tracks; tracks containing clips remain protected.
+- [ ] Add safe deletion workflow for tracks containing clips, marker creation, multi-selection and richer track controls.
 - [x] Ripple delete of a clip and its aligned linked companions, plus Roll edit between adjacent source-ranged clips; reversible frame-based commands and drag handle.
 - [ ] Extend Ripple/Roll to preserve every linked group affected by downstream timeline shifts across all tracks.
 - [x] Pixel-aware magnetic snapping to the playhead, other clip edges and existing project markers; Alt bypass and free-move toggle.
