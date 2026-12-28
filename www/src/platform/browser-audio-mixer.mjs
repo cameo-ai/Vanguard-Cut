@@ -38,8 +38,8 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
       const source=audio.createBufferSource(),gain=audio.createGain(),clipPanner=audio.createStereoPanner?.()||null,chain=trackChain(current);source.buffer=buffer;
       gain.gain.value=Math.max(0,Math.min(4,Number.isFinite(current.gain)?current.gain:1));
       source.connect(gain);if(clipPanner){clipPanner.pan.value=Math.max(-1,Math.min(1,Number.isFinite(current.clipPan)?current.clipPan:0));gain.connect(clipPanner);clipPanner.connect(chain.gain);}else gain.connect(chain.gain);
-      const when=audio.currentTime+startLeadSeconds;source.start(when,offset,duration);
-      active.set(current.clipId,{source,gain,clipPanner,mediaId:current.mediaId,trackId:current.trackId,startOffset:offset,startedAt:when});
+      const startedAt=audio.currentTime,when=startedAt+startLeadSeconds;source.start(when,offset,duration);
+      active.set(current.clipId,{source,gain,clipPanner,mediaId:current.mediaId,trackId:current.trackId,startOffset:offset,startedAt});
     }catch(error){try{onError(error,layer);}catch{}}finally{starting.delete(layer.clipId);}
   }
   function reconcile(){if(!playing||!context||context.state!=="running")return;const wanted=desired();
@@ -71,5 +71,6 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   function pause(){if(disposed)return;playing=false;stopAll();}
   function update(plan){assertActive();latestPlan=plan;reconcile();}
   async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();trackNodes.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
-  return {play,pause,update,getWaveform,getLevels,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,playing,contextState:context?.state||"uninitialized"}),dispose};
+  function getClockTimeMs(){assertActive();return (context?.currentTime??0)*1000+startLeadSeconds*1000;}
+  return {play,pause,update,getWaveform,getLevels,getClockTimeMs,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,playing,contextState:context?.state||"uninitialized"}),dispose};
 }
