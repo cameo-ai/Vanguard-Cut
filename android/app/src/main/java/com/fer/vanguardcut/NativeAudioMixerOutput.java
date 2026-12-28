@@ -147,6 +147,7 @@ public final class NativeAudioMixerOutput {
      * scheduling; subsequent producers must enqueue from this frame or later.
      */
     public void resetTimeline(long startFrame) {
+        ensureActive();
         if (startFrame < 0L) throw new IllegalArgumentException("Timeline start frame must not be negative.");
         stop();
         for (int i = 0; i < queues.length; i++) {
