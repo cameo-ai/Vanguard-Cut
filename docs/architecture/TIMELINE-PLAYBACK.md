@@ -36,6 +36,22 @@ The clock is not a decoder clock and does not guarantee audio/video synchronizat
 itself. A platform playback adapter must schedule decoding and audio against a common
 clock, handle dropped frames, and report buffering/device capability.
 
+
+## Canvas compositor adapter
+
+`www/src/platform/canvas-compositor.mjs` adds a Canvas 2D composition boundary.
+It consumes a render plan, resolves each active video layer through an injected
+`resolveVideoFrame` callback, composites drawable frames in track order, applies the
+current color-adjustment filter fields, and paints text layers with basic position,
+font, color and shadow styling. Missing video frames are reported in the result rather
+than crashing the whole frame. Canvas state is restored even when a resolver fails.
+
+This is a rendering primitive, not yet a complete playback preview. The app does not
+currently supply a multi-source decoder/seek cache to the resolver, and the canvas
+adapter is not wired into the visible preview. Text is drawn after video layers in this
+first pass; mixed video/text interleaving by track order is not implemented. Audio
+layers are intentionally not rendered by Canvas 2D and require a separate audio mixer.
+
 ## Current limitations
 
 - No actual multi-source video decoding, GPU/native composition, audio mixing, waveform
