@@ -49,3 +49,8 @@
 
 /* Automatización de audio por clip */
 .audio-automation-controls{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:13px 15px;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}.audio-automation-controls[hidden]{display:none}.audio-automation-controls .audio-controls-heading,.audio-automation-controls .hint,.audio-automation-actions{grid-column:1/-1}.audio-automation-controls label{font-size:10px;color:var(--muted)}.audio-automation-controls output{float:right;color:var(--text)}.audio-automation-controls input{display:block;margin-top:8px}.audio-automation-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:650px){.audio-automation-controls{grid-template-columns:1fr}}
+
+/* Ajuste magnético de la línea de tiempo */
+#toggleSnapping.active{border-color:#7898ff;color:#c8d6ff;background:#202c45}
+.vcut-ruler-marker{position:absolute;top:0;bottom:0;width:1px;background:#f2c96d;z-index:2;pointer-events:none}
+.vcut-ruler-marker:before{content:"";position:absolute;top:0;left:-3px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid #f2c96d}
