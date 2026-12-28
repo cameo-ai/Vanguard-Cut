@@ -157,6 +157,7 @@ function initialize(project) {
       project, sequenceId: sequence.id,
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
+      now: () => audioMixer.getClockTimeMs(),
       onFrame: queueRender,
     });
     setActive(true);
@@ -259,9 +260,28 @@ $("playBtn")?.addEventListener("click", event => {
   if (!active || failed || !controller) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  if (controller.isPlaying) { controller.pause(); audioMixer?.pause(); }
-  else { void audioMixer?.play(); controller.play(); }
-  $("playBtn").textContent = controller.isPlaying ? "Ⅱ" : "▶";
+  if (controller.isPlaying) {
+    controller.pause();
+    audioMixer?.pause();
+    $("playBtn").textContent = "▶";
+    return;
+  }
+  $("playBtn").textContent = "…";
+  void (async () => {
+    try {
+      await audioMixer?.play();
+      if (!active || failed || !controller || controller.isPlaying) return;
+      controller.play();
+      $("playBtn").textContent = "Ⅱ";
+    } catch (error) {
+      const toast = $("toast");
+      if (toast) {
+        toast.textContent = "No se pudo iniciar el audio: " + (error?.message || "error del dispositivo");
+        toast.classList.add("show");
+      }
+      $("playBtn").textContent = "▶";
+    }
+  })();
 }, true);
 
 $("seek")?.addEventListener("input", event => {
