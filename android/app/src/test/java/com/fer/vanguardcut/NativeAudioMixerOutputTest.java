@@ -66,8 +66,8 @@ public class NativeAudioMixerOutputTest {
         FakePcmOutput fake = new FakePcmOutput(2);
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 2, fake);
         try {
-            assertEquals(2, output.enqueueFrames(0, new short[] {1000, 1000, 2000, 2000}, 0, 2));
-            assertEquals(2, output.enqueueFrames(1, new short[] {3000, 3000, 4000, 4000}, 0, 2));
+            assertEquals(2, output.enqueueFramesAt(0, 0L, new short[] {1000, 1000, 2000, 2000}, 0, 2));
+            assertEquals(2, output.enqueueFramesAt(1, 0L, new short[] {3000, 3000, 4000, 4000}, 0, 2));
             output.start();
             assertTrue(fake.wroteBlock.await(2, TimeUnit.SECONDS));
             assertArrayEquals(new short[] {4000, 4000, 6000, 6000}, fake.snapshot());
@@ -82,7 +82,7 @@ public class NativeAudioMixerOutputTest {
         BlockingPcmOutput fake = new BlockingPcmOutput();
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 2, fake);
         try {
-            assertEquals(2, output.enqueueFrames(0, new short[] {100, 100, 200, 200}, 0, 2));
+            assertEquals(2, output.enqueueFramesAt(0, 0L, new short[] {100, 100, 200, 200}, 0, 2));
             output.start();
             assertTrue("worker did not enter PCM write", fake.writeEntered.await(2, TimeUnit.SECONDS));
 
@@ -100,8 +100,8 @@ public class NativeAudioMixerOutputTest {
         FakePcmOutput fake = new FakePcmOutput(8);
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 2, 2, fake);
         try {
-            assertEquals(2, output.enqueueFrames(0, new short[] {1, 2, 3, 4, 5, 6}, 0, 3));
-            assertEquals(0, output.enqueueFrames(0, new short[] {7, 8}, 0, 1));
+            assertEquals(2, output.enqueueFramesAt(0, 0L, new short[] {1, 2, 3, 4, 5, 6}, 0, 3));
+            assertEquals(0, output.enqueueFramesAt(0, 2L, new short[] {7, 8}, 0, 1));
         } finally {
             output.release();
         }
@@ -113,7 +113,7 @@ public class NativeAudioMixerOutputTest {
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 2, 2, fake);
         try {
             try {
-                output.enqueueFrames(1, new short[] {1, 2}, 0, 1);
+                output.enqueueFramesAt(1, 0L, new short[] {1, 2}, 0, 1);
                 fail("Expected invalid track index to be rejected.");
             } catch (IllegalArgumentException expected) {
                 assertTrue(expected.getMessage().contains("Track"));
