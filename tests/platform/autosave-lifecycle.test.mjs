@@ -45,3 +45,67 @@ test('desktop close is not acknowledged when autosave flush fails', async () => 
   assert.deepEqual(errors, [{ error: failure, reason: 'desktop-window-close' }]);
   harness.cleanup();
 });
+
+test('desktop close waits for an already-running background flush', async () => {
+  let visibilityHandler;
+  let resolveFlush;
+  let calls = 0;
+  let closeHandler;
+  let confirmations = 0;
+  const documentRef = {
+    visibilityState: 'hidden',
+    addEventListener(name, callback) { if (name === 'visibilitychange') visibilityHandler = callback; },
+    removeEventListener() {},
+  };
+  const desktopBridge = {
+    onFlushBeforeClose(callback) { closeHandler = callback; return () => {}; },
+    confirmFlushComplete() { confirmations++; },
+  };
+  const coordinator = {
+    flush() {
+      calls++;
+      return new Promise(resolve => { resolveFlush = resolve; });
+    },
+  };
+  const cleanup = bindAutosaveLifecycle({
+    coordinator, desktopBridge, documentRef, windowRef: null,
+  });
+  visibilityHandler();
+  assert.equal(calls, 1);
+  const closing = closeHandler();
+  await Promise.resolve();
+  assert.equal(confirmations, 0);
+  resolveFlush();
+  await closing;
+  assert.equal(calls, 1);
+  assert.equal(confirmations, 1);
+  cleanup();
+});
+
+test('desktop close does not acknowledge a failed background flush', async () => {
+  let visibilityHandler;
+  let closeHandler;
+  let confirmations = 0;
+  const failure = new Error('background flush failed');
+  const documentRef = {
+    visibilityState: 'hidden',
+    addEventListener(name, callback) { if (name === 'visibilitychange') visibilityHandler = callback; },
+    removeEventListener() {},
+  };
+  const desktopBridge = {
+    onFlushBeforeClose(callback) { closeHandler = callback; return () => {}; },
+    confirmFlushComplete() { confirmations++; },
+  };
+  const coordinator = { async flush() { throw failure; } };
+  const errors = [];
+  const cleanup = bindAutosaveLifecycle({
+    coordinator, desktopBridge, documentRef, windowRef: null,
+    onError(error, reason) { errors.push({ error, reason }); },
+  });
+  visibilityHandler();
+  await closeHandler();
+  assert.equal(confirmations, 0);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].error, failure);
+  cleanup();
+});
