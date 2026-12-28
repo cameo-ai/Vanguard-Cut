@@ -45,9 +45,12 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 
 ## Stage 4 — Multi-track timeline and preview
 
-- Multiple video, audio, text and graphics tracks.
-- Clip selection, snapping, zoom, ripple/roll edits, markers and track controls.
-- Frame-accurate preview scheduling and compositing.
+- [x] Initial timeline rendering for video, audio, text and graphics track types.
+- [x] Clip selection, drag/drop repositioning and same-type cross-track moves.
+- [x] Add-track controls, zoom, playhead-based split for source-ranged clips, keyboard delete and Undo/Redo.
+- [x] Persist timeline command results through the versioned project autosave path.
+- [ ] Track deletion/reordering UI, snapping, ripple/roll edits, markers and richer track controls.
+- [ ] Frame-accurate preview scheduling, audio waveforms and compositing.
 
 ## Stage 5 — Native platform engines
 
