@@ -1,5 +1,8 @@
 package com.fer.vanguardcut;
 
+import android.graphics.Bitmap;
+import android.media.MediaMetadataRetriever;
+import android.util.Base64;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaExtractor;
@@ -14,6 +17,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Locale;
 
@@ -111,6 +115,92 @@ public class VanguardMediaEnginePlugin extends Plugin {
         } finally {
             extractor.release();
         }
+    }
+
+
+    @PluginMethod
+    public void decodeVideoFrame(PluginCall call) {
+        String source = call.getString("uri");
+        Long requestedTime = call.getLong("timeUs");
+        Integer requestedWidth = call.getInt("maxWidth");
+        Integer requestedHeight = call.getInt("maxHeight");
+        Integer requestedQuality = call.getInt("quality");
+        long timeUs = requestedTime == null ? 0L : requestedTime;
+        int maxWidth = requestedWidth == null ? 1280 : requestedWidth;
+        int maxHeight = requestedHeight == null ? 720 : requestedHeight;
+        int quality = requestedQuality == null ? 82 : requestedQuality;
+
+        if (source == null || source.trim().isEmpty()) {
+            call.reject("A content:// or file:// media URI is required.");
+            return;
+        }
+        Uri uri = Uri.parse(source);
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme))) {
+            call.reject("Only app-accessible content:// and file:// media URIs are supported.");
+            return;
+        }
+        if (timeUs < 0L || maxWidth < 64 || maxWidth > 4096 ||
+            maxHeight < 64 || maxHeight > 4096 || quality < 50 || quality > 90) {
+            call.reject("Invalid frame time, dimensions, or JPEG quality.");
+            return;
+        }
+
+        getBridge().executeOnThreadPool(() -> {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            Bitmap original = null;
+            Bitmap scaled = null;
+            try {
+                if ("content".equalsIgnoreCase(scheme)) {
+                    retriever.setDataSource(getContext(), uri);
+                } else {
+                    String path = uri.getPath();
+                    if (path == null || path.isEmpty()) {
+                        call.reject("The file URI does not contain a path.");
+                        return;
+                    }
+                    retriever.setDataSource(path);
+                }
+                original = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (original == null) {
+                    call.reject("Android could not decode a video frame at the requested time.");
+                    return;
+                }
+                float scale = Math.min(1f, Math.min(
+                    (float) maxWidth / original.getWidth(),
+                    (float) maxHeight / original.getHeight()
+                ));
+                int width = Math.max(1, Math.round(original.getWidth() * scale));
+                int height = Math.max(1, Math.round(original.getHeight() * scale));
+                scaled = (width == original.getWidth() && height == original.getHeight())
+                    ? original : Bitmap.createScaledBitmap(original, width, height, true);
+
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                    call.reject("Android could not encode the decoded video frame.");
+                    return;
+                }
+                byte[] bytes = output.toByteArray();
+                if (bytes.length > 8 * 1024 * 1024) {
+                    call.reject("The decoded frame exceeds the 8 MB transfer limit.");
+                    return;
+                }
+                JSObject result = new JSObject();
+                result.put("uri", source);
+                result.put("timeUs", timeUs);
+                result.put("width", width);
+                result.put("height", height);
+                result.put("mimeType", "image/jpeg");
+                result.put("dataBase64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+                call.resolve(result);
+            } catch (IOException | RuntimeException error) {
+                call.reject("Android could not decode this video frame: " + error.getMessage(), error);
+            } finally {
+                if (scaled != null && scaled != original) scaled.recycle();
+                if (original != null) original.recycle();
+                retriever.release();
+            }
+        });
     }
 
     private static void copyInteger(MediaFormat source, JSObject target, String key, String outputKey) {
