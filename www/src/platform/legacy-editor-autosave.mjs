@@ -43,6 +43,7 @@ export async function connectLegacyEditorAutosave({
   let currentProjectPath = null;
   let disposed = false;
   let currentMedia = null;
+  let loadedDuration = 0;
   let coordinator;
   let unbindLifecycle = () => {};
   const listeners = [];
@@ -51,7 +52,7 @@ export async function connectLegacyEditorAutosave({
     projectId,
     name: element('projectName')?.value || 'Mi primer vídeo',
     aspect: element('aspect')?.value || '9:16',
-    duration: Number(element('video')?.duration) || 0,
+    duration: Math.max(Number(element('video')?.duration) || 0, loadedDuration),
     trimStart: (Number(element('trimStart')?.value) || 0) / 10,
     trimEnd: (Number(element('trimEnd')?.value) || 0) / 10,
     media: currentMedia,
@@ -125,6 +126,7 @@ export async function connectLegacyEditorAutosave({
   listen(element('videoInput'), 'change', event => {
     const file = event.target?.files?.[0];
     if (!file) return;
+    loadedDuration = 0;
     currentMedia = { name: file.name, type: file.type, size: file.size, lastModified: file.lastModified };
     markDirty();
   });
@@ -195,6 +197,7 @@ export async function connectLegacyEditorAutosave({
     documentRef.querySelectorAll('[data-filter]').forEach(button => button.classList.toggle('selected', button.dataset.filter === (effects.filter || 'none')));
     const durationFrames = videoClip?.durationFrames || 0;
     const fps = project.settings.frameRate.numerator / project.settings.frameRate.denominator;
+    loadedDuration = Math.max(0, ...project.sequences.flatMap(sequence => sequence.tracks.flatMap(track => track.clips.map(clip => ((clip.sourceOutFrame ?? clip.durationFrames ?? 0) / fps)))));
     const start = (videoClip?.sourceInFrame || 0) / fps;
     const end = (videoClip?.sourceOutFrame || 0) / fps;
     setValue('trimStart', Math.round(start * 10));
