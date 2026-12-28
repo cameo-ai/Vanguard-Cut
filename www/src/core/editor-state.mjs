@@ -339,7 +339,6 @@ export function applyEditorCommand(state, command) {
       break;
     }
     default:
-    default:
       throw new TypeError("Unsupported editor command: " + String(command.type));
   }
 
