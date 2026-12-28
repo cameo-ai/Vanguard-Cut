@@ -116,6 +116,12 @@ export async function connectLegacyEditorAutosave({
     saveProjectAs().catch(error => onError(error, 'save-project'));
   });
   listen(element('openProjectBtn'), 'click', () => element('openProjectInput')?.click());
+  const recentProjectsButton = element('recentProjectsBtn');
+  if (recentProjectsButton && globalThis.Capacitor?.isNativePlatform?.() && typeof storageAdapter?.listProjects === 'function') {
+    recentProjectsButton.hidden = false;
+    listen(recentProjectsButton, 'click', () => showRecentProjects().catch(error => onError(error, 'list-projects')));
+  }
+  listen(element('closeRecentProjects'), 'click', () => element('recentProjectsModal')?.classList.add('hidden'));
   listen(element('openProjectInput'), 'change', event => {
     const file = event.target?.files?.[0];
     if (!file) return;
@@ -226,6 +232,57 @@ export async function connectLegacyEditorAutosave({
     const result = applyProject(project);
     onStatus('Proyecto abierto correctamente');
     return result;
+  };
+
+  const showRecentProjects = async () => {
+    const modal = element('recentProjectsModal');
+    const list = element('recentProjectsList');
+    if (!modal || !list || typeof storageAdapter.listProjects !== 'function') return;
+    list.replaceChildren();
+    const loading = documentRef.createElement('p');
+    loading.textContent = 'Buscando proyectos…';
+    list.append(loading);
+    modal.classList.remove('hidden');
+    const projects = await storageAdapter.listProjects();
+    list.replaceChildren();
+    if (!projects.length) {
+      const empty = documentRef.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'Todavía no hay proyectos guardados en este dispositivo.';
+      list.append(empty);
+      return;
+    }
+    for (const project of projects) {
+      const button = documentRef.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary full';
+      button.style.textAlign = 'left';
+      button.style.display = 'block';
+      button.style.marginTop = '9px';
+      const title = documentRef.createElement('strong');
+      title.textContent = project.name;
+      const detail = documentRef.createElement('small');
+      detail.style.display = 'block';
+      detail.style.color = 'var(--muted)';
+      detail.style.marginTop = '5px';
+      detail.textContent = project.updatedAt ? 'Modificado: ' + new Date(project.updatedAt).toLocaleString() : project.path;
+      button.append(title, detail);
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const saved = await storageAdapter.readProject(project.path);
+          const parsed = parseProject(saved.contents);
+          applyProject(parsed);
+          currentProjectPath = saved.path;
+          modal.classList.add('hidden');
+          onStatus('Proyecto abierto · revisa los medios vinculados');
+        } catch (error) {
+          button.disabled = false;
+          onError(error, 'open-recent-project');
+        }
+      });
+      list.append(button);
+    }
   };
 
   return Object.freeze({
