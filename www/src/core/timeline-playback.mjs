@@ -1,4 +1,4 @@
-import { evaluateClipSourceFrame } from "./time-remap.mjs";
+import { evaluateClipPlaybackRate, evaluateClipSourceFrame } from "./time-remap.mjs";
 import { createFrameRate, framesToSeconds, secondsToFrames } from "./timebase.mjs";
 
 /**
@@ -40,6 +40,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
         timelineFrame: frame,
         offsetFrames,
         sourceFrame,
+        playbackRate: evaluateClipPlaybackRate(clip, offsetFrames),
         sourceTimeSeconds: sourceFrame * rate.denominator / rate.numerator,
         mediaId: clip.mediaId ?? null,
       };
