@@ -21,7 +21,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
   const textLayers = [];
   const audioLayers = [];
   const audioTracks = sequence.tracks.filter(track => track.type === "audio");
-  const hasSoloAudioTrack = audioTracks.some(track => track.solo === true);
+  const hasSoloAudioTrack = audioTracks.some(track => track.solo === true && track.muted !== true && track.enabled !== false);
 
   sequence.tracks.forEach((track, trackIndex) => {
     if (track.enabled === false) return;
