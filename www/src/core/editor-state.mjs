@@ -343,7 +343,7 @@ export function applyEditorCommand(state, command) {
       assertEditableTrack(track);
       const linkedGroupId = typeof target.linkedGroupId === "string" ? target.linkedGroupId : null;
       const linked = linkedGroupId
-        ? sequence.tracks.flatMap(item => item.clips.filter(clip => clip.linkedGroupId === linkedGroupId).map(clip => ({ track: item, clip })))
+        ? findLinkedClips(sequence, linkedGroupId)
         : [{ track, clip: target }];
       if (!linked.some(item => item.clip.id === target.id)) throw new RangeError("Ripple target is not part of its linked group.");
       for (const item of linked) {
@@ -353,32 +353,69 @@ export function applyEditorCommand(state, command) {
         }
       }
       const removedByTrack = new Map();
+      const removedIds = new Set();
       for (const item of linked) {
         const list = removedByTrack.get(item.track.id) || [];
         list.push(item.clip);
         removedByTrack.set(item.track.id, list);
+        removedIds.add(item.clip.id);
       }
       const duration = target.durationFrames;
-      const start = target.timelineStartFrame;
-      const end = start + duration;
-      const inverseCommands = [];
-      for (const [trackId, removedClips] of removedByTrack) {
+      const end = target.timelineStartFrame + duration;
+      const queue = [];
+      for (const [trackId] of removedByTrack) {
         const affectedTrack = findTrack(sequence, trackId);
-        const removedIds = new Set(removedClips.map(clip => clip.id));
-        const shifted = affectedTrack.clips.filter(clip => !removedIds.has(clip.id) && clip.timelineStartFrame >= end);
-        for (const clip of shifted) {
-          clip.timelineStartFrame -= duration;
+        for (const clip of affectedTrack.clips) {
+          if (!removedIds.has(clip.id) && clip.timelineStartFrame >= end) queue.push({ track: affectedTrack, clip });
+        }
+      }
+      const shiftedIds = new Set();
+      const shiftedGroups = new Set();
+      const shiftedTracks = new Set();
+      const inverseCommands = [];
+      while (queue.length) {
+        const item = queue.shift();
+        const clip = item.clip;
+        if (removedIds.has(clip.id) || shiftedIds.has(clip.id)) continue;
+        assertEditableTrack(item.track);
+        const groupId = typeof clip.linkedGroupId === "string" ? clip.linkedGroupId : null;
+        if (groupId && !shiftedGroups.has(groupId)) {
+          shiftedGroups.add(groupId);
+          const companions = findLinkedClips(sequence, groupId);
+          for (const companion of companions) {
+            assertEditableTrack(companion.track);
+            if (companion.clip.timelineStartFrame !== clip.timelineStartFrame ||
+                companion.clip.durationFrames !== clip.durationFrames) {
+              throw new Error("Linked clips must share the same timeline range before ripple propagation.");
+            }
+            if (!removedIds.has(companion.clip.id) && !shiftedIds.has(companion.clip.id)) {
+              queue.push(companion);
+            }
+          }
+          const representative = companions.find(companion => !removedIds.has(companion.clip.id));
+          if (representative) inverseCommands.unshift({
+            type: "move-clip", sequenceId: sequence.id, trackId: representative.track.id,
+            clipId: representative.clip.id, timelineStartFrame: representative.clip.timelineStartFrame,
+          });
+        } else if (!groupId) {
           inverseCommands.unshift({
-            type: "move-clip", sequenceId: sequence.id, trackId,
-            clipId: clip.id, timelineStartFrame: clip.timelineStartFrame + duration,
+            type: "move-clip", sequenceId: sequence.id, trackId: item.track.id,
+            clipId: clip.id, timelineStartFrame: clip.timelineStartFrame,
           });
         }
+        clip.timelineStartFrame -= duration;
+        shiftedIds.add(clip.id);
+        shiftedTracks.add(item.track.id);
+      }
+      for (const [trackId, removedClips] of removedByTrack) {
+        const affectedTrack = findTrack(sequence, trackId);
         for (const clip of removedClips) {
           affectedTrack.clips.splice(affectedTrack.clips.findIndex(item => item.id === clip.id), 1);
           inverseCommands.push({ type: "insert-clip", sequenceId: sequence.id, trackId, clip });
         }
         affectedTrack.clips.sort(compareClips);
       }
+      for (const trackId of shiftedTracks) findTrack(sequence, trackId).clips.sort(compareClips);
       inverse = { type: "batch", commands: inverseCommands };
       break;
     }
