@@ -125,3 +125,56 @@ test("resolves fallback playhead seconds with the rational sequence frame rate",
   assert.equal(resolvePlayheadFrame(null, -2, project), 0);
   assert.throws(() => resolvePlayheadFrame(null, 0, null), /project with a frame rate/);
 });
+
+
+test("applies audio solo, mute and enabled-track filtering without affecting video", () => {
+  const project = fixture();
+  const sequence = project.sequences[0];
+  const firstAudio = sequence.tracks.find(track => track.type === "audio");
+  firstAudio.solo = true;
+  const secondAudio = {
+    id: "audio-secondary", name: "Audio 2", type: "audio",
+    enabled: true, muted: false, solo: false, gain: 1, pan: 0,
+    clips: [{ id: "a2", mediaId: "media-a2", timelineStartFrame: 10,
+      sourceInFrame: 0, sourceOutFrame: 60, durationFrames: 60 }],
+  };
+  sequence.tracks.push(secondAudio);
+  let plan = createTimelineRenderPlan(project, 25);
+  assert.deepEqual(plan.audioLayers.map(layer => layer.clipId), ["a1"]);
+  assert.equal(plan.videoLayers.length, 1);
+
+  firstAudio.muted = true;
+  plan = createTimelineRenderPlan(project, 25);
+  assert.deepEqual(plan.audioLayers.map(layer => layer.clipId), ["a2"]);
+
+  firstAudio.muted = false;
+  firstAudio.solo = false;
+  secondAudio.enabled = false;
+  plan = createTimelineRenderPlan(project, 25);
+  assert.deepEqual(plan.audioLayers.map(layer => layer.clipId), ["a1"]);
+});
+
+test("combines clip fades and frame-based gain and pan automation in audio layers", () => {
+  const project = fixture();
+  const audio = project.sequences[0].tracks.find(track => track.type === "audio");
+  const clip = audio.clips[0];
+  clip.fadeInSeconds = 1;
+  clip.fadeOutSeconds = 1;
+  clip.automationGain = [
+    { frame: 0, value: 0.5, interpolation: "linear" },
+    { frame: 60, value: 1 },
+  ];
+  clip.automationPan = [
+    { frame: 0, value: -1, interpolation: "linear" },
+    { frame: 60, value: 1 },
+  ];
+
+  const plan = createTimelineRenderPlan(project, 25);
+  const layer = plan.audioLayers[0];
+  const elapsed = 15 * 1001 / 30000;
+  const duration = 60 * 1001 / 30000;
+  const fade = Math.min(1, elapsed, duration - elapsed);
+  const automatedGain = 0.5 + (1 - 0.5) * (15 / 60);
+  assert.ok(Math.abs(layer.gain - 0.5 * fade * automatedGain) < 1e-12);
+  assert.ok(Math.abs(layer.clipPan - (-1 + 2 * 15 / 60)) < 1e-12);
+});
