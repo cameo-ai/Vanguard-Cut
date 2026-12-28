@@ -80,3 +80,35 @@ test("recovery is not offered when no valid generation is newer",()=>{
   const result=findRecoverableSnapshot({primaryRevision:7,candidates:[{revision:7,contents},{revision:8,contents:"bad"}]});
   assert.equal(result.status,"no-newer-recovery");
 });
+
+
+test("explicit flush saves a new project even before its first edit",async()=>{
+  const h=makeHarness();
+  assert.equal(h.coordinator.getState().dirty,true);
+  await h.coordinator.flush();
+  assert.equal(h.writes.filter(w=>w.kind==="recovery").length,1);
+  assert.equal(h.writes.filter(w=>w.kind==="project").length,1);
+  assert.equal(h.coordinator.getState().dirty,false);
+});
+
+test("changing the project destination triggers a save without another edit",async()=>{
+  const scheduler=new FakeScheduler(); let path="/projects/first.vcut";
+  const project=createProject({id:"save-as-project"}); const writes=[];
+  const storage={
+    async writeRecoveryAtomic(record){writes.push({kind:"recovery",...record});},
+    async writeProjectAtomic(record){writes.push({kind:"project",...record});},
+  };
+  const coordinator=createAutosaveCoordinator({
+    getProject:()=>project,getProjectPath:()=>path,storage,scheduler,
+    debounceMs:10,checkpointMs:100,now:()=>new Date(scheduler.now).toISOString(),
+  });
+  coordinator.markDirty(); await coordinator.flush();
+  const initialRecoveryCount=writes.filter(w=>w.kind==="recovery").length;
+  path="/projects/renamed.vcut";
+  assert.equal(coordinator.getState().dirty,true);
+  await coordinator.flush();
+  assert.equal(writes.filter(w=>w.kind==="recovery").length,initialRecoveryCount);
+  assert.equal(writes.filter(w=>w.kind==="project").length,2);
+  assert.equal(writes.at(-1).path,"/projects/renamed.vcut");
+  assert.equal(coordinator.getState().dirty,false);
+});
