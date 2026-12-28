@@ -675,8 +675,10 @@ export class EditorHistory {
 
   undo() {
     if (!this.canUndo) return this.#state;
-    const entry = this.#undo.pop();
+    // Apply before removing the entry: a failed inverse must remain retryable.
+    const entry = this.#undo[this.#undo.length - 1];
     const result = applyEditorCommand(this.#state, entry.inverse);
+    this.#undo.pop();
     this.#state = result.state;
     this.#redo.push(entry);
     return this.#state;
@@ -684,8 +686,10 @@ export class EditorHistory {
 
   redo() {
     if (!this.canRedo) return this.#state;
-    const entry = this.#redo.pop();
+    // Keep the redo entry until the original command has been applied successfully.
+    const entry = this.#redo[this.#redo.length - 1];
     const result = applyEditorCommand(this.#state, entry.command);
+    this.#redo.pop();
     this.#state = result.state;
     this.#undo.push(entry);
     if (this.#undo.length > this.#limit) this.#undo.shift();
