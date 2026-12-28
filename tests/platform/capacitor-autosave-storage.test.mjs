@@ -6,6 +6,7 @@ function createMemoryFilesystem() {
   const files = new Map();
   const directories = new Set();
   let failRenameTo = null;
+  let missingReadError = null;
   const key = options => options.path;
   return {
     Directory: { Data: 'DATA' },
@@ -15,7 +16,10 @@ function createMemoryFilesystem() {
       files.set(path, data);
     },
     async readFile(options) {
-      if (!files.has(key(options))) throw new Error('File does not exist');
+      if (!files.has(key(options))) {
+        if (missingReadError) throw missingReadError;
+        throw new Error('File does not exist');
+      }
       return { data: files.get(key(options)) };
     },
     async rename({ from, to }) {
@@ -30,6 +34,7 @@ function createMemoryFilesystem() {
       files.delete(from);
     },
     failNextRenameTo(path) { failRenameTo = path; },
+    setMissingReadError(error) { missingReadError = error; },
     async readdir({ path }) {
       if (!directories.has(path) && ![...files.keys()].some(file => file.startsWith(path + '/'))) {
         throw new Error('Directory does not exist');
@@ -145,4 +150,24 @@ test('Android project listing recovers a backup left by an interrupted app shutd
   assert.equal(projects[0].name, 'Recovered after restart');
   assert.equal(filesystem.files.has('VanguardCut/projects/restart.vcut.previous'), false);
   assert.equal((await storage.readProject(path)).contents, contents);
+});
+
+test('Android adapter recognizes Capacitor missing-file codes even with a generic message', async () => {
+  const filesystem = createMemoryFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const path = 'projects/coded-missing.vcut';
+  const contents = project('coded-missing-project', 'Recovered from coded backup');
+  await storage.writeProjectAtomic({ projectId: 'coded-missing-project', revision: 1, path, contents });
+
+  await filesystem.rename({
+    from: 'VanguardCut/projects/coded-missing.vcut',
+    to: 'VanguardCut/projects/coded-missing.vcut.previous',
+    directory: 'DATA',
+    toDirectory: 'DATA',
+  });
+  filesystem.setMissingReadError({ message: 'Filesystem operation failed', code: 'OS-PLUG-FILE-0008' });
+
+  const saved = await storage.readProject(path);
+  assert.equal(saved.contents, contents);
+  assert.equal(filesystem.files.has('VanguardCut/projects/coded-missing.vcut.previous'), false);
 });
