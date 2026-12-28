@@ -40,7 +40,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
         timelineFrame: frame,
         offsetFrames,
         sourceFrame,
-        sourceTimeSeconds: framesToSeconds(sourceFrame, rate),
+        sourceTimeSeconds: sourceFrame * rate.denominator / rate.numerator,
         mediaId: clip.mediaId ?? null,
       };
 
