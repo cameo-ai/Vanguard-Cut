@@ -1,6 +1,7 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
 import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
+import { createRetimingInspector } from "./retiming-inspector.mjs";
 
 const $ = id => document.getElementById(id);
 const video = $("video");
@@ -339,7 +340,19 @@ function render() {
   updateHistoryButtons();
   updateAudioInspector();
   updateAudioTrackInspector();
+  renderRetimingInspector?.();
 }
+const renderRetimingInspector = createRetimingInspector({
+  container: $("audioTrackControls") || $(".trim-controls"),
+  getSelection: () => {
+    if (!history || !selected) return null;
+    const track = activeSequence(history.state).tracks.find(item => item.id === selected.trackId);
+    const clip = track?.clips.find(item => item.id === selected.clipId);
+    return track && clip ? { track, clip } : null;
+  },
+  getFps: frameRate,
+  execute,
+});
 function selectedAudioClip() {
   if(!history||!selected)return null;
   const track=activeSequence(history.state).tracks.find(x=>x.id===selected.trackId);
