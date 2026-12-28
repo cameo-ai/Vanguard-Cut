@@ -196,7 +196,7 @@ test("ripple delete refuses to modify linked locked or disabled tracks", () => {
   const history = new EditorHistory(state);
   history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked",0,20), linkedGroupId:"pair" } });
   history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked",0,20), linkedGroupId:"pair" } });
-  audio.locked = true;
+  history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").locked = true;
   assert.throws(() => history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "video-linked" }), /locked/);
   assert.equal(history.state.project.sequences[0].tracks.find(item=>item.id==="video-track").clips.length,1);
 });
