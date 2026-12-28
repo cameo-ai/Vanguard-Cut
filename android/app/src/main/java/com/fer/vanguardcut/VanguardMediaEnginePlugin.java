@@ -88,6 +88,9 @@ public class VanguardMediaEnginePlugin extends Plugin {
             if (playbackThread != null && playbackThread.isAlive()) {
                 throw new IllegalStateException("Native audio playback is already active for this decoder session.");
             }
+            if (inputEos || "completed".equals(playbackState)) {
+                throw new IllegalStateException("Seek the decoder session before starting playback again.");
+            }
             if (manager == null) throw new IllegalStateException("Android audio focus service is unavailable.");
             AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
