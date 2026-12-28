@@ -1,3 +1,4 @@
+import { validateClipTimeRemap } from "./time-remap.mjs";
 /**
  * Platform-neutral editing state and reversible timeline commands.
  * All timeline positions and durations are integer frames.
@@ -456,6 +457,21 @@ export function applyEditorCommand(state, command) {
       }
       for (const trackId of shiftedTracks) findTrack(sequence, trackId).clips.sort(compareClips);
       inverse = { type: "batch", commands: inverseCommands };
+      break;
+    }
+    case "set-clip-retiming": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      const previous = clone(clip.timeRemap ?? null);
+      if (command.timeRemap == null) delete clip.timeRemap;
+      else {
+        const candidate = { ...clip, timeRemap: clone(command.timeRemap) };
+        const errors = validateClipTimeRemap(candidate);
+        if (errors.length) throw new RangeError(errors.join(" "));
+        clip.timeRemap = candidate.timeRemap;
+      }
+      inverse = { type: "set-clip-retiming", sequenceId: sequence.id, trackId: track.id,
+        clipId: clip.id, timeRemap: previous };
       break;
     }
     case "roll-edit": {
