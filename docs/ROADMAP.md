@@ -26,7 +26,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add cross-track clip moves, reversible track ordering, explicit clip link/unlink commands and group-aware synchronized moves with undo/redo.
 - [x] Add timeline multi-selection and explicit selected-clip link/unlink controls.
 - [x] Add atomic multi-selection Ripple Delete with one undo/redo entry and downstream linked-group propagation across tracks.
-- [ ] Add multi-selection move, linked-group-aware Roll editing and retiming commands.
+- [x] Add atomic multi-selection movement with linked-companion propagation and exact Undo/Redo.
+- [ ] Add retiming commands.
 
 ## Stage 3 — Media library and project persistence
 
@@ -58,7 +59,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [ ] Add safe deletion workflow for tracks containing clips, marker creation and richer track controls.
 - [x] Ripple delete of a clip and its aligned linked companions, plus Roll edit between adjacent source-ranged clips; reversible frame-based commands and drag handle.
 - [x] Extend Ripple Delete to preserve every linked group affected by downstream timeline shifts across all tracks.
-- [ ] Extend Roll Edit to synchronize linked groups across tracks.
+- [x] Extend Roll Edit to synchronize adjacent linked audio/video pairs across tracks with atomic validation and reversible history.
 - [x] Pixel-aware magnetic snapping to the playhead, other clip edges and existing project markers; Alt bypass and free-move toggle.
 - [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
 - [x] Add a Canvas 2D compositor adapter for ordered video layers, basic color filters and text overlays (decoder injection remains external).
