@@ -51,7 +51,7 @@ public class NativePcm16ConverterTest {
         );
 
         assertEquals(2, frames);
-        assertArrayEquals(new short[] {-32767, 32767, 0, 32767}, output);
+        assertArrayEquals(new short[] {-32768, 32767, 0, 32767}, output);
     }
 
     @Test
