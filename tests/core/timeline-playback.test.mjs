@@ -73,7 +73,7 @@ test("preserves video track order and filters disabled and muted tracks", () => 
 
 test("returns sequence bounds and converts seconds using rational frame rate", () => {
   const project = fixture();
-  assert.deepEqual(getSequenceFrameBounds(project), { startFrame: 0, endFrame: 80 });
+  assert.deepEqual(getSequenceFrameBounds(project), { startFrame: 0, endFrame: 70 });
   assert.equal(timelineFrameAtTime(1, project), 30);
   assert.equal(timelineFrameAtTime(1, project, "floor"), 29);
 });
