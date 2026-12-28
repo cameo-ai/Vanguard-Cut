@@ -1,5 +1,6 @@
 import { createAutosaveCoordinator } from '../core/autosave-coordinator.mjs';
 import { buildEditorProjectSnapshot } from '../core/editor-project-snapshot.mjs';
+import { calculateMediaSha256, isValidSha256 } from '../core/media-integrity.mjs';
 import { parseProject, serializeProject } from '../core/project-model.mjs';
 import { createPlatformAutosaveStorage } from './desktop-autosave-storage.mjs';
 import { bindAutosaveLifecycle } from './autosave-lifecycle.mjs';
@@ -150,16 +151,41 @@ export async function connectLegacyEditorAutosave({
     onStatus('Selecciona el archivo original para volver a vincularlo');
     element('videoInput')?.click();
   });
-  listen(element('videoInput'), 'change', event => {
+  listen(element('videoInput'), 'change', async event => {
     const file = event.target?.files?.[0];
     if (!file) return;
-    const isRelinking = Boolean(currentMedia?.needsRelink);
-    loadedDuration = 0;
-    currentMedia = { name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, needsRelink: false };
-    const relinkButton = element('relinkMediaBtn');
-    if (relinkButton) relinkButton.hidden = true;
-    if (isRelinking) onStatus('Vídeo vinculado · guardando cambios');
-    markDirty();
+    const previous = currentMedia;
+    const isRelinking = Boolean(previous?.needsRelink);
+    try {
+      const sha256 = await calculateMediaSha256(file);
+      const expected = isValidSha256(previous?.expectedSha256) ? previous.expectedSha256.toLowerCase() : null;
+      const matches = !expected || expected === sha256;
+      if (expected && !matches) {
+        const confirmReplacement = windowRef?.confirm;
+        const accepted = typeof confirmReplacement === 'function'
+          ? confirmReplacement.call(windowRef, 'El archivo seleccionado no coincide con la huella SHA-256 del medio original. ¿Quieres usarlo como reemplazo?')
+          : false;
+        if (!accepted) {
+          onStatus('El archivo no coincide · no se vinculó');
+          event.target.value = '';
+          return;
+        }
+      }
+      loadedDuration = 0;
+      currentMedia = {
+        name: file.name, type: file.type, size: file.size, lastModified: file.lastModified,
+        sha256, expectedSha256: sha256, needsRelink: false,
+      };
+      const relinkButton = element('relinkMediaBtn');
+      if (relinkButton) relinkButton.hidden = true;
+      onStatus(expected && matches ? 'Identidad del vídeo verificada · guardando' : expected ? 'Vídeo reemplazado · nueva identidad guardada' : 'Vídeo importado · huella SHA-256 guardada');
+      markDirty();
+    } catch (error) {
+      currentMedia = previous;
+      onError(error, 'hash-media-file');
+    } finally {
+      event.target.value = '';
+    }
   });
   listen(element('video'), 'loadedmetadata', markDirty);
   listen(element('muteBtn'), 'click', () => queueMicrotask(markDirty));
@@ -233,6 +259,8 @@ export async function connectLegacyEditorAutosave({
       type: project.media[0].mimeType,
       size: project.media[0].size,
       lastModified: project.media[0].lastModified,
+      sha256: project.media[0].source?.sha256 || null,
+      expectedSha256: project.media[0].source?.sha256 || null,
       needsRelink: true,
     } : null;
     const relinkButton = element('relinkMediaBtn');
