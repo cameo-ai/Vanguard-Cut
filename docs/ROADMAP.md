@@ -27,10 +27,11 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 
 - Multi-file import, metadata extraction, thumbnails and media relinking.
 - Versioned .vcut project files and portable .vcutpkg packaging.
-- Implement intelligent autosave: 1.5-second debounce after meaningful edits,
-  durable safety checkpoint at least every 30 seconds while dirty, lifecycle flushes,
-  and recovery offers after unexpected termination.
-- Add atomic/transactional persistence, bounded recovery generations and corruption tests.
+- [x] Implement the platform-neutral autosave coordinator: 1.5-second debounce,
+  30-second dirty checkpoint, serialized revision writes and retryable failure state.
+- [x] Add recovery-candidate validation that ignores corrupt/incompatible snapshots.
+- [ ] Implement durable atomic storage adapters, lifecycle flush wiring, recovery UI,
+  bounded generation retention and platform corruption tests.
 
 ## Stage 4 — Multi-track timeline and preview
 

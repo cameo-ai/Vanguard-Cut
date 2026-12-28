@@ -1,7 +1,6 @@
 # Vanguard-Cut autosave and crash recovery
 
-Status: approved product behavior and implementation contract. The mechanisms below are
-specified for implementation; they are not yet wired into the editor.
+Status: approved behavior. The platform-neutral coordinator and recovery-candidate validator are implemented; editor integration and durable platform storage adapters remain pending.
 
 ## Goals
 
@@ -86,6 +85,12 @@ Report storage-full, permission-revoked and I/O errors visibly without discardin
   and compact metadata are included.
 - Provide a user-visible recovery status and a way to discard stale recovery data after
   the project is safely opened.
+
+## Core implementation
+
+`www/src/core/autosave-coordinator.mjs` provides a platform-neutral coordinator with configurable scheduling, debounced saves, dirty safety checkpoints, serialized revision writes, retryable dirty state after failures, and recovery candidate validation. The injected storage adapter is responsible for durable atomic writes. The core does not import Electron, Capacitor, filesystem or browser storage APIs.
+
+The current implementation is intentionally not connected to the legacy editor. A platform adapter must implement `writeRecoveryAtomic` and may implement `writeProjectAtomic`; it must honor the crash-safe write protocol above.
 
 ## Required tests
 

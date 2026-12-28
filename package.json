@@ -11,7 +11,8 @@
     "android:sync": "cap sync android",
     "android:open": "cap open android",
     "desktop": "electron .",
-    "desktop:build": "electron-builder"
+    "desktop:build": "electron-builder",
+    "test": "node --test tests/core/*.test.mjs"
   },
   "build": {
     "appId": "com.fer.vanguardcut",
