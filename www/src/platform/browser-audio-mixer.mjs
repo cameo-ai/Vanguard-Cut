@@ -88,7 +88,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
       for(let i=0;i<bars;i++){const from=Math.floor(i*length/bars),to=Math.max(from+1,Math.floor((i+1)*length/bars));let peak=0;
         for(let c=0;c<channels;c++){const data=buffer.getChannelData(c);for(let j=from;j<Math.min(to,length);j++)peak=Math.max(peak,Math.abs(data[j]||0));}
         peaks[i]=Math.round(Math.min(1,peak)*1000)/1000;}return peaks;})();
-    waveforms.set(key,task);try{return await task;}catch(error){waveforms.delete(key);throw error;}
+    waveforms.set(key,task);try{const peaks=await task;if(!peaks)waveforms.delete(key);return peaks;}catch(error){waveforms.delete(key);throw error;}
   }
   function getLevels(){
     const levels={};
