@@ -61,3 +61,10 @@ The Android JVM suite now includes ring-buffer bounds, wraparound, offsets, back
 **Producer contract:** all source queues must represent the same output timeline cursor. A producer must enqueue silence for timeline gaps; it must not simply omit silent intervals, or later samples would be interpreted at the wrong timeline position. This mixer is the block-DSP stage only. It is not yet connected to decoder output, timeline scheduling, or a shared `AudioTrack` worker, and therefore does not yet enable synchronized multi-track playback.
 
 The plugin destruction callback now closes all outstanding decoder sessions. A released session is idempotently released and rejects subsequent playback, decode reads, and seeks. Android CI runs JVM unit tests before APK assembly.
+
+
+## Shared native AudioTrack output worker
+
+`NativeAudioMixerOutput` now owns the single-output worker contract: a fixed set of per-track bounded queues, one reusable timeline mixer, one reusable output block, partial-write handling, pause/resume/stop/release, and surfaced worker errors. `AndroidAudioTrackOutput` is the Android PCM16 stereo `AudioTrack` adapter. The worker accepts a `PcmOutput` interface so its backpressure and partial-write behavior can be tested without audio hardware.
+
+This is the shared output stage, but it is not yet wired to `AudioDecoderSession` or the timeline scheduler. Its producers must supply stereo PCM16 in a common sample-rate domain and preserve timeline alignment, including silence for gaps. Audio focus arbitration and the master A/V clock must be moved to the shared output owner before replacing the current per-decoder AudioTrack path.
