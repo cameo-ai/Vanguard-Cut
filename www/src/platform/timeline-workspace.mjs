@@ -185,7 +185,7 @@ function render() {
             const ctx = waveform.getContext("2d"), mid = waveform.height / 2;
             ctx.fillStyle = "rgba(224,255,242,.82)";
             const gap = 1, barWidth = Math.max(1, waveform.width / peaks.length - gap);
-            peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(waveform.height-4));ctx.fillRect(index*(waveform.width/peaks.length),mid-h/2,barWidth,h);});
+            peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(waveform.height-4));ctx.fillRect(index*(waveform.width/peaks.length),mid-h/2,barWidth,h);});drawAudioAutomationOverlay(waveform, clip);
           }).catch(()=>{}).finally(()=>waveformJobs.delete(jobKey));
         }
         drawAudioAutomationOverlay(waveform, clip);
