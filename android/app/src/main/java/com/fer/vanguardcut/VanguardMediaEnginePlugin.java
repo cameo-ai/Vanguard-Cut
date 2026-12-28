@@ -69,6 +69,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
         private volatile String playbackState = "idle";
         private volatile String playbackError;
         private volatile AudioTrack audioTrack;
+        // Opt-in path: the shared native mixer writes the samples. AudioTrack still owns pause, focus and clock.
+        private boolean useNativeMixer;
+        private NativeAudioMixerCoordinator mixer;
+        private short[] conversionBuffer;
+        private long mixerCursorFrame;
         private Thread playbackThread;
         private long playbackStartedAtUs;
         private long playbackBaseTimeUs;
@@ -85,7 +90,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             this.channelCount = channelCount;
         }
 
-        synchronized JSObject startPlayback(AudioManager manager) {
+        synchronized JSObject startPlayback(AudioManager manager, boolean nativeMixer) {
             if (released) throw new IllegalStateException("The Android audio decoder session has been released.");
             if (playbackThread != null && playbackThread.isAlive()) {
                 throw new IllegalStateException("Native audio playback is already active for this decoder session.");
@@ -117,6 +122,8 @@ public class VanguardMediaEnginePlugin extends Plugin {
             playbackState = "preparing";
             playbackStartedAtUs = 0L;
             totalFramesWritten = 0L;
+            useNativeMixer = nativeMixer;
+            mixerCursorFrame = 0L;
             playbackThread = new Thread(this::runPlayback, "Vanguard-Audio-" + trackIndex);
             playbackThread.start();
             JSObject result = new JSObject();
@@ -252,6 +259,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                                 output.position(info.offset);
                                 output.limit(info.offset + info.size);
                                 if (current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING && !playbackPaused) current.play();
+                                if (useNativeMixer) writeThroughMixer(output);
                                 int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
                                     (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
                                 while (output.hasRemaining() && playbackRequested.get()) {
@@ -282,6 +290,14 @@ public class VanguardMediaEnginePlugin extends Plugin {
 
                 if ("draining".equals(playbackState)) {
                     AudioTrack current = audioTrack;
+                    if (mixer != null) {
+                        while ("draining".equals(playbackState) && !mixer.isDrained()) {
+                            checkMixer();
+                            Thread.sleep(5);
+                        }
+                        checkMixer();
+                        totalFramesWritten = mixer.getWrittenFrames();
+                    }
                     if (current != null) {
                         while ("draining".equals(playbackState) &&
                             (current.getPlaybackHeadPosition() & 0xffffffffL) < totalFramesWritten) {
@@ -308,8 +324,57 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 }
                 if (!"error".equals(playbackState) && !"completed".equals(playbackState) &&
                     !"interrupted".equals(playbackState)) playbackState = "stopped";
+                releaseMixer();
                 releaseAudioFocus();
             }
+        }
+
+        private void writeThroughMixer(ByteBuffer output) throws InterruptedException {
+            if (mixer == null) throw new IllegalStateException("The native audio mixer was not configured by the decoder.");
+            int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
+                (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
+            int frameBytes = bytesPerSample * channelCount;
+            int offset = output.position();
+            while (offset < output.limit() && playbackRequested.get()) {
+                checkMixer();
+                int accepted = mixer.enqueueDecodedPcm(0, mixerCursorFrame, output, offset, output.limit() - offset,
+                    sampleRate, channelCount, pcmEncoding, conversionBuffer, 0, conversionBuffer.length / 2);
+                if (accepted == 0) Thread.sleep(2);
+                offset += accepted * frameBytes;
+                mixerCursorFrame += accepted;
+            }
+            // Everything was handed to the mixer, so the direct AudioTrack loop has nothing left to write.
+            output.position(output.limit());
+        }
+
+        private void checkMixer() {
+            String error = mixer.getLastError();
+            if (error != null) throw new IllegalStateException("Native audio mixer failed: " + error);
+        }
+
+        private void releaseMixer() {
+            NativeAudioMixerCoordinator current = mixer;
+            mixer = null;
+            if (current == null) return;
+            try { current.release(); } catch (RuntimeException ignored) {}
+        }
+
+        private void startMixer() {
+            conversionBuffer = new short[4096 * 2];
+            mixer = new NativeAudioMixerCoordinator(sampleRate, 1, Math.max(4096, sampleRate / 4), 1024,
+                new NativeAudioMixerOutput.PcmOutput() {
+                    // The session controls the track state, so the mixer must not override a pause.
+                    @Override public void play() {}
+                    @Override public void pause() {}
+                    @Override public void flush() {}
+                    @Override public void release() {}
+                    @Override public int write(short[] samples, int sampleOffset, int sampleCount) {
+                        AudioTrack track = audioTrack;
+                        return track == null ? 0 :
+                            track.write(samples, sampleOffset, sampleCount, AudioTrack.WRITE_BLOCKING);
+                    }
+                });
+            mixer.start();
         }
 
         private synchronized void configureAudioTrack(MediaFormat format) {
@@ -326,8 +391,14 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 pcmEncoding != AudioFormat.ENCODING_PCM_FLOAT) {
                 throw new IllegalStateException("The decoded PCM encoding is not supported by the native audio output.");
             }
-            int channelMask = channelCount == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
-            int minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, pcmEncoding);
+            if (useNativeMixer && mixer != null) {
+                throw new IllegalStateException("The native audio mixer does not support a format change during playback.");
+            }
+            // The mixer always produces stereo PCM16.
+            int trackEncoding = useNativeMixer ? AudioFormat.ENCODING_PCM_16BIT : pcmEncoding;
+            int channelMask = !useNativeMixer && channelCount == 1
+                ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
+            int minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, trackEncoding);
             if (minBuffer <= 0) throw new IllegalStateException("Android rejected the decoded PCM output format.");
             AudioTrack previous = audioTrack;
             AudioTrack next = new AudioTrack.Builder()
@@ -338,7 +409,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 .setAudioFormat(new AudioFormat.Builder()
                     .setSampleRate(sampleRate)
                     .setChannelMask(channelMask)
-                    .setEncoding(pcmEncoding)
+                    .setEncoding(trackEncoding)
                     .build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(minBuffer * 2)
@@ -350,6 +421,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             audioTrack = next;
             if (previous != null) previous.release();
             if (!playbackPaused) next.play();
+            if (useNativeMixer) startMixer();
         }
 
         synchronized JSObject readChunk(int maxBytes) {
@@ -782,10 +854,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
             call.reject("The Android audio decoder session does not exist or has been closed.");
             return;
         }
+        boolean nativeMixer = Boolean.TRUE.equals(call.getBoolean("useNativeMixer", false));
         getBridge().execute(() -> {
             try {
                 AudioManager manager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
-                JSObject result = session.startPlayback(manager);
+                JSObject result = session.startPlayback(manager, nativeMixer);
                 result.put("sessionId", sessionId);
                 call.resolve(result);
             } catch (Exception error) {
