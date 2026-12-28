@@ -8,10 +8,14 @@ import android.util.Base64;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodec;
 import android.media.AudioFormat;
+import android.media.AudioAttributes;
+import android.media.AudioTrack;
+import android.media.AudioTimestamp;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -52,6 +56,13 @@ public class VanguardMediaEnginePlugin extends Plugin {
         int pcmEncoding = AudioFormat.ENCODING_PCM_16BIT;
         boolean inputEos;
         boolean outputEos;
+        private final AtomicBoolean playbackRequested = new AtomicBoolean(false);
+        private volatile boolean playbackPaused;
+        private volatile String playbackState = "idle";
+        private volatile String playbackError;
+        private volatile AudioTrack audioTrack;
+        private Thread playbackThread;
+        private long playbackStartedAtUs;
 
         AudioDecoderSession(MediaExtractor extractor, MediaCodec codec, String mimeType,
                             int trackIndex, int sampleRate, int channelCount) {
@@ -63,7 +74,188 @@ public class VanguardMediaEnginePlugin extends Plugin {
             this.channelCount = channelCount;
         }
 
+        synchronized JSObject startPlayback() {
+            if (playbackThread != null && playbackThread.isAlive()) {
+                throw new IllegalStateException("Native audio playback is already active for this decoder session.");
+            }
+            playbackRequested.set(true);
+            playbackPaused = false;
+            playbackError = null;
+            playbackState = "preparing";
+            playbackStartedAtUs = 0L;
+            playbackThread = new Thread(this::runPlayback, "Vanguard-Audio-" + trackIndex);
+            playbackThread.start();
+            JSObject result = new JSObject();
+            result.put("state", playbackState);
+            result.put("trackIndex", trackIndex);
+            return result;
+        }
+
+        synchronized JSObject setPlaybackPaused(boolean paused) {
+            if (playbackThread == null || !playbackThread.isAlive()) {
+                throw new IllegalStateException("Native audio playback is not active.");
+            }
+            playbackPaused = paused;
+            AudioTrack current = audioTrack;
+            if (current != null) {
+                if (paused) current.pause();
+                else current.play();
+            }
+            playbackState = paused ? "paused" : (current == null ? "preparing" : "playing");
+            notifyAll();
+            JSObject result = new JSObject();
+            result.put("state", playbackState);
+            return result;
+        }
+
+        synchronized JSObject playbackClock() {
+            JSObject result = new JSObject();
+            result.put("state", playbackState);
+            result.put("sampleRate", sampleRate);
+            result.put("channelCount", channelCount);
+            if (playbackError != null) result.put("error", playbackError);
+            AudioTrack current = audioTrack;
+            if (current != null && sampleRate > 0) {
+                AudioTimestamp timestamp = new AudioTimestamp();
+                if (current.getTimestamp(timestamp)) {
+                    result.put("positionUs", (long) ((timestamp.framePosition * 1000000.0) / sampleRate));
+                    result.put("timestampNanoTime", timestamp.nanoTime);
+                    result.put("timestampValid", true);
+                } else {
+                    result.put("positionUs", (long) ((current.getPlaybackHeadPosition() & 0xffffffffL) * 1000000.0 / sampleRate));
+                    result.put("timestampValid", false);
+                }
+            } else {
+                result.put("positionUs", playbackStartedAtUs);
+                result.put("timestampValid", false);
+            }
+            return result;
+        }
+
+        private void runPlayback() {
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            try {
+                while (playbackRequested.get()) {
+                    synchronized (this) {
+                        while (playbackPaused && playbackRequested.get()) wait();
+                        if (!playbackRequested.get()) break;
+                        if (!inputEos) {
+                            int inputIndex = codec.dequeueInputBuffer(10000);
+                            if (inputIndex >= 0) {
+                                ByteBuffer input = codec.getInputBuffer(inputIndex);
+                                if (input == null) throw new IllegalStateException("Decoder input buffer is unavailable.");
+                                input.clear();
+                                int sampleSize = extractor.readSampleData(input, 0);
+                                if (sampleSize < 0) {
+                                    codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                    inputEos = true;
+                                } else {
+                                    long pts = Math.max(0L, extractor.getSampleTime());
+                                    codec.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0);
+                                    extractor.advance();
+                                }
+                            }
+                        }
+                    }
+
+                    int outputIndex = codec.dequeueOutputBuffer(info, 10000);
+                    if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        configureAudioTrack(codec.getOutputFormat());
+                        continue;
+                    }
+                    if (outputIndex >= 0) {
+                        try {
+                            AudioTrack current = audioTrack;
+                            if (info.size > 0) {
+                                if (current == null) throw new IllegalStateException("Audio output format was not configured by the decoder.");
+                                ByteBuffer output = codec.getOutputBuffer(outputIndex);
+                                if (output == null) throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
+                                output.position(info.offset);
+                                output.limit(info.offset + info.size);
+                                if (!playbackPaused && current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) current.play();
+                                while (output.hasRemaining() && playbackRequested.get()) {
+                                    if (playbackPaused) {
+                                        synchronized (this) {
+                                            while (playbackPaused && playbackRequested.get()) wait();
+                                        }
+                                        continue;
+                                    }
+                                    int written = current.write(output, output.remaining(), AudioTrack.WRITE_BLOCKING);
+                                    if (written < 0) throw new IllegalStateException("AudioTrack write failed with code " + written);
+                                    if (written == 0) Thread.yield();
+                                }
+                                playbackStartedAtUs = info.presentationTimeUs;
+                            }
+                            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                playbackState = "completed";
+                                playbackRequested.set(false);
+                            } else if (!playbackPaused) {
+                                playbackState = "playing";
+                            }
+                        } finally {
+                            codec.releaseOutputBuffer(outputIndex, false);
+                        }
+                    }
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                if (playbackRequested.get()) {
+                    playbackError = "Native audio playback was interrupted.";
+                    playbackState = "error";
+                }
+            } catch (Exception error) {
+                playbackError = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                playbackState = "error";
+                playbackRequested.set(false);
+            } finally {
+                AudioTrack current = audioTrack;
+                if (current != null) {
+                    try { current.pause(); } catch (RuntimeException ignored) {}
+                    try { current.flush(); } catch (RuntimeException ignored) {}
+                }
+                if (!"error".equals(playbackState) && !"completed".equals(playbackState)) playbackState = "stopped";
+            }
+        }
+
+        private synchronized void configureAudioTrack(MediaFormat format) {
+            if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+            if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                pcmEncoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING);
+            }
+            if (sampleRate < 8000 || sampleRate > 192000 || (channelCount != 1 && channelCount != 2)) {
+                throw new IllegalStateException("This Android audio output currently supports 8–192 kHz mono or stereo PCM only.");
+            }
+            int channelMask = channelCount == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
+            int minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, pcmEncoding);
+            if (minBuffer <= 0) throw new IllegalStateException("Android rejected the decoded PCM output format.");
+            AudioTrack previous = audioTrack;
+            AudioTrack next = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(channelMask)
+                    .setEncoding(pcmEncoding)
+                    .build())
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(Math.max(minBuffer * 2, sampleRate * channelCount))
+                .build();
+            if (next.getState() != AudioTrack.STATE_INITIALIZED) {
+                next.release();
+                throw new IllegalStateException("Android could not initialize the native audio output.");
+            }
+            audioTrack = next;
+            if (previous != null) previous.release();
+            if (!playbackPaused) next.play();
+        }
+
         synchronized JSObject readChunk(int maxBytes) {
+            if (playbackThread != null && playbackThread.isAlive()) {
+                throw new IllegalStateException("PCM diagnostic reads cannot run while native AudioTrack playback is active.");
+            }
             JSObject result = new JSObject();
             if (outputEos) {
                 result.put("dataBase64", "");
@@ -148,13 +340,40 @@ public class VanguardMediaEnginePlugin extends Plugin {
         }
 
         synchronized void seekTo(long timeUs) {
+            playbackRequested.set(false);
+            playbackPaused = false;
+            notifyAll();
+            AudioTrack current = audioTrack;
+            audioTrack = null;
+            if (current != null) {
+                try { current.pause(); } catch (RuntimeException ignored) {}
+                try { current.flush(); } catch (RuntimeException ignored) {}
+                current.release();
+            }
             extractor.seekTo(timeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             codec.flush();
             inputEos = false;
             outputEos = false;
+            playbackState = "idle";
+            playbackStartedAtUs = timeUs;
         }
 
         synchronized void release() {
+            playbackRequested.set(false);
+            playbackPaused = false;
+            notifyAll();
+            AudioTrack current = audioTrack;
+            audioTrack = null;
+            if (current != null) {
+                try { current.pause(); } catch (RuntimeException ignored) {}
+                try { current.flush(); } catch (RuntimeException ignored) {}
+                try { current.release(); } catch (RuntimeException ignored) {}
+            }
+            Thread worker = playbackThread;
+            if (worker != null && worker != Thread.currentThread()) {
+                worker.interrupt();
+                try { worker.join(500); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
             try { codec.stop(); } catch (RuntimeException ignored) {}
             try { codec.release(); } catch (RuntimeException ignored) {}
             try { extractor.release(); } catch (RuntimeException ignored) {}
@@ -410,6 +629,58 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 }
             }
         });
+    }
+
+    @PluginMethod
+    public void startAudioPlayback(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        AudioDecoderSession session = sessionId == null ? null : audioDecoderSessions.get(sessionId);
+        if (session == null) {
+            call.reject("The Android audio decoder session does not exist or has been closed.");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                JSObject result = session.startPlayback();
+                result.put("sessionId", sessionId);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Android native audio playback could not start: " + error.getMessage(), error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setAudioPlaybackPaused(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        Boolean paused = call.getBoolean("paused");
+        AudioDecoderSession session = sessionId == null ? null : audioDecoderSessions.get(sessionId);
+        if (session == null || paused == null) {
+            call.reject("A valid decoder session ID and paused flag are required.");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                JSObject result = session.setPlaybackPaused(paused);
+                result.put("sessionId", sessionId);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Android native audio playback control failed: " + error.getMessage(), error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getAudioPlaybackClock(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        AudioDecoderSession session = sessionId == null ? null : audioDecoderSessions.get(sessionId);
+        if (session == null) {
+            call.reject("The Android audio decoder session does not exist or has been closed.");
+            return;
+        }
+        JSObject result = session.playbackClock();
+        result.put("sessionId", sessionId);
+        call.resolve(result);
     }
 
     @PluginMethod
