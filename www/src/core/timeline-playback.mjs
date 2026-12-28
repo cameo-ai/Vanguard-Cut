@@ -1,0 +1,106 @@
+import { createFrameRate, framesToSeconds, secondsToFrames } from "./timebase.mjs";
+
+/**
+ * Evaluate a sequence at one exact timeline frame.
+ *
+ * The result is a deterministic render plan, not a renderer: platform adapters
+ * consume the ordered video/text/audio layers and resolve media IDs to sources.
+ * Track order is preserved (later video tracks are composited above earlier ones).
+ */
+export function createTimelineRenderPlan(project, frame, sequenceId = project?.sequences?.[0]?.id) {
+  assertProject(project);
+  assertFrame(frame);
+  const sequence = project.sequences.find(item => item.id === sequenceId);
+  if (!sequence) throw new RangeError("Sequence does not exist.");
+
+  const rate = createFrameRate(
+    project.settings?.frameRate?.numerator,
+    project.settings?.frameRate?.denominator,
+  );
+  const videoLayers = [];
+  const textLayers = [];
+  const audioLayers = [];
+
+  sequence.tracks.forEach((track, trackIndex) => {
+    if (track.enabled === false) return;
+    for (const clip of track.clips) {
+      const start = clip.timelineStartFrame;
+      const end = start + clip.durationFrames;
+      if (frame < start || frame >= end) continue;
+
+      const offsetFrames = frame - start;
+      const sourceFrame = (clip.sourceInFrame ?? 0) + offsetFrames;
+      const base = {
+        clipId: clip.id,
+        trackId: track.id,
+        trackIndex,
+        timelineFrame: frame,
+        offsetFrames,
+        sourceFrame,
+        sourceTimeSeconds: framesToSeconds(sourceFrame, rate),
+        mediaId: clip.mediaId ?? null,
+      };
+
+      if (track.type === "video") {
+        videoLayers.push({ ...base, effects: clone(clip.effects ?? []) });
+      } else if (track.type === "text") {
+        textLayers.push({
+          ...base,
+          content: String(clip.content ?? ""),
+          style: clone(clip.style ?? {}),
+        });
+      } else if (track.type === "audio" && track.muted !== true && clip.muted !== true) {
+        audioLayers.push({
+          ...base,
+          gain: Number.isFinite(clip.gain) ? clip.gain : 1,
+          source: clip.source ?? null,
+        });
+      }
+    }
+  });
+
+  return {
+    sequenceId: sequence.id,
+    frame,
+    frameRate: rate,
+    timeSeconds: framesToSeconds(frame, rate),
+    videoLayers,
+    textLayers,
+    audioLayers,
+  };
+}
+
+/** Convert a media-clock time to the nearest timeline frame using the project's rational rate. */
+export function timelineFrameAtTime(seconds, project, rounding = "nearest") {
+  assertProject(project);
+  return secondsToFrames(seconds, project.settings.frameRate, rounding);
+}
+
+/** Return the half-open timeline bounds [startFrame, endFrame) of a sequence. */
+export function getSequenceFrameBounds(project, sequenceId = project?.sequences?.[0]?.id) {
+  assertProject(project);
+  const sequence = project.sequences.find(item => item.id === sequenceId);
+  if (!sequence) throw new RangeError("Sequence does not exist.");
+  let endFrame = 0;
+  for (const track of sequence.tracks) {
+    for (const clip of track.clips) {
+      endFrame = Math.max(endFrame, clip.timelineStartFrame + clip.durationFrames);
+    }
+  }
+  return { startFrame: 0, endFrame };
+}
+
+function assertProject(project) {
+  if (!project || !project.settings?.frameRate || !Array.isArray(project.sequences)) {
+    throw new TypeError("A project with a frame rate and sequences is required.");
+  }
+}
+function assertFrame(frame) {
+  if (!Number.isSafeInteger(frame) || frame < 0) {
+    throw new RangeError("Timeline frame must be a non-negative safe integer.");
+  }
+}
+function clone(value) {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value));
+}
