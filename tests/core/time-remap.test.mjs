@@ -64,3 +64,23 @@ test("linear segments ignore Bézier tangents and retain linear mapping", () => 
   assert.equal(evaluateClipSourceFrame(item, 15), 12);
   assert.deepEqual(validateClipTimeRemap(item), []);
 });
+
+test("rejects remap curves that exceed the original source-out boundary", () => {
+  const item = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 31 },
+  ]);
+  assert.match(validateClipTimeRemap(item).join(" "), /exceeds the clip source-out frame/);
+});
+
+test("rejects invalid source bounds before accepting a remap", () => {
+  const item = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 30 },
+  ]);
+  item.sourceInFrame = 4.5;
+  assert.match(validateClipTimeRemap(item).join(" "), /non-negative integer source-in/);
+  item.sourceInFrame = 0;
+  item.sourceOutFrame = 0;
+  assert.match(validateClipTimeRemap(item).join(" "), /source-out frame greater than source-in/);
+});
