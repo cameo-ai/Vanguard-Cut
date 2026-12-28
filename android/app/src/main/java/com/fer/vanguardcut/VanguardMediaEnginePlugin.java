@@ -229,7 +229,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             return;
         }
 
-        getBridge().executeOnThreadPool(() -> {
+        getBridge().execute(() -> {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             Bitmap original = null;
             Bitmap scaled = null;
