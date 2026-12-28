@@ -57,7 +57,7 @@ function updateHistoryButtons() {
   $("undoEdit").disabled = !history?.canUndo;
   $("redoEdit").disabled = !history?.canRedo;
   $("splitAtPlayhead").disabled = !selected || selectedClips.length > 1;
-  $("rippleDeleteSelected").disabled = !selected || selectedClips.length > 1;
+  $("rippleDeleteSelected").disabled = !history || selectedClips.length === 0 && !selected;
   const linkButton = $("linkSelectedClips");
   if (linkButton) linkButton.disabled = selectedClips.length < 2;
   const selectedGroups = new Set(selectedClips.map(ref => allClips(history.state).find(item => item.clip.id === ref.clipId)?.clip.linkedGroupId).filter(Boolean));
@@ -426,10 +426,26 @@ function unlinkSelectedClips() {
   execute({ type: "unlink-clips", linkedGroupId: [...groups][0] });
 }
 function rippleDeleteSelected() {
-  if (!history || !selected || selectedClips.length > 1) return;
-  const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
-  if (!item) return;
-  execute({ type:"ripple-delete", trackId:item.track.id, clipId:item.clip.id });
+  if (!history) return;
+  const clips = allClips(history.state);
+  const refs = selectedClips.length ? selectedClips : (selected ? [selected] : []);
+  const seen = new Set();
+  const targets = refs.map(ref => clips.find(item => item.clip.id === ref.clipId))
+    .filter(Boolean)
+    .filter(item => {
+      const key = item.clip.linkedGroupId
+        ? "group:" + item.clip.linkedGroupId
+        : "clip:" + item.track.id + ":" + item.clip.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => b.clip.timelineStartFrame - a.clip.timelineStartFrame);
+  if (!targets.length) return;
+  const commands = targets.map(item => ({
+    type: "ripple-delete", trackId: item.track.id, clipId: item.clip.id,
+  }));
+  execute(commands.length === 1 ? commands[0] : { type: "batch", commands });
 }
 function splitSelected() {
   if (!history || !selected) return;
@@ -519,10 +535,7 @@ document.addEventListener("keydown", event => {
     redo();
   } else if ((event.key === "Delete" || event.key === "Backspace") && selected && history) {
     event.preventDefault();
-    execute({ type: "ripple-delete", trackId: selected.trackId, clipId: selected.clipId });
-    selected = null;
-    selectedClips = [];
-    render();
+    rippleDeleteSelected();
   }
 });
 
