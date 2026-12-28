@@ -153,31 +153,44 @@ public class VanguardMediaEnginePlugin extends Plugin {
 
     @PluginMethod
     public void getCapabilities(PluginCall call) {
-        JSArray decoders = new JSArray();
-        JSArray encoders = new JSArray();
+        JSArray videoDecoders = new JSArray();
+        JSArray videoEncoders = new JSArray();
+        JSArray audioDecoders = new JSArray();
+        JSArray audioEncoders = new JSArray();
         MediaCodecList codecList = new MediaCodecList(MediaCodecList.ALL_CODECS);
 
         for (MediaCodecInfo codec : codecList.getCodecInfos()) {
             for (String supportedType : codec.getSupportedTypes()) {
-                if (!supportedType.toLowerCase(Locale.ROOT).startsWith("video/")) continue;
+                String mimeType = supportedType.toLowerCase(Locale.ROOT);
+                boolean video = mimeType.startsWith("video/");
+                boolean audio = mimeType.startsWith("audio/");
+                if (!video && !audio) continue;
                 JSObject entry = new JSObject();
                 entry.put("name", codec.getName());
-                entry.put("mimeType", supportedType.toLowerCase(Locale.ROOT));
+                entry.put("mimeType", mimeType);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     entry.put("hardwareAccelerated", codec.isHardwareAccelerated());
                     entry.put("softwareOnly", codec.isSoftwareOnly());
                     entry.put("vendor", codec.isVendor());
                 }
-                if (codec.isEncoder()) encoders.put(entry);
-                else decoders.put(entry);
+                if (audio) {
+                    if (codec.isEncoder()) audioEncoders.put(entry);
+                    else audioDecoders.put(entry);
+                } else if (codec.isEncoder()) {
+                    videoEncoders.put(entry);
+                } else {
+                    videoDecoders.put(entry);
+                }
             }
         }
 
         JSObject result = new JSObject();
         result.put("platform", "android");
         result.put("apiLevel", Build.VERSION.SDK_INT);
-        result.put("videoDecoders", decoders);
-        result.put("videoEncoders", encoders);
+        result.put("videoDecoders", videoDecoders);
+        result.put("videoEncoders", videoEncoders);
+        result.put("audioDecoders", audioDecoders);
+        result.put("audioEncoders", audioEncoders);
         call.resolve(result);
     }
 
