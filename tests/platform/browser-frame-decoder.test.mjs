@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBrowserFrameDecoder } from "../../www/src/platform/browser-frame-decoder.mjs";
 
-function harness({ width = 16, height = 9, duration = 20 } = {}) {
+function harness({ width = 16, height = 9, duration = 20, withVideoFrameCallback = false } = {}) {
   const videos = [];
   const registry = {
     acquire(mediaId) {
@@ -21,6 +21,10 @@ function harness({ width = 16, height = 9, duration = 20 } = {}) {
           removeEventListener(name) { listeners.delete(name); },
           emit(name) { if (name === "loadeddata") this.readyState = 2; listeners.get(name)?.(); },
           load() { queueMicrotask(() => { this.emit("loadedmetadata"); this.emit("loadeddata"); }); },
+          ...(withVideoFrameCallback ? {
+            requestVideoFrameCallback(callback) { queueMicrotask(() => callback(0, { mediaTime: this.currentTime })); return 1; },
+            cancelVideoFrameCallback() {},
+          } : {}),
           pause() { this.paused = true; },
           removeAttribute() {},
           set currentTime(value) { this._time = value; this.readyState = 2; queueMicrotask(() => { this.emit("seeked"); this.emit("loadeddata"); }); },
@@ -82,4 +86,15 @@ test("releases media leases and rejects use after disposal", async () => {
   decoder.dispose();
   assert.equal(released, true);
   await assert.rejects(decoder.getFrame({ mediaId: "media-1", sourceTimeSeconds: 0 }), /disposed/);
+});
+
+test("waits for a presented frame and keeps sub-microsecond seek targets distinct", async () => {
+  const h = harness({ withVideoFrameCallback: true });
+  const decoder = createBrowserFrameDecoder(h);
+  const first = await decoder.getFrame({ mediaId: "media-1", sourceTimeSeconds: 1.0000001 });
+  const second = await decoder.getFrame({ mediaId: "media-1", sourceTimeSeconds: 1.0000004 });
+  assert.notEqual(first, second);
+  assert.equal(h.videos[0].currentTime, 1.0000004);
+  assert.equal(decoder.stats().cachedFrames, 2);
+  decoder.dispose();
 });
