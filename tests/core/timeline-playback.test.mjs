@@ -5,6 +5,7 @@ import {
   createTimelineRenderPlan,
   getSequenceFrameBounds,
   timelineFrameAtTime,
+  resolvePlayheadFrame,
 } from "../../www/src/core/timeline-playback.mjs";
 
 function fixture() {
@@ -108,4 +109,19 @@ test("maps a Bézier time-remap curve deterministically", () => {
   const second = createTimelineRenderPlan(project, 30).videoLayers[0].sourceFrame;
   assert.equal(first, second);
   assert.ok(first > 100 && first < 160);
+});
+
+test("prefers the authoritative timeline frame over a stale legacy video clock", () => {
+  const project = fixture();
+  assert.equal(resolvePlayheadFrame(47, 0.2, project), 47);
+  assert.equal(resolvePlayheadFrame(null, 1, project), 30);
+  assert.equal(resolvePlayheadFrame(undefined, 0.5, project), 15);
+  assert.equal(resolvePlayheadFrame(-1, 1, project), 30);
+});
+
+test("resolves fallback playhead seconds with the rational sequence frame rate", () => {
+  const project = fixture();
+  assert.equal(resolvePlayheadFrame(null, 1001 / 30000, project), 1);
+  assert.equal(resolvePlayheadFrame(null, -2, project), 0);
+  assert.throws(() => resolvePlayheadFrame(null, 0, null), /project with a frame rate/);
 });
