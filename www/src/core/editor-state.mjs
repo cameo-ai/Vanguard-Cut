@@ -1,4 +1,4 @@
-import { splitClipTimeRemap, validateClipTimeRemap } from "./time-remap.mjs";
+import { extendClipTimeRemapEnd, extendClipTimeRemapStart, splitClipTimeRemap, validateClipTimeRemap } from "./time-remap.mjs";
 /**
  * Platform-neutral editing state and reversible timeline commands.
  * All timeline positions and durations are integer frames.
@@ -536,46 +536,83 @@ export function applyEditorCommand(state, command) {
       const edits = [];
       for (const pair of pairs) {
         const l = pair.left, r = pair.right;
-        if (l.timeRemap != null || r.timeRemap != null) {
-          throw new Error("Roll Edit is not yet supported for clips with retiming curves.");
-        }
         const nextLeftDuration = l.durationFrames + delta;
         const nextRightDuration = r.durationFrames - delta;
-        const leftIn = l.sourceInFrame, leftOut = l.sourceOutFrame;
-        const rightIn = r.sourceInFrame, rightOut = r.sourceOutFrame;
         if (nextLeftDuration < 1 || nextRightDuration < 1) {
           throw new RangeError("Roll edit must leave at least one frame in both clips.");
         }
-        if (![leftIn, leftOut, rightIn, rightOut].every(Number.isSafeInteger) ||
-            leftOut + delta <= leftIn || rightIn + delta < 0 || rightOut <= rightIn + delta) {
+        const nextRightStart = assertFrame(r.timelineStartFrame + delta, "timelineStartFrame");
+        const leftState = captureRollClipState(l);
+        const rightState = captureRollClipState(r);
+        leftState.durationFrames = nextLeftDuration;
+        rightState.timelineStartFrame = nextRightStart;
+        rightState.durationFrames = nextRightDuration;
+
+        if (delta > 0) {
+          if (l.timeRemap != null) {
+            leftState.timeRemap = extendClipTimeRemapEnd(l, delta);
+            leftState.sourceOutFrame = Math.max(l.sourceOutFrame, Math.ceil(leftState.timeRemap.at(-1).sourceFrame));
+          } else {
+            leftState.sourceOutFrame = l.sourceOutFrame + delta;
+          }
+          if (r.timeRemap != null) {
+            const split = splitClipTimeRemap(r, delta);
+            rightState.timeRemap = split.right;
+            rightState.sourceInFrame = Math.floor(split.sourceFrame);
+          } else {
+            rightState.sourceInFrame = r.sourceInFrame + delta;
+          }
+        } else {
+          const trimFrames = -delta;
+          if (l.timeRemap != null) {
+            const split = splitClipTimeRemap(l, nextLeftDuration);
+            leftState.timeRemap = split.left;
+            leftState.sourceOutFrame = Math.ceil(split.sourceFrame);
+          } else {
+            leftState.sourceOutFrame = l.sourceOutFrame + delta;
+          }
+          if (r.timeRemap != null) {
+            rightState.timeRemap = extendClipTimeRemapStart(r, trimFrames);
+            rightState.sourceInFrame = Math.floor(rightState.timeRemap[0].sourceFrame);
+          } else {
+            rightState.sourceInFrame = r.sourceInFrame + delta;
+          }
+        }
+
+        if (![leftState.sourceInFrame, leftState.sourceOutFrame, rightState.sourceInFrame, rightState.sourceOutFrame].every(Number.isSafeInteger) ||
+            leftState.sourceInFrame < 0 || leftState.sourceOutFrame <= leftState.sourceInFrame ||
+            rightState.sourceInFrame < 0 || rightState.sourceOutFrame <= rightState.sourceInFrame) {
           throw new RangeError("Roll edit exceeds the available source frames.");
+        }
+        for (const candidate of [
+          { ...l, ...leftState },
+          { ...r, ...rightState },
+        ]) {
+          const errors = validateClipTimeRemap(candidate);
+          if (errors.length) throw new RangeError(errors.join(" "));
+        }
+        for (const key of ["automationGain", "automationPan"]) {
+          rightState[key] = Array.isArray(r[key])
+            ? shiftAutomationForRoll(r[key], delta, nextRightDuration)
+            : null;
         }
         edits.push({
           trackId: pair.track.id, leftClipId: l.id, rightClipId: r.id,
-          previous: {
-            left: { durationFrames: l.durationFrames, sourceOutFrame: leftOut },
-            right: { timelineStartFrame: r.timelineStartFrame, durationFrames: r.durationFrames, sourceInFrame: rightIn,
-              automationGain: clone(r.automationGain ?? null), automationPan: clone(r.automationPan ?? null) },
-          },
+          previous: { left: captureRollClipState(l), right: captureRollClipState(r) },
+          next: { left: leftState, right: rightState },
         });
       }
       for (const edit of edits) {
         const owner = findTrack(sequence, edit.trackId);
-        const l = findClipInTrack(owner, edit.leftClipId), r = findClipInTrack(owner, edit.rightClipId);
-        l.durationFrames += delta;
-        l.sourceOutFrame += delta;
-        r.timelineStartFrame += delta;
-        r.durationFrames -= delta;
-        r.sourceInFrame += delta;
-        for (const key of ["automationGain", "automationPan"]) {
-          if (Array.isArray(r[key])) r[key] = shiftAutomationForRoll(r[key], delta, r.durationFrames);
-        }
+        restoreRollClipState(findClipInTrack(owner, edit.leftClipId), edit.next.left);
+        restoreRollClipState(findClipInTrack(owner, edit.rightClipId), edit.next.right);
         owner.clips.sort(compareClips);
       }
       inverse = edits.length === 1
         ? { type: "restore-roll-edit", sequenceId: sequence.id, trackId: edits[0].trackId,
             leftClipId: edits[0].leftClipId, rightClipId: edits[0].rightClipId, previous: edits[0].previous }
-        : { type: "restore-roll-edit-group", sequenceId: sequence.id, edits };
+        : { type: "restore-roll-edit-group", sequenceId: sequence.id,
+            edits: edits.map(({ trackId, leftClipId, rightClipId, previous }) => ({ trackId, leftClipId, rightClipId, previous })) };
       break;
     }
     case "restore-roll-edit-group": {
@@ -588,26 +625,13 @@ export function applyEditorCommand(state, command) {
         const right = findClipInTrack(owner, edit.rightClipId);
         currentEdits.push({
           trackId: owner.id, leftClipId: left.id, rightClipId: right.id,
-          previous: {
-            left: { durationFrames: left.durationFrames, sourceOutFrame: left.sourceOutFrame },
-            right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: right.sourceInFrame,
-              automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
-          },
+          previous: { left: captureRollClipState(left), right: captureRollClipState(right) },
         });
       }
       for (const edit of command.edits) {
         const owner = findTrack(sequence, edit.trackId);
-        const left = findClipInTrack(owner, edit.leftClipId);
-        const right = findClipInTrack(owner, edit.rightClipId);
-        left.durationFrames = edit.previous.left.durationFrames;
-        left.sourceOutFrame = edit.previous.left.sourceOutFrame;
-        right.timelineStartFrame = edit.previous.right.timelineStartFrame;
-        right.durationFrames = edit.previous.right.durationFrames;
-        right.sourceInFrame = edit.previous.right.sourceInFrame;
-        for (const key of ["automationGain", "automationPan"]) {
-          if (edit.previous.right[key] == null) delete right[key];
-          else right[key] = clone(edit.previous.right[key]);
-        }
+        restoreRollClipState(findClipInTrack(owner, edit.leftClipId), edit.previous.left);
+        restoreRollClipState(findClipInTrack(owner, edit.rightClipId), edit.previous.right);
         owner.clips.sort(compareClips);
       }
       inverse = { type: "restore-roll-edit-group", sequenceId: sequence.id, edits: currentEdits };
@@ -617,20 +641,9 @@ export function applyEditorCommand(state, command) {
       assertEditableTrack(track);
       const left = findClipInTrack(track, command.leftClipId);
       const right = findClipInTrack(track, command.rightClipId);
-      const current = {
-        left: { durationFrames: left.durationFrames, sourceOutFrame: left.sourceOutFrame },
-        right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: right.sourceInFrame,
-          automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
-      };
-      left.durationFrames = command.previous.left.durationFrames;
-      left.sourceOutFrame = command.previous.left.sourceOutFrame;
-      right.timelineStartFrame = command.previous.right.timelineStartFrame;
-      right.durationFrames = command.previous.right.durationFrames;
-      right.sourceInFrame = command.previous.right.sourceInFrame;
-      for (const key of ["automationGain", "automationPan"]) {
-        if (command.previous.right[key] == null) delete right[key];
-        else right[key] = clone(command.previous.right[key]);
-      }
+      const current = { left: captureRollClipState(left), right: captureRollClipState(right) };
+      restoreRollClipState(left, command.previous.left);
+      restoreRollClipState(right, command.previous.right);
       track.clips.sort(compareClips);
       inverse = {
         type: "restore-roll-edit", sequenceId: sequence.id, trackId: track.id,
@@ -785,6 +798,28 @@ function validateAutomation(points, durationFrames, min, max, label) {
   }
   return normalizedPoints;
 }
+function captureRollClipState(clip) {
+  return {
+    timelineStartFrame: clip.timelineStartFrame,
+    durationFrames: clip.durationFrames,
+    sourceInFrame: clip.sourceInFrame,
+    sourceOutFrame: clip.sourceOutFrame,
+    timeRemap: clone(clip.timeRemap ?? null),
+    automationGain: clone(clip.automationGain ?? null),
+    automationPan: clone(clip.automationPan ?? null),
+  };
+}
+function restoreRollClipState(clip, snapshot) {
+  for (const key of ["timelineStartFrame", "durationFrames", "sourceInFrame", "sourceOutFrame"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = snapshot[key];
+  }
+  for (const key of ["timeRemap", "automationGain", "automationPan"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = clone(snapshot[key]);
+  }
+}
+
 function shiftAutomationForRoll(points, delta, durationFrames) {
   return points
     .filter(point => point.frame >= delta)
