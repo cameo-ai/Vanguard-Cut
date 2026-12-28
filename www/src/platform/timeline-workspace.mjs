@@ -213,7 +213,16 @@ function render() {
       const startSeconds = Math.max(0, (event.clientX - lane.getBoundingClientRect().left) / pxPerSecond());
       const desiredFrame = Math.round(startSeconds * fps);
       const timelineStartFrame = resolveDropFrame(desiredFrame, payload.clipId, event.altKey);
-      if (payload.trackId === track.id) {
+      if (Array.isArray(payload.clips) && payload.clips.length > 1) {
+        if (payload.trackId !== track.id) {
+          notify("Para mover una selección múltiple, suelta el clip en su pista original.");
+          return;
+        }
+        const anchor = allClips(history.state).find(item => item.track.id === payload.trackId && item.clip.id === payload.clipId);
+        if (!anchor) return;
+        const deltaFrames = timelineStartFrame - anchor.clip.timelineStartFrame;
+        if (deltaFrames) execute({ type: "move-clips", deltaFrames, clips: payload.clips });
+      } else if (payload.trackId === track.id) {
         execute({ type: "move-clip", trackId: track.id, clipId: payload.clipId, timelineStartFrame });
       } else {
         execute({ type: "move-clip-to-track", trackId: payload.trackId, targetTrackId: track.id, clipId: payload.clipId, timelineStartFrame });
@@ -255,7 +264,13 @@ function render() {
         if (video && video.duration) video.currentTime = clip.timelineStartFrame / fps;
       });
       block.addEventListener("dragstart", event => {
-        event.dataTransfer.setData("application/x-vanguard-clip", JSON.stringify({ trackId: track.id, clipId: clip.id }));
+        const isSelected = selectedClips.some(ref => ref.clipId === clip.id);
+        const clips = isSelected
+          ? selectedClips.map(ref => ({ trackId: ref.trackId, clipId: ref.clipId }))
+          : [{ trackId: track.id, clipId: clip.id }];
+        event.dataTransfer.setData("application/x-vanguard-clip", JSON.stringify({
+          trackId: track.id, clipId: clip.id, clips,
+        }));
         event.dataTransfer.effectAllowed = "move";
       });
       if (track.type === "audio") {
