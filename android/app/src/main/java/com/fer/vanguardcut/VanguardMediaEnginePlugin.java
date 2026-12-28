@@ -110,12 +110,12 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 }
                 if (outputIndex >= 0) {
                     try {
+                        if (info.size > maxBytes) {
+                            throw new IllegalStateException("Decoded PCM block exceeds the requested transfer limit.");
+                        }
                         ByteBuffer output = codec.getOutputBuffer(outputIndex);
                         byte[] bytes = new byte[info.size];
                         if (output != null && info.size > 0) {
-                            if (info.size > maxBytes) {
-                                throw new IllegalStateException("Decoded PCM block exceeds the requested transfer limit.");
-                            }
                             output.position(info.offset);
                             output.limit(info.offset + info.size);
                             output.get(bytes);
