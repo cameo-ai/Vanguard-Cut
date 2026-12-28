@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCapacitorAutosaveStorage } from '../../www/src/platform/capacitor-autosave-storage.mjs';
+
+function mockFilesystem() {
+  const files = new Map();
+  return {
+    files, Directory: { Data: 'DATA' },
+    async writeFile({ path, data }) { files.set(path, data); },
+    async readFile({ path }) { if (!files.has(path)) throw new Error('File does not exist'); return { data: files.get(path) }; },
+    async rename({ from, to }) { if (!files.has(from)) throw new Error('Source does not exist'); files.set(to, files.get(from)); files.delete(from); },
+    async readdir({ path }) {
+      const prefix = path + '/';
+      const names = [...files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(name => !name.includes('/'));
+      return { files: names.map(name => ({ name })) };
+    },
+    async deleteFile({ path }) { files.delete(path); },
+  };
+}
+
+test('Capacitor adapter writes verified recovery snapshots and retains newest generations', async () => {
+  const filesystem = mockFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem, keepGenerations: 2 });
+  for (let revision = 1; revision <= 3; revision++) {
+    await storage.writeRecoveryAtomic({ projectId: 'project_1', revision, contents: JSON.stringify({ id: 'project_1', revision }), savedAt: '2026-12-28T00:00:00.000Z' });
+  }
+  const records = await storage.listRecoverySnapshots('project_1');
+  assert.deepEqual(records.map(record => record.revision), [3, 2]);
+});
+
+test('Capacitor adapter rejects traversal and invalid project identity', async () => {
+  const storage = createCapacitorAutosaveStorage({ filesystem: mockFilesystem() });
+  await assert.rejects(storage.writeProjectAtomic({ projectId: 'project_1', revision: 1, path: '../outside.vcut', contents: JSON.stringify({ id: 'project_1' }) }), /safe relative path/);
+  await assert.rejects(storage.writeRecoveryAtomic({ projectId: '../escape', revision: 1, contents: '{}' }), /Invalid project id/);
+});
+
+test('Capacitor adapter does not publish a snapshot when read-back verification fails', async () => {
+  const filesystem = mockFilesystem();
+  const originalRead = filesystem.readFile;
+  filesystem.readFile = async options => ({ data: (await originalRead(options)).data + 'corrupt' });
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  await assert.rejects(storage.writeRecoveryAtomic({ projectId: 'project_1', revision: 1, contents: JSON.stringify({ id: 'project_1' }) }), /verification failed/);
+  assert.equal([...filesystem.files.keys()].some(key => key.endsWith('.json')), false);
+});

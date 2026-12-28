@@ -30,8 +30,10 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Implement the platform-neutral autosave coordinator: 1.5-second debounce,
   30-second dirty checkpoint, serialized revision writes and retryable failure state.
 - [x] Add recovery-candidate validation that ignores corrupt/incompatible snapshots.
-- [ ] Implement durable atomic storage adapters, lifecycle flush wiring, recovery UI,
-  bounded generation retention and platform corruption tests.
+- [x] Implement Windows Electron and Android Capacitor storage adapters with recovery enumeration and bounded retention.
+- [x] Add best-effort flush hooks for desktop close, page lifecycle and Android background.
+- [ ] Connect actual editor mutations to versioned project snapshots and present startup recovery UI.
+- [ ] Run the shared adapter contract tests and verify on Windows and Android devices.
 
 ## Stage 4 — Multi-track timeline and preview
 

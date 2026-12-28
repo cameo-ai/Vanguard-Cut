@@ -1,6 +1,12 @@
 const { app, BrowserWindow, Menu } = require('electron');
 const path = require('path');
 
+function assertTrustedSender(event) {
+  if (event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('file://')) {
+    throw new Error('Untrusted renderer frame.');
+  }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 900, minHeight: 600,

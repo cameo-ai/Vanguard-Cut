@@ -85,7 +85,7 @@ The complete policy, crash-safe protocol, retention rules and acceptance tests a
 specified in docs/architecture/AUTOSAVE-RECOVERY.md. The platform-neutral autosave
 coordinator and recovery-candidate validator are implemented in
 www/src/core/autosave-coordinator.mjs. They are not yet connected to the editor UI;
-durable Windows and Android storage adapters remain pending.
+durable Windows and Android storage adapters are implemented in www/src/platform/. Editor-state integration and recovery UI remain pending.
 
 ## Preserve migration sequence
 
@@ -109,6 +109,6 @@ Implemented in this phase:
 Not implemented in this phase:
 - UI integration, timeline editing, playback engine or native rendering.
 - FFmpeg, Media3, MediaCodec, native plugins or IPC.
-- Project file dialogs, platform storage adapters, editor autosave integration, undo/redo or media relinking.
+- Editor autosave integration, recovery UI, undo/redo or media relinking.
 - Reading/writing .vcut or .vcutpkg files, archive creation or extraction.
 - Any visual redesign of the current editor.
