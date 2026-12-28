@@ -1,6 +1,8 @@
 package com.fer.vanguardcut;
 
+import android.app.Activity;
 import android.graphics.Bitmap;
+import android.content.Intent;
 import android.media.MediaMetadataRetriever;
 import android.util.Base64;
 import android.media.MediaCodecInfo;
@@ -10,12 +12,17 @@ import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
 
+import com.getcapacitor.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,6 +30,82 @@ import java.util.Locale;
 
 @CapacitorPlugin(name = "VanguardMediaEngine")
 public class VanguardMediaEnginePlugin extends Plugin {
+
+    @PluginMethod
+    public void pickMedia(PluginCall call) {
+        String kind = call.getString("kind", "video");
+        String mimeType;
+        if ("video".equals(kind)) {
+            mimeType = "video/*";
+        } else if ("audio".equals(kind)) {
+            mimeType = "audio/*";
+        } else {
+            call.reject("Media kind must be video or audio.");
+            return;
+        }
+
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mimeType);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, intent, "handlePickedMedia");
+    }
+
+    @ActivityCallback
+    private void handlePickedMedia(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() == Activity.RESULT_CANCELED) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("cancelled", true);
+            call.resolve(cancelled);
+            return;
+        }
+        Intent data = result.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) {
+            call.reject("The Android document picker did not return a content URI.");
+            return;
+        }
+
+        int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if (grantedFlags == 0) {
+            call.reject("The selected media did not grant read access.");
+            return;
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+        } catch (SecurityException error) {
+            call.reject("Android could not persist access to the selected media.", error);
+            return;
+        }
+
+        String name = uri.getLastPathSegment() == null ? "Media" : uri.getLastPathSegment();
+        Long size = null;
+        try (Cursor cursor = getContext().getContentResolver().query(
+            uri, new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE },
+            null, null, null
+        )) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (nameIndex >= 0 && !cursor.isNull(nameIndex)) name = cursor.getString(nameIndex);
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex);
+            }
+        } catch (RuntimeException ignored) {
+            // Some document providers omit optional metadata; the URI remains usable.
+        }
+
+        String mimeType = getContext().getContentResolver().getType(uri);
+        JSObject selected = new JSObject();
+        selected.put("cancelled", false);
+        selected.put("uri", uri.toString());
+        selected.put("name", name);
+        selected.put("mimeType", mimeType == null ? "application/octet-stream" : mimeType);
+        if (size != null && size >= 0L) selected.put("size", size);
+        selected.put("persistedReadPermission", true);
+        call.resolve(selected);
+    }
+
     @PluginMethod
     public void getCapabilities(PluginCall call) {
         JSArray decoders = new JSArray();
