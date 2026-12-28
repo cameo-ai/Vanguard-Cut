@@ -501,20 +501,22 @@ test("splitting a retimed clip preserves linear source mapping on both sides", (
   const { state } = fixture();
   const history = new EditorHistory(state);
   history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("linear-split", 0, 100) });
-  const original = history.state.project.sequences[0].tracks[0].clips[0];
   const curve = [
     { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
     { timelineFrame: 100, sourceFrame: 60 },
   ];
   history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "linear-split", timeRemap: curve });
   const before = history.state.project.sequences[0].tracks[0].clips[0];
-  const expected = [0, 10, 25, 40, 59, 60].map(frame => evaluateClipSourceFrame(before, frame));
+  const samples = [0, 10, 25, 39, 40, 59, 60];
+  const expected = samples.map(frame => evaluateClipSourceFrame(before, frame));
   history.execute({ type: "split-clip", trackId: "video-track", clipId: "linear-split", splitFrame: 40, newClipId: "linear-right" });
   const [left, right] = history.state.project.sequences[0].tracks[0].clips;
   assert.equal(left.durationFrames, 40);
   assert.equal(right.durationFrames, 60);
-  assert.deepEqual([0, 10, 25, 39].map(frame => evaluateClipSourceFrame(left, frame)), expected.slice(0, 4));
-  assert.deepEqual([0, 19, 20].map(frame => evaluateClipSourceFrame(right, frame)), expected.slice(4).map((_, i) => evaluateClipSourceFrame(before, [40, 59, 60][i])));
+  const actual = samples.map(frame => frame < 40
+    ? evaluateClipSourceFrame(left, frame)
+    : evaluateClipSourceFrame(right, frame - 40));
+  for (let i = 0; i < samples.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-9);
   history.undo();
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.find(item => item.id === "linear-split").timeRemap, curve);
 });
