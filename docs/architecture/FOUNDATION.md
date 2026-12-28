@@ -104,8 +104,8 @@ model. `applyEditorCommand` and `EditorHistory` provide reversible insert, move,
 split and delete operations, atomic batches, bounded undo/redo and redo invalidation.
 Commands use integer frames and enforce stable IDs, positive clip ranges and track lock/
 enabled constraints. Split currently assumes normal-speed one-to-one source/timeline
-mapping. The history is in-memory and is not yet persisted or connected to the legacy UI.
-See `docs/architecture/EDITING-STATE.md` for the contract and limitations.
+mapping. The command stack is in-memory; each resulting project state is persisted through the existing autosave coordinator.
+See `docs/architecture/EDITING-STATE.md` for the contract and limitations. An initial DOM timeline workspace is integrated in `www/src/platform/timeline-workspace.mjs`; it preserves the legacy preview and controls while rendering the project's tracks.
 
 ## Current foundation scope
 
@@ -118,8 +118,8 @@ Implemented in this phase:
 - Preserve baseline and architecture records.
 
 Not implemented in this phase:
-- UI integration, interactive multitrack timeline, playback engine or native rendering.
+- Full professional timeline workflows (snapping, ripple/roll, waveforms, frame-accurate preview), playback engine or native rendering.
 - FFmpeg, Media3, MediaCodec, native plugins or IPC.
-- Persisted command history, history/autosave integration, cross-track editing, or native rendering.
+- Persisted command-history stack, track deletion/reordering UI, advanced cross-track workflows, or native rendering.
 - Reading/writing .vcut or .vcutpkg files, archive creation or extraction.
 - Any visual redesign of the current editor.
