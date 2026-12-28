@@ -302,3 +302,42 @@ test("linked moves fail atomically when any companion track is locked", () => {
   assert.throws(() => history.execute({ type: "move-clip", trackId: "video-track", clipId: "video", timelineStartFrame: 80 }), /locked/);
   assert.equal(history.state.project.sequences[0].tracks.find(track => track.id === "video-track").clips[0].timelineStartFrame, 10);
 });
+
+
+test("moving one linked clip to a compatible track preserves group sync and reversible membership", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(track => track.type === "audio");
+  audio.id = "audio-track";
+  const extraVideo = { ...sequence.tracks.find(track => track.type === "video"), id: "video-track-2", name: "V2", clips: [] };
+  sequence.tracks.push(extraVideo);
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video", 10, 30), linkedGroupId: "sync" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio", 10, 30), linkedGroupId: "sync" } });
+  history.execute({ type: "move-clip-to-track", trackId: "video-track", targetTrackId: "video-track-2", clipId: "video", timelineStartFrame: 60 });
+  const tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(track => track.id === "video-track").clips.length, 0);
+  assert.equal(tracks.find(track => track.id === "video-track-2").clips[0].timelineStartFrame, 60);
+  assert.equal(tracks.find(track => track.id === "audio-track").clips[0].timelineStartFrame, 60);
+  history.undo();
+  assert.equal(tracks.find(track => track.id === "video-track").clips[0].timelineStartFrame, 10);
+  assert.equal(tracks.find(track => track.id === "video-track-2").clips.length, 0);
+  assert.equal(tracks.find(track => track.id === "audio-track").clips[0].timelineStartFrame, 10);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(track => track.id === "video-track-2").clips[0].timelineStartFrame, 60);
+});
+
+test("linking refuses an existing group id and clips with mismatched ranges", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(track => track.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("v1", 0, 20), linkedGroupId: "existing" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: clip("a1", 0, 20) });
+  assert.throws(() => history.execute({ type: "link-clips", linkedGroupId: "existing", clips: [
+    { trackId: "video-track", clipId: "v1" }, { trackId: "audio-track", clipId: "a1" },
+  ] }), /already exists/);
+  assert.throws(() => history.execute({ type: "link-clips", linkedGroupId: "new", clips: [
+    { trackId: "video-track", clipId: "v1" }, { trackId: "audio-track", clipId: "a1" },
+  ] }), /already belongs/);
+});
