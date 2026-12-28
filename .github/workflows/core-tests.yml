@@ -23,6 +23,7 @@ jobs:
           node --check www/src/platform/timeline-workspace.mjs
           node --check www/src/core/editor-state.mjs
           node --check www/src/core/timeline-snapping.mjs
+          node --check www/src/core/editor-state.mjs
           node --check www/src/core/timeline-playback.mjs
           node --check www/src/core/timeline-playback-controller.mjs
           node --check www/src/platform/canvas-compositor.mjs
