@@ -54,7 +54,7 @@ test("clear refuses active leases unless forced and dispose is idempotent", () =
   registry.clear({ force: true });
   registry.dispose();
   registry.dispose();
-  assert.equal(registry.stats, undefined);
+  assert.equal(registry.stats().count, 0);
   assert.deepEqual(URLApi.revoked, ["blob:test/1"]);
 });
 
