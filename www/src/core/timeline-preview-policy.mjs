@@ -5,3 +5,11 @@
 export function canReuseTimelinePreviewEngine({ currentProjectId, nextProjectId, hasController, failed }) {
   return currentProjectId === nextProjectId && hasController === true && failed !== true;
 }
+
+/**
+ * MediaMetadataRetriever is suitable for frame inspection, not continuous
+ * playback. Keep the transport stopped until a native streaming decoder exists.
+ */
+export function canStartContinuousPreview({ hasAndroidFrameOnlyVideo }) {
+  return hasAndroidFrameOnlyVideo !== true;
+}
