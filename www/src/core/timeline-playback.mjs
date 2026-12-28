@@ -54,7 +54,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
       } else if (track.type === "audio" && track.muted !== true && clip.muted !== true && (!hasSoloAudioTrack || track.solo === true)) {
         audioLayers.push({
           ...base,
-          gain: audioEnvelopeGain(clip, offsetFrames, rate) * evaluateAutomation(clip.automationGain, offsetFrames, Number.isFinite(clip.gain) ? clip.gain : 1),
+          gain: audioEnvelopeGain(clip, offsetFrames, rate) * evaluateAutomation(clip.automationGain, offsetFrames, 1),
           clipPan: evaluateAutomation(clip.automationPan, offsetFrames, Number.isFinite(clip.pan) ? clip.pan : 0),
           trackGain: Number.isFinite(track.gain) ? Math.max(0, Math.min(4, track.gain)) : 1,
           pan: Number.isFinite(track.pan) ? Math.max(-1, Math.min(1, track.pan)) : 0,
