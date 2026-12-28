@@ -25,7 +25,8 @@ export function createAndroidMediaEngine({
     requirePlugin();
     const result = await plugin.getCapabilities();
     if (!result || result.platform !== "android" ||
-        !Array.isArray(result.videoDecoders) || !Array.isArray(result.videoEncoders)) {
+        !Array.isArray(result.videoDecoders) || !Array.isArray(result.videoEncoders) ||
+        !Array.isArray(result.audioDecoders) || !Array.isArray(result.audioEncoders)) {
       throw new Error("The Android media engine returned an invalid capability report.");
     }
     return result;
