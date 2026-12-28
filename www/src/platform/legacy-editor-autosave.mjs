@@ -21,6 +21,18 @@ function element(id) {
   return globalThis.document?.getElementById(id) || null;
 }
 
+/**
+ * Apply a recovery candidate before marking it as dismissed.
+ * If parsing or applying fails, the candidate remains available on next launch.
+ */
+export function restoreRecoverySnapshot({ snapshot, parse, apply, dismiss }) {
+  if (!snapshot) return null;
+  const project = parse(snapshot.contents);
+  const result = apply(project);
+  dismiss(snapshot);
+  return result;
+}
+
 /** Connect the existing single-clip editor UI to the versioned project model and autosave core. */
 export async function connectLegacyEditorAutosave({
   documentRef = globalThis.document,
@@ -197,9 +209,12 @@ export async function connectLegacyEditorAutosave({
   listen(element('restoreRecovery'), 'click', () => {
     if (!pendingRecoverySnapshot) return;
     try {
-      const recovered = parseProject(pendingRecoverySnapshot.contents);
-      dismissRecoverySnapshot(pendingRecoverySnapshot);
-      applyProject(recovered);
+      restoreRecoverySnapshot({
+        snapshot: pendingRecoverySnapshot,
+        parse: contents => parseProject(contents),
+        apply: applyProject,
+        dismiss: dismissRecoverySnapshot,
+      });
       pendingRecoverySnapshot = null;
       element('recoveryModal')?.classList.add('hidden');
       onStatus('Copia de recuperación restaurada');
