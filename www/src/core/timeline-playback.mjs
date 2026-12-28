@@ -1,3 +1,4 @@
+import { evaluateClipSourceFrame } from "./time-remap.mjs";
 import { createFrameRate, framesToSeconds, secondsToFrames } from "./timebase.mjs";
 
 /**
@@ -31,7 +32,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
       if (frame < start || frame >= end) continue;
 
       const offsetFrames = frame - start;
-      const sourceFrame = (clip.sourceInFrame ?? 0) + offsetFrames;
+      const sourceFrame = evaluateClipSourceFrame(clip, offsetFrames);
       const base = {
         clipId: clip.id,
         trackId: track.id,
