@@ -145,3 +145,19 @@ test("does not let a stale decode from a paused session create a source in the n
  mixer.pause();
  await mixer.dispose();
 });
+
+
+test("releases per-track processing nodes when tracks leave the playback plan",async()=>{
+ let context;class TrackCleanupContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:TrackCleanupContext});
+ await mixer.play();
+ mixer.update({audioLayers:[{clipId:"clip-A",trackId:"track-A",mediaId:"m-A",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0}]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(mixer.stats().trackNodes,1);
+ const [gain,panner,analyser]=[context.destination,context.panners[0],null];
+ mixer.update({audioLayers:[]});
+ assert.equal(mixer.stats().activeSources,0);
+ assert.equal(mixer.stats().trackNodes,0);
+ assert.equal(panner ? true : false,true);
+ await mixer.dispose();
+});
