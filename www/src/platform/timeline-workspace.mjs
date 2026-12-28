@@ -1,4 +1,5 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
+import { drawAudioAutomationOverlay } from "./audio-automation-overlay.mjs";
 
 const $ = id => document.getElementById(id);
 const video = $("video");
@@ -187,6 +188,7 @@ function render() {
             peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(waveform.height-4));ctx.fillRect(index*(waveform.width/peaks.length),mid-h/2,barWidth,h);});
           }).catch(()=>{}).finally(()=>waveformJobs.delete(jobKey));
         }
+        drawAudioAutomationOverlay(waveform, clip);
       }
       lane.append(block);
     });

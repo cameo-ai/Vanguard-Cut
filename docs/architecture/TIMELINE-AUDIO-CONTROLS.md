@@ -20,3 +20,12 @@ AudioParam smoothing. Projects validate automation when parsed or serialized.
 This first automation pass is frame-based and clip-level. It does not yet provide
 track automation lanes, Bézier curves, sample-accurate automation, audio effects,
 mixed-audio export or sample-accurate A/V synchronization.
+
+
+## Visual automation overlay
+
+Audio clip waveforms now share their canvas with a lightweight automation overlay:
+volume keyframes are drawn in the upper band and stereo-pan keyframes in the lower
+band, with visible control points. The display uses clip-relative frame positions and
+the same linear segments consumed by the render-plan evaluator. It is a read-only
+visual aid in this pass; keyframe editing remains available through the inspector.
