@@ -5,8 +5,11 @@ import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaToProject, readBrowserAudioDuration } from "./timeline-media-import.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
 import { canReuseTimelinePreviewEngine } from "../core/timeline-preview-policy.mjs";
+import { createAndroidMediaEngine } from "./android-media-engine.mjs";
+import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
 
 const $ = id => document.getElementById(id);
+const androidMediaEngine = createAndroidMediaEngine();
 const frame = $("videoFrame");
 const legacyVideo = $("video");
 const canvas = document.createElement("canvas");
@@ -186,6 +189,44 @@ function initialize(project) {
 }
 
 
+
+async function importAndroidMedia(kind) {
+  const api = globalThis.vanguardAutosave;
+  if (!api) throw new Error("El sistema de proyectos todavía se está iniciando.");
+  const selected = await androidMediaEngine.pickMedia({ kind });
+  if (selected.cancelled) return;
+  const metadata = await androidMediaEngine.inspectMedia(selected.uri);
+  const expectedTrack = metadata.tracks.find(track => track.mimeType.startsWith(kind + "/"));
+  if (!expectedTrack) throw new Error("El archivo seleccionado no contiene una pista de " + (kind === "video" ? "vídeo." : "audio."));
+  const durationUs = expectedTrack.durationUs || metadata.durationUs;
+  if (!Number.isFinite(durationUs) || durationUs <= 0) throw new Error("No se pudo determinar la duración del medio.");
+  const integrity = await androidMediaEngine.hashMedia(selected.uri);
+  if (selected.size !== undefined && selected.size !== integrity.size) {
+    throw new Error("El tamaño del medio cambió durante la importación. Vuelve a seleccionarlo.");
+  }
+  const mediaId = "media-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+  const media = {
+    id: mediaId,
+    uri: selected.uri,
+    name: selected.name,
+    mimeType: selected.mimeType,
+    size: integrity.size,
+    sha256: integrity.sha256,
+  };
+  const project = api.getProjectSnapshot();
+  if (!project) throw new Error("No hay un proyecto activo para importar el medio.");
+  const result = kind === "video"
+    ? appendAndroidVideoMediaToProject(project, media, durationUs / 1_000_000)
+    : appendAndroidAudioMediaToProject(project, media, durationUs / 1_000_000);
+  api.setProjectSnapshot(result.project);
+  document.dispatchEvent(new CustomEvent("vanguard:media-ready", { detail: { mediaIds: [mediaId] } }));
+  const toast = $("toast");
+  if (toast) {
+    toast.textContent = (kind === "video" ? "Vídeo" : "Audio") + " añadido al proyecto: " + selected.name;
+    toast.classList.add("show");
+  }
+}
+
 async function importAdditionalAudio(files) {
   const api=globalThis.vanguardAutosave,registry=api?.mediaRegistry;
   if(!api||!registry){$("toast").textContent="El sistema de proyectos todavía se está iniciando.";$("toast").classList.add("show");return;}
@@ -250,8 +291,20 @@ async function importAdditionalVideos(files) {
   toast.classList.add("show");
 }
 
-$("addMultipleMediaBtn")?.addEventListener("click", () => $("multiMediaInput")?.click());
-$("addAudioMediaBtn")?.addEventListener("click", () => $("audioMediaInput")?.click());
+$("addMultipleMediaBtn")?.addEventListener("click", () => {
+  if (androidMediaEngine.isAvailable()) {
+    void importAndroidMedia("video").catch(error => {
+      const toast = $("toast"); if (toast) { toast.textContent = error?.message || "No se pudo importar el vídeo."; toast.classList.add("show"); }
+    });
+  } else $("multiMediaInput")?.click();
+});
+$("addAudioMediaBtn")?.addEventListener("click", () => {
+  if (androidMediaEngine.isAvailable()) {
+    void importAndroidMedia("audio").catch(error => {
+      const toast = $("toast"); if (toast) { toast.textContent = error?.message || "No se pudo importar el audio."; toast.classList.add("show"); }
+    });
+  } else $("audioMediaInput")?.click();
+});
 $("audioMediaInput")?.addEventListener("change",event=>{const files=Array.from(event.target.files||[]);if(files.length)importAdditionalAudio(files).catch(error=>{const toast=$("toast");toast.textContent=error?.message||"No se pudo importar el audio.";toast.classList.add("show");}).finally(()=>{event.target.value="";});});
 $("multiMediaInput")?.addEventListener("change", event => {
   const files = Array.from(event.target.files || []);
