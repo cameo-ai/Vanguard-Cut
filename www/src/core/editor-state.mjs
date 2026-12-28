@@ -341,12 +341,14 @@ export function applyEditorCommand(state, command) {
         if (endOffset - startOffset < remainingDuration) {
           points = splitClipTimeRemap({ ...clip, durationFrames: remainingDuration, timeRemap: points }, endOffset - startOffset).left;
         }
+        // Evaluate against the original curve before changing its duration.
+        const retainedSourceOut = evaluateClipSourceFrame(clip, endOffset);
         clip.timelineStartFrame += startOffset;
         clip.durationFrames = endOffset - startOffset;
         clip.sourceInFrame = sourceInFrame;
         // Timeline trims are frame-quantized; keep the source bound inclusive of
         // the retained endpoint when a variable-speed curve crosses between frames.
-        clip.sourceOutFrame = Math.max(sourceOutFrame, Math.ceil(evaluateClipSourceFrame(clip, endOffset)));
+        clip.sourceOutFrame = Math.max(sourceOutFrame, Math.ceil(retainedSourceOut));
         clip.timeRemap = points;
         const errors = validateClipTimeRemap(clip);
         if (errors.length) throw new RangeError(errors.join(" "));
