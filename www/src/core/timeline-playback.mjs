@@ -103,8 +103,27 @@ export function evaluateAutomation(points, frame, fallback = 1) {
   if (frame >= points[points.length - 1].frame) return points[points.length - 1].value;
   let low = 0, high = points.length - 1;
   while (low + 1 < high) { const middle = (low + high) >> 1; if (points[middle].frame <= frame) low = middle; else high = middle; }
-  const left = points[low], right = points[high], amount = (frame - left.frame) / (right.frame - left.frame);
-  return left.value + (right.value - left.value) * amount;
+  const left = points[low], right = points[high];
+  if (left.interpolation !== "bezier") {
+    const amount = (frame - left.frame) / (right.frame - left.frame);
+    return left.value + (right.value - left.value) * amount;
+  }
+  const span = right.frame - left.frame;
+  const out = left.outTangent ?? { frame: left.frame + span / 3, value: left.value + (right.value - left.value) / 3 };
+  const into = right.inTangent ?? { frame: right.frame - span / 3, value: right.value - (right.value - left.value) / 3 };
+  const x = t => cubic(left.frame, out.frame, into.frame, right.frame, t);
+  const y = t => cubic(left.value, out.value, into.value, right.value, t);
+  const target = frame;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const t = (lo + hi) / 2;
+    if (x(t) < target) lo = t; else hi = t;
+  }
+  return y((lo + hi) / 2);
+}
+function cubic(a, b, c, d, t) {
+  const inverse = 1 - t;
+  return inverse * inverse * inverse * a + 3 * inverse * inverse * t * b + 3 * inverse * t * t * c + t * t * t * d;
 }
 function audioEnvelopeGain(clip, offsetFrames, rate) {
   const base = Number.isFinite(clip.gain) ? Math.max(0, Math.min(4, clip.gain)) : 1;
