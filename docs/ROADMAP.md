@@ -51,7 +51,9 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Persist timeline command results through the versioned project autosave path.
 - [ ] Track deletion/reordering UI, snapping, ripple/roll edits, markers and richer track controls.
 - [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
-- [ ] Connect a browser/native renderer for multi-source video decoding, audio mixing and compositing.
+- [x] Add a Canvas 2D compositor adapter for ordered video layers, basic color filters and text overlays (decoder injection remains external).
+- [ ] Connect a multi-source browser/native decoder and frame cache to the compositor.
+- [ ] Add a synchronized audio mixer and integrate the render plan into the visible preview.
 - [ ] Audio waveforms, snapping, ripple/roll edits, markers and richer track controls.
 
 ## Stage 5 — Native platform engines
