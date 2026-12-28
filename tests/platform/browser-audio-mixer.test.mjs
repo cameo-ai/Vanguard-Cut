@@ -71,3 +71,18 @@ test("exposes an audio-master clock aligned with the scheduled source start",asy
  mixer.pause();
  await mixer.dispose();
 });
+
+test("explicit resync restarts audio even for seeks smaller than drift tolerance",async()=>{
+ let context;class SeekContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:SeekContext,driftToleranceSeconds:.18});
+ await mixer.play();mixer.update(plan([{id:"small-seek",media:"m-seek",time:1}]));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const before=context.sources[0];
+ mixer.resync();
+ mixer.update(plan([{id:"small-seek",media:"m-seek",time:1.0333333333}]));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(before.stopped,true);
+ assert.equal(context.sources.length,2);
+ assert.ok(Math.abs(context.sources[1].args[1]-1.0333333333)<1e-9);
+ mixer.pause();await mixer.dispose();
+});
