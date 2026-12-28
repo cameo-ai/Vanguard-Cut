@@ -293,6 +293,57 @@ test("roll edit moves the cut while preserving the total occupied duration", () 
   assert.equal(history.state.project.sequences[0].tracks[0].clips[1].timelineStartFrame,60);
 });
 
+test("Slip Edit shifts retimed source curves and linked audio without moving timeline clips", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("slip-video", 20, 40), sourceInFrame: 10, sourceOutFrame: 50, linkedGroupId: "slip-av",
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 10, interpolation: "bezier",
+        outTangent: { timelineFrame: 12, sourceFrame: 18 } },
+      { timelineFrame: 40, sourceFrame: 50,
+        inTangent: { timelineFrame: 28, sourceFrame: 42 } },
+    ],
+  } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: {
+    ...clip("slip-audio", 20, 40), sourceInFrame: 100, sourceOutFrame: 140, linkedGroupId: "slip-av",
+  } });
+  const before = structuredClone(history.state.project.sequences[0].tracks);
+  history.execute({ type: "slip-clip", trackId: "video-track", clipId: "slip-video", deltaFrames: 7 });
+  const tracks = history.state.project.sequences[0].tracks;
+  const video = tracks.find(item => item.id === "video-track").clips[0];
+  const audioClip = tracks.find(item => item.id === "audio-track").clips[0];
+  assert.equal(video.timelineStartFrame, 20);
+  assert.equal(video.durationFrames, 40);
+  assert.equal(video.sourceInFrame, 17);
+  assert.equal(video.sourceOutFrame, 57);
+  assert.equal(video.timeRemap[0].outTangent.sourceFrame, 25);
+  assert.equal(video.timeRemap[1].inTangent.sourceFrame, 49);
+  assert.equal(evaluateClipSourceFrame(video, 20), 37);
+  assert.equal(audioClip.timelineStartFrame, 20);
+  assert.equal(audioClip.durationFrames, 40);
+  assert.equal(audioClip.sourceInFrame, 107);
+  assert.equal(audioClip.sourceOutFrame, 147);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks, before);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[0].sourceInFrame, 107);
+});
+
+test("Slip Edit rejects negative source bounds atomically", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("slip-boundary", 0, 20) });
+  const before = structuredClone(history.state.project.sequences[0].tracks[0].clips[0]);
+  assert.throws(() => history.execute({
+    type: "slip-clip", trackId: "video-track", clipId: "slip-boundary", deltaFrames: -1,
+  }), /available source range/);
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0], before);
+});
+
 test("Trim Edit crops linear retiming and restores full state through undo/redo", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
