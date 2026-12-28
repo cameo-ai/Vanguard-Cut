@@ -186,7 +186,7 @@ export async function connectLegacyEditorAutosave({
       currentProjectPath = path;
     } else if (globalThis.Capacitor?.isNativePlatform?.() && storageAdapter?.writeProjectAtomic) {
       const safeName = (project.name || 'Proyecto').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'Proyecto';
-      currentProjectPath = 'projects/' + safeName + '-' + projectId + '.vcut';
+      currentProjectPath = currentProjectPath || 'projects/' + safeName + '-' + projectId + '.vcut';
       await storageAdapter.writeProjectAtomic({ projectId, revision: ++projectRevision, path: currentProjectPath, contents, savedAt: project.updatedAt });
     } else {
       const blob = new Blob([contents], { type: 'application/vnd.vanguard-cut+json' });
@@ -202,6 +202,7 @@ export async function connectLegacyEditorAutosave({
   };
 
   const applyProject = project => {
+    currentProjectPath = null;
     projectId = project.id;
     try { globalThis.localStorage?.setItem('vanguard-cut:active-project-id', projectId); } catch {}
     const videoClip = project.sequences.flatMap(sequence => sequence.tracks).find(track => track.type === 'video')?.clips?.[0];
