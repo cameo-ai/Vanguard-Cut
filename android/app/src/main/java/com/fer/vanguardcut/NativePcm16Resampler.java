@@ -99,7 +99,9 @@ public final class NativePcm16Resampler {
 
         long nextSourceIndex = nextOutputPositionNumerator / outputSampleRate;
         long consumable = Math.max(0L, nextSourceIndex - blockStart);
-        int consumed = endOfInput ? inputFrameCount :
+        boolean endFlushed = endOfInput &&
+            nextOutputPositionNumerator / outputSampleRate >= blockEnd;
+        int consumed = endFlushed ? inputFrameCount :
             (int) Math.min(inputFrameCount, consumable);
         if (consumed > 0) {
             int previousIndex = (inputOffsetFrames + consumed - 1) * 2;
