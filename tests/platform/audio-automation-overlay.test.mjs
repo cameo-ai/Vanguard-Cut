@@ -13,7 +13,7 @@ test("draws clip-relative gain and pan curves with control points",()=>{
  assert.equal(drawAudioAutomationOverlay(c,{durationFrames:100,automationGain:[{frame:0,value:0},{frame:100,value:4}],automationPan:[{frame:0,value:-1},{frame:100,value:1}]}),true);
  assert.ok(c.calls.some(x=>x[0]==="moveTo"&&x[1]===0));
  assert.ok(c.calls.some(x=>x[0]==="lineTo"&&x[1]===200));
- assert.equal(c.calls.filter(x=>x[0]==="arc").length,4);
+ assert.equal(c.calls.filter(x=>x[0]==="arc").length,8);
 });
 test("returns false when a clip has no automation",()=>{
  const c=canvas();assert.equal(drawAudioAutomationOverlay(c,{durationFrames:50}),false);assert.equal(c.calls.length,0);
@@ -41,4 +41,36 @@ test("pointer down away from a control point does not start an edit",()=>{
  let commits=0;attachAudioAutomationEditing(c,clip,()=>commits++);
  c.listeners.pointerdown(event(0,0));c.listeners.pointerup(event(100,0));
  assert.equal(commits,0);
+});
+
+test("draws Bézier tangent handles for editable curve segments",()=>{
+ const c=canvas();
+ drawAudioAutomationOverlay(c,{durationFrames:100,automationGain:[
+  {frame:0,value:1,interpolation:"bezier"},
+  {frame:100,value:3}
+ ]});
+ assert.ok(c.calls.filter(x=>x[0]==="arc").length>=4);
+ assert.ok(c.calls.filter(x=>x[0]==="lineTo").length>24);
+});
+test("dragging an outgoing Bézier handle commits tangent data without moving its keyframe",()=>{
+ const c=canvas(),clip={durationFrames:100,automationGain:[
+  {frame:0,value:1,interpolation:"bezier"},
+  {frame:100,value:3}
+ ],automationPan:[]};
+ let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
+ c.listeners.pointerdown(event(66,8.1));
+ c.listeners.pointerup(event(80,1));
+ assert.equal(patch.automationGain[0].frame,0);
+ assert.equal(patch.automationGain[0].outTangent.frame,40);
+ assert.equal(patch.automationGain[0].outTangent.value,4);
+});
+test("dragging a Bézier handle cannot cross the opposite handle",()=>{
+ const c=canvas(),clip={durationFrames:100,automationGain:[
+  {frame:0,value:1,interpolation:"bezier",outTangent:{frame:30,value:1.5}},
+  {frame:100,value:3,inTangent:{frame:70,value:2.5}}
+ ],automationPan:[]};
+ let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
+ c.listeners.pointerdown(event(60,8.6));
+ c.listeners.pointerup(event(190,1));
+ assert.ok(patch.automationGain[0].outTangent.frame<=70);
 });
