@@ -24,7 +24,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add atomic command batches, bounded undo/redo history and deterministic state tests.
 - [ ] Profile structural sharing/history memory on large projects before UI integration.
 - [x] Add cross-track clip moves, reversible track ordering, explicit clip link/unlink commands and group-aware synchronized moves with undo/redo.
-- [ ] Add multi-selection, batch group editing, linked-group-aware Ripple/Roll propagation and retiming commands.
+- [x] Add timeline multi-selection and explicit selected-clip link/unlink controls.
+- [ ] Add broader batch group editing, linked-group-aware Ripple/Roll propagation and retiming commands.
 
 ## Stage 3 — Media library and project persistence
 
@@ -52,7 +53,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Persist timeline command results through the versioned project autosave path.
 - [x] Add track reordering through drag-and-drop labels and reversible core track-order commands.
 - [x] Add confirmed deletion control for empty tracks; tracks containing clips remain protected.
-- [ ] Add safe deletion workflow for tracks containing clips, marker creation, multi-selection and richer track controls.
+- [x] Add Shift+click multi-selection and toolbar controls to link/unlink selected clips.
+- [ ] Add safe deletion workflow for tracks containing clips, marker creation and richer track controls.
 - [x] Ripple delete of a clip and its aligned linked companions, plus Roll edit between adjacent source-ranged clips; reversible frame-based commands and drag handle.
 - [ ] Extend Ripple/Roll to preserve every linked group affected by downstream timeline shifts across all tracks.
 - [x] Pixel-aware magnetic snapping to the playhead, other clip edges and existing project markers; Alt bypass and free-move toggle.
