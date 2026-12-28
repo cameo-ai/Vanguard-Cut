@@ -88,6 +88,59 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "delete-track", sequenceId: sequence.id, trackId: command.track.id };
       break;
     }
+    case "reorder-track": {
+      const fromIndex = sequence.tracks.findIndex(item => item.id === command.trackId);
+      if (fromIndex < 0) throw new RangeError("Track does not exist.");
+      if (!Number.isSafeInteger(command.toIndex) || command.toIndex < 0 || command.toIndex >= sequence.tracks.length) {
+        throw new RangeError("Track destination index is invalid.");
+      }
+      const [moved] = sequence.tracks.splice(fromIndex, 1);
+      sequence.tracks.splice(command.toIndex, 0, moved);
+      inverse = { type: "reorder-track", sequenceId: sequence.id, trackId: moved.id, toIndex: fromIndex };
+      break;
+    }
+    case "link-clips": {
+      const refs = normalizeClipRefs(command.clips);
+      if (refs.length < 2) throw new RangeError("At least two clips are required to create a linked group.");
+      const groupId = requireId(command.linkedGroupId, "linkedGroupId");
+      const resolved = refs.map(ref => {
+        const owner = findTrack(sequence, ref.trackId);
+        assertEditableTrack(owner);
+        const clip = findClipInTrack(owner, ref.clipId);
+        if (clip.linkedGroupId) throw new Error("A clip already belongs to a linked group. Unlink it first.");
+        return { track: owner, clip };
+      });
+      const first = resolved[0].clip;
+      if (resolved.some(({ clip }) => clip.timelineStartFrame !== first.timelineStartFrame || clip.durationFrames !== first.durationFrames)) {
+        throw new Error("Linked clips must occupy the same timeline range.");
+      }
+      for (const { clip } of resolved) clip.linkedGroupId = groupId;
+      inverse = { type: "restore-link-state", sequenceId: sequence.id, clips: resolved.map(({ track, clip }) => ({ trackId: track.id, clipId: clip.id, linkedGroupId: null })) };
+      break;
+    }
+    case "unlink-clips": {
+      const groupId = requireId(command.linkedGroupId, "linkedGroupId");
+      const resolved = sequence.tracks.flatMap(owner => owner.clips.filter(clip => clip.linkedGroupId === groupId).map(clip => ({ track: owner, clip })));
+      if (resolved.length < 2) throw new RangeError("Linked group does not exist or has fewer than two clips.");
+      for (const { track: owner } of resolved) assertEditableTrack(owner);
+      for (const { clip } of resolved) delete clip.linkedGroupId;
+      inverse = { type: "restore-link-state", sequenceId: sequence.id, clips: resolved.map(({ track, clip }) => ({ trackId: track.id, clipId: clip.id, linkedGroupId: groupId })) };
+      break;
+    }
+    case "restore-link-state": {
+      if (!Array.isArray(command.clips) || command.clips.length < 1) throw new TypeError("Link state requires clip references.");
+      const previous = [];
+      for (const ref of command.clips) {
+        const owner = findTrack(sequence, ref.trackId);
+        assertEditableTrack(owner);
+        const clip = findClipInTrack(owner, ref.clipId);
+        previous.push({ trackId: owner.id, clipId: clip.id, linkedGroupId: clip.linkedGroupId ?? null });
+        if (ref.linkedGroupId == null) delete clip.linkedGroupId;
+        else clip.linkedGroupId = requireId(ref.linkedGroupId, "linkedGroupId");
+      }
+      inverse = { type: "restore-link-state", sequenceId: sequence.id, clips: previous };
+      break;
+    }
     case "move-clip-to-track": {
       const sourceTrack = findTrack(sequence, command.trackId);
       const targetTrack = findTrack(sequence, command.targetTrackId);
@@ -97,16 +150,23 @@ export function applyEditorCommand(state, command) {
       const clipIndex = sourceTrack.clips.findIndex(item => item.id === command.clipId);
       if (clipIndex < 0) throw new RangeError("Clip does not exist on the source track.");
       if (sourceTrack.type !== targetTrack.type) throw new TypeError("Clip can only move between tracks of the same type.");
-      const [clip] = sourceTrack.clips.splice(clipIndex, 1);
+      const clip = sourceTrack.clips[clipIndex];
       const targetStart = command.timelineStartFrame == null ? clip.timelineStartFrame : assertFrame(command.timelineStartFrame, "timelineStartFrame");
-      const previousStart = clip.timelineStartFrame;
+      const delta = targetStart - clip.timelineStartFrame;
+      const group = clip.linkedGroupId ? findLinkedClips(sequence, clip.linkedGroupId) : [{ track: sourceTrack, clip }];
+      for (const item of group) {
+        assertEditableTrack(item.track);
+        if (item.clip.timelineStartFrame !== clip.timelineStartFrame || item.clip.durationFrames !== clip.durationFrames) {
+          throw new Error("Linked clips must share the same timeline range before moving.");
+        }
+      }
+      const previous = group.map(item => ({ trackId: item.track.id, clipId: item.clip.id, timelineStartFrame: item.clip.timelineStartFrame }));
+      sourceTrack.clips.splice(clipIndex, 1);
       clip.timelineStartFrame = targetStart;
       targetTrack.clips.push(clip);
-      targetTrack.clips.sort(compareClips);
-      inverse = {
-        type: "move-clip-to-track", sequenceId: sequence.id, trackId: targetTrack.id,
-        targetTrackId: sourceTrack.id, clipId: clip.id, timelineStartFrame: previousStart,
-      };
+      for (const item of group) if (item.clip.id !== clip.id) item.clip.timelineStartFrame += delta;
+      for (const owner of sequence.tracks) owner.clips.sort(compareClips);
+      inverse = { type: "restore-clip-positions", sequenceId: sequence.id, positions: previous };
       break;
     }
     case "insert-clip": {
@@ -123,10 +183,34 @@ export function applyEditorCommand(state, command) {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);
       const timelineStartFrame = assertFrame(command.timelineStartFrame, "timelineStartFrame");
-      const previous = clip.timelineStartFrame;
-      clip.timelineStartFrame = timelineStartFrame;
-      track.clips.sort(compareClips);
-      inverse = { ...command, timelineStartFrame: previous };
+      const group = clip.linkedGroupId ? findLinkedClips(sequence, clip.linkedGroupId) : [{ track, clip }];
+      for (const item of group) {
+        assertEditableTrack(item.track);
+        if (item.clip.timelineStartFrame !== clip.timelineStartFrame || item.clip.durationFrames !== clip.durationFrames) {
+          throw new Error("Linked clips must share the same timeline range before moving.");
+        }
+      }
+      const positions = group.map(item => ({ trackId: item.track.id, clipId: item.clip.id, timelineStartFrame: item.clip.timelineStartFrame }));
+      const delta = timelineStartFrame - clip.timelineStartFrame;
+      for (const item of group) {
+        item.clip.timelineStartFrame += delta;
+        item.track.clips.sort(compareClips);
+      }
+      inverse = { type: "restore-clip-positions", sequenceId: sequence.id, positions };
+      break;
+    }
+    case "restore-clip-positions": {
+      if (!Array.isArray(command.positions) || command.positions.length < 1) throw new TypeError("Clip positions are required.");
+      const current = [];
+      for (const position of command.positions) {
+        const owner = findTrack(sequence, position.trackId);
+        assertEditableTrack(owner);
+        const clip = findClipInTrack(owner, position.clipId);
+        current.push({ trackId: owner.id, clipId: clip.id, timelineStartFrame: clip.timelineStartFrame });
+        clip.timelineStartFrame = assertFrame(position.timelineStartFrame, "timelineStartFrame");
+      }
+      for (const owner of sequence.tracks) owner.clips.sort(compareClips);
+      inverse = { type: "restore-clip-positions", sequenceId: sequence.id, positions: current };
       break;
     }
     case "set-audio-track": {
@@ -422,6 +506,23 @@ function findClip(project, id) {
     if (clip) return clip;
   }
   return null;
+}
+function normalizeClipRefs(refs) {
+  if (!Array.isArray(refs)) throw new TypeError("Clip references must be an array.");
+  const seen = new Set();
+  return refs.map(ref => {
+    const trackId = requireId(ref?.trackId, "trackId");
+    const clipId = requireId(ref?.clipId, "clipId");
+    const key = trackId + "\\0" + clipId;
+    if (seen.has(key)) throw new RangeError("Clip references must be unique.");
+    seen.add(key);
+    return { trackId, clipId };
+  });
+}
+function findLinkedClips(sequence, linkedGroupId) {
+  return sequence.tracks.flatMap(owner => owner.clips
+    .filter(clip => clip.linkedGroupId === linkedGroupId)
+    .map(clip => ({ track: owner, clip })));
 }
 function findClipInTrack(track, id) {
   const clip = track.clips.find(item => item.id === id);
