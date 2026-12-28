@@ -11,7 +11,8 @@ export function createAndroidMediaEngine({
   const isAvailable = () => Boolean(
     plugin &&
     typeof plugin.getCapabilities === "function" &&
-    typeof plugin.inspectMedia === "function"
+    typeof plugin.inspectMedia === "function" &&
+    typeof plugin.decodeVideoFrame === "function"
   );
 
   function requirePlugin() {
@@ -47,5 +48,41 @@ export function createAndroidMediaEngine({
     return result;
   }
 
-  return Object.freeze({ isAvailable, getCapabilities, inspectMedia });
+
+  async function decodeVideoFrame(uri, {
+    timeUs = 0,
+    maxWidth = 1280,
+    maxHeight = 720,
+    quality = 82,
+  } = {}) {
+    if (typeof uri !== "string" || !MEDIA_URI_PATTERN.test(uri)) {
+      throw new TypeError("Frame decoding requires a content:// or file:// URI.");
+    }
+    if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
+      throw new RangeError("timeUs must be a non-negative safe integer.");
+    }
+    if (!Number.isSafeInteger(maxWidth) || maxWidth < 64 || maxWidth > 4096 ||
+        !Number.isSafeInteger(maxHeight) || maxHeight < 64 || maxHeight > 4096) {
+      throw new RangeError("Frame dimensions must be integers between 64 and 4096.");
+    }
+    if (!Number.isSafeInteger(quality) || quality < 50 || quality > 90) {
+      throw new RangeError("JPEG quality must be an integer between 50 and 90.");
+    }
+    requirePlugin();
+    const result = await plugin.decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight, quality });
+    if (!result || result.uri !== uri || result.timeUs !== timeUs ||
+        !Number.isSafeInteger(result.width) || result.width < 1 || result.width > maxWidth ||
+        !Number.isSafeInteger(result.height) || result.height < 1 || result.height > maxHeight ||
+        result.mimeType !== "image/jpeg" ||
+        typeof result.dataBase64 !== "string" || !result.dataBase64 ||
+        result.dataBase64.length > 12 * 1024 * 1024) {
+      throw new Error("The Android media engine returned invalid decoded-frame data.");
+    }
+    return Object.freeze({
+      ...result,
+      dataUrl: "data:image/jpeg;base64," + result.dataBase64,
+    });
+  }
+
+  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame });
 }
