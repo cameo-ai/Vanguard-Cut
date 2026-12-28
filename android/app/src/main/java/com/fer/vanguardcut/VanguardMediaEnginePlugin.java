@@ -63,6 +63,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         private volatile AudioTrack audioTrack;
         private Thread playbackThread;
         private long playbackStartedAtUs;
+        private long totalFramesWritten;
 
         AudioDecoderSession(MediaExtractor extractor, MediaCodec codec, String mimeType,
                             int trackIndex, int sampleRate, int channelCount) {
@@ -83,6 +84,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             playbackError = null;
             playbackState = "preparing";
             playbackStartedAtUs = 0L;
+            totalFramesWritten = 0L;
             playbackThread = new Thread(this::runPlayback, "Vanguard-Audio-" + trackIndex);
             playbackThread.start();
             JSObject result = new JSObject();
@@ -156,46 +158,51 @@ public class VanguardMediaEnginePlugin extends Plugin {
                                 }
                             }
                         }
-                    }
 
-                    int outputIndex = codec.dequeueOutputBuffer(info, 10000);
-                    if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        configureAudioTrack(codec.getOutputFormat());
-                        continue;
-                    }
-                    if (outputIndex >= 0) {
-                        try {
-                            AudioTrack current = audioTrack;
-                            if (info.size > 0) {
-                                if (current == null) throw new IllegalStateException("Audio output format was not configured by the decoder.");
-                                ByteBuffer output = codec.getOutputBuffer(outputIndex);
-                                if (output == null) throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
-                                output.position(info.offset);
-                                output.limit(info.offset + info.size);
-                                if (!playbackPaused && current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) current.play();
-                                while (output.hasRemaining() && playbackRequested.get()) {
-                                    if (playbackPaused) {
-                                        synchronized (this) {
-                                            while (playbackPaused && playbackRequested.get()) wait();
-                                        }
-                                        continue;
+                        int outputIndex = codec.dequeueOutputBuffer(info, 10000);
+                        if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            configureAudioTrack(codec.getOutputFormat());
+                        } else if (outputIndex >= 0) {
+                            try {
+                                AudioTrack current = audioTrack;
+                                if (info.size > 0) {
+                                    if (current == null) throw new IllegalStateException("Audio output format was not configured by the decoder.");
+                                    ByteBuffer output = codec.getOutputBuffer(outputIndex);
+                                    if (output == null) throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
+                                    output.position(info.offset);
+                                    output.limit(info.offset + info.size);
+                                    if (current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) current.play();
+                                    int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
+                                        (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
+                                    while (output.hasRemaining() && playbackRequested.get()) {
+                                        int written = current.write(output, output.remaining(), AudioTrack.WRITE_BLOCKING);
+                                        if (written < 0) throw new IllegalStateException("AudioTrack write failed with code " + written);
+                                        if (written == 0) Thread.yield();
+                                        else totalFramesWritten += written / (bytesPerSample * channelCount);
                                     }
-                                    int written = current.write(output, output.remaining(), AudioTrack.WRITE_BLOCKING);
-                                    if (written < 0) throw new IllegalStateException("AudioTrack write failed with code " + written);
-                                    if (written == 0) Thread.yield();
+                                    playbackStartedAtUs = info.presentationTimeUs;
                                 }
-                                playbackStartedAtUs = info.presentationTimeUs;
+                                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                    playbackRequested.set(false);
+                                    playbackState = "draining";
+                                } else if (!playbackPaused) {
+                                    playbackState = "playing";
+                                }
+                            } finally {
+                                codec.releaseOutputBuffer(outputIndex, false);
                             }
-                            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                                playbackState = "completed";
-                                playbackRequested.set(false);
-                            } else if (!playbackPaused) {
-                                playbackState = "playing";
-                            }
-                        } finally {
-                            codec.releaseOutputBuffer(outputIndex, false);
                         }
                     }
+                }
+
+                if ("draining".equals(playbackState)) {
+                    AudioTrack current = audioTrack;
+                    if (current != null) {
+                        while ((current.getPlaybackHeadPosition() & 0xffffffffL) < totalFramesWritten) {
+                            Thread.sleep(10);
+                        }
+                    }
+                    playbackState = "completed";
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -209,7 +216,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 playbackRequested.set(false);
             } finally {
                 AudioTrack current = audioTrack;
-                if (current != null) {
+                if (current != null && !"completed".equals(playbackState)) {
                     try { current.pause(); } catch (RuntimeException ignored) {}
                     try { current.flush(); } catch (RuntimeException ignored) {}
                 }
@@ -339,44 +346,57 @@ public class VanguardMediaEnginePlugin extends Plugin {
             return result;
         }
 
-        synchronized void seekTo(long timeUs) {
-            playbackRequested.set(false);
-            playbackPaused = false;
-            notifyAll();
-            AudioTrack current = audioTrack;
-            audioTrack = null;
-            if (current != null) {
-                try { current.pause(); } catch (RuntimeException ignored) {}
-                try { current.flush(); } catch (RuntimeException ignored) {}
-                current.release();
+        void seekTo(long timeUs) {
+            stopPlaybackWorker();
+            synchronized (this) {
+                AudioTrack current = audioTrack;
+                audioTrack = null;
+                if (current != null) {
+                    try { current.pause(); } catch (RuntimeException ignored) {}
+                    try { current.flush(); } catch (RuntimeException ignored) {}
+                    current.release();
+                }
+                extractor.seekTo(timeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                codec.flush();
+                inputEos = false;
+                outputEos = false;
+                playbackState = "idle";
+                playbackStartedAtUs = timeUs;
+                totalFramesWritten = 0L;
             }
-            extractor.seekTo(timeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-            codec.flush();
-            inputEos = false;
-            outputEos = false;
-            playbackState = "idle";
-            playbackStartedAtUs = timeUs;
         }
 
-        synchronized void release() {
-            playbackRequested.set(false);
-            playbackPaused = false;
-            notifyAll();
-            AudioTrack current = audioTrack;
-            audioTrack = null;
-            if (current != null) {
-                try { current.pause(); } catch (RuntimeException ignored) {}
-                try { current.flush(); } catch (RuntimeException ignored) {}
-                try { current.release(); } catch (RuntimeException ignored) {}
+        private void stopPlaybackWorker() {
+            Thread worker;
+            synchronized (this) {
+                playbackRequested.set(false);
+                playbackPaused = false;
+                notifyAll();
+                worker = playbackThread;
             }
-            Thread worker = playbackThread;
             if (worker != null && worker != Thread.currentThread()) {
                 worker.interrupt();
-                try { worker.join(500); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                try { worker.join(1000); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }
-            try { codec.stop(); } catch (RuntimeException ignored) {}
-            try { codec.release(); } catch (RuntimeException ignored) {}
-            try { extractor.release(); } catch (RuntimeException ignored) {}
+            synchronized (this) {
+                if (playbackThread == worker) playbackThread = null;
+            }
+        }
+
+        void release() {
+            stopPlaybackWorker();
+            synchronized (this) {
+                AudioTrack current = audioTrack;
+                audioTrack = null;
+                if (current != null) {
+                    try { current.pause(); } catch (RuntimeException ignored) {}
+                    try { current.flush(); } catch (RuntimeException ignored) {}
+                    try { current.release(); } catch (RuntimeException ignored) {}
+                }
+                try { codec.stop(); } catch (RuntimeException ignored) {}
+                try { codec.release(); } catch (RuntimeException ignored) {}
+                try { extractor.release(); } catch (RuntimeException ignored) {}
+            }
         }
     }
 
