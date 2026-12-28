@@ -40,6 +40,17 @@ async function assertSurvivesRestart(createStorage) {
   assert.deepEqual(snapshots.map(s => JSON.parse(s.contents).name), ['new-2', 'new-1', 'old-7', 'old-6', 'old-5']);
 }
 
+async function assertConcurrentWrites(createStorage) {
+  const storage = createStorage();
+  await Promise.all(Array.from({ length: 8 }, (_, index) =>
+    storage.writeRecoveryAtomic(record(index + 1, 'concurrent-' + (index + 1)))));
+  const snapshots = await storage.listRecoverySnapshots('p1');
+  assert.deepEqual(
+    snapshots.map(snapshot => JSON.parse(snapshot.contents).name),
+    ['concurrent-8', 'concurrent-7', 'concurrent-6', 'concurrent-5', 'concurrent-4'],
+  );
+}
+
 test('desktop keeps the newest recovery generations after an app restart', async t => {
   const userDataPath = await fs.mkdtemp(path.join(os.tmpdir(), 'vcut-'));
   t.after(() => fs.rm(userDataPath, { recursive: true, force: true }));
@@ -49,4 +60,15 @@ test('desktop keeps the newest recovery generations after an app restart', async
 test('Android keeps the newest recovery generations after an app restart', async () => {
   const filesystem = memoryFilesystem();
   await assertSurvivesRestart(() => createCapacitorAutosaveStorage({ filesystem }));
+});
+
+test('desktop serializes concurrent recovery writes before pruning generations', async t => {
+  const userDataPath = await fs.mkdtemp(path.join(os.tmpdir(), 'vcut-concurrent-'));
+  t.after(() => fs.rm(userDataPath, { recursive: true, force: true }));
+  await assertConcurrentWrites(() => createDesktopAutosaveStorage({ userDataPath }));
+});
+
+test('Android serializes concurrent recovery writes before pruning generations', async () => {
+  const filesystem = memoryFilesystem();
+  await assertConcurrentWrites(() => createCapacitorAutosaveStorage({ filesystem }));
 });
