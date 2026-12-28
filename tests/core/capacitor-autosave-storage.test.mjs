@@ -42,3 +42,25 @@ test('Capacitor adapter does not publish a snapshot when read-back verification 
   await assert.rejects(storage.writeRecoveryAtomic({ projectId: 'project_1', revision: 1, contents: JSON.stringify({ id: 'project_1' }) }), /verification failed/);
   assert.equal([...filesystem.files.keys()].some(key => key.endsWith('.json')), false);
 });
+
+test('Capacitor adapter lists and reads valid recent projects while ignoring corrupt files', async () => {
+  const filesystem = mockFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const project = {
+    format: 'vanguard-cut', schemaVersion: 1, id: 'project_recent',
+    name: 'Proyecto reciente', createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-28T00:00:00.000Z',
+  };
+  await storage.writeProjectAtomic({
+    projectId: project.id, revision: 1, path: 'projects/recent.vcut',
+    contents: JSON.stringify(project),
+  });
+  filesystem.files.set('VanguardCut/projects/corrupt.vcut', '{broken');
+  const recent = await storage.listProjects();
+  assert.equal(recent.length, 1);
+  assert.equal(recent[0].name, 'Proyecto reciente');
+  assert.equal(recent[0].path, 'projects/recent.vcut');
+  const opened = await storage.readProject(recent[0].path);
+  assert.equal(JSON.parse(opened.contents).id, project.id);
+  await assert.rejects(storage.readProject('../outside.vcut'), /safe relative path/);
+});
