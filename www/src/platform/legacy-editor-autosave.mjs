@@ -45,6 +45,7 @@ export async function connectLegacyEditorAutosave({
   let currentMedia = null;
   let loadedDuration = 0;
   let coordinator;
+  let storageAdapter;
   let unbindLifecycle = () => {};
   const listeners = [];
 
@@ -69,11 +70,11 @@ export async function connectLegacyEditorAutosave({
   });
 
   try {
-    const storage = await createPlatformAutosaveStorage();
+    storageAdapter = await createPlatformAutosaveStorage();
     if (disposed) return null;
     coordinator = createAutosaveCoordinator({
       getProject: readSnapshot,
-      storage,
+      storage: storageAdapter,
       onError: (error, reason) => {
         onError(error, reason);
       },
@@ -145,7 +146,7 @@ export async function connectLegacyEditorAutosave({
   // A recovery snapshot is kept separate from the editor state until the recovery
   // UI can safely preview and restore it; never silently replace the current edit.
   try {
-    const snapshots = await storage.listRecoverySnapshots(projectId);
+    const snapshots = await storageAdapter.listRecoverySnapshots(projectId);
     if (snapshots.length) onStatus('Copia de seguridad disponible');
     else onStatus('Guardado inteligente listo');
   } catch (error) {
@@ -163,6 +164,10 @@ export async function connectLegacyEditorAutosave({
       if (!path) return { canceled: true };
       await bridge.writeProjectAtomic({ projectId, revision: ++projectRevision, path, contents, savedAt: project.updatedAt });
       currentProjectPath = path;
+    } else if (globalThis.Capacitor?.isNativePlatform?.() && storageAdapter?.writeProjectAtomic) {
+      const safeName = (project.name || 'Proyecto').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'Proyecto';
+      currentProjectPath = 'projects/' + safeName + '.vcut';
+      await storageAdapter.writeProjectAtomic({ projectId, revision: ++projectRevision, path: currentProjectPath, contents, savedAt: project.updatedAt });
     } else {
       const blob = new Blob([contents], { type: 'application/vnd.vanguard-cut+json' });
       const url = URL.createObjectURL(blob);
