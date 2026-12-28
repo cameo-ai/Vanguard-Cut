@@ -122,7 +122,7 @@ The existing single-clip editor now loads `www/src/platform/legacy-editor-autosa
 - The active project ID is retained in localStorage so recovery generations remain discoverable after a reload on the same browser profile.
 - Media is represented as an external source with `needsRelink: true`; the browser's temporary File/Blob URL is never serialized as a durable path.
 - The current integration writes recovery snapshots only. A user-facing Save As flow for `.vcut`, a relink workflow, and recovery preview/restore UI are still pending.
-- The current legacy UI is a single-clip editor. This integration does not claim to persist a professional multip track timeline or features that the UI does not yet expose.
+- The current legacy UI is a single-clip editor. This integration does not claim to persist a professional multitrack timeline or features that the UI does not yet expose.
 - Recovery candidates are deliberately not loaded automatically; the editor must not silently replace a user's current session.
 - If browser localStorage is unavailable, the project ID is session-only and recovery discovery across restarts cannot be guaranteed.
 
