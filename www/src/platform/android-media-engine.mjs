@@ -31,6 +31,15 @@ export function createAndroidMediaEngine({
     }
   }
 
+  function requireNativeAudioPlayback() {
+    requireAudioDecoder();
+    if (typeof plugin.startAudioPlayback !== "function" ||
+        typeof plugin.setAudioPlaybackPaused !== "function" ||
+        typeof plugin.getAudioPlaybackClock !== "function") {
+      throw new Error("The native Android AudioTrack playback API is unavailable.");
+    }
+  }
+
   async function getCapabilities() {
     requirePlugin();
     const result = await plugin.getCapabilities();
@@ -210,8 +219,46 @@ export function createAndroidMediaEngine({
     return Object.freeze({ ...result });
   }
 
+  async function startAudioPlayback(sessionId) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    requireNativeAudioPlayback();
+    const result = await plugin.startAudioPlayback({ sessionId });
+    if (!result || result.sessionId !== sessionId ||
+        !["preparing", "playing"].includes(result.state)) {
+      throw new Error("The Android media engine returned an invalid native audio playback start result.");
+    }
+    return Object.freeze({ ...result });
+  }
+
+  async function setAudioPlaybackPaused(sessionId, paused) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    if (typeof paused !== "boolean") throw new TypeError("paused must be a boolean.");
+    requireNativeAudioPlayback();
+    const result = await plugin.setAudioPlaybackPaused({ sessionId, paused });
+    if (!result || result.sessionId !== sessionId ||
+        !["preparing", "playing", "paused"].includes(result.state)) {
+      throw new Error("The Android media engine returned an invalid native audio playback state.");
+    }
+    return Object.freeze({ ...result });
+  }
+
+  async function getAudioPlaybackClock(sessionId) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    requireNativeAudioPlayback();
+    const result = await plugin.getAudioPlaybackClock({ sessionId });
+    if (!result || result.sessionId !== sessionId ||
+        typeof result.state !== "string" ||
+        !Number.isFinite(result.positionUs) || result.positionUs < 0 ||
+        typeof result.timestampValid !== "boolean" ||
+        (result.timestampValid && (!Number.isFinite(result.timestampNanoTime) || result.timestampNanoTime < 0))) {
+      throw new Error("The Android media engine returned an invalid native audio playback clock.");
+    }
+    return Object.freeze({ ...result });
+  }
+
   return Object.freeze({
     isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia, hashMedia,
     openAudioDecoder, readAudioPcmChunk, seekAudioDecoder, closeAudioDecoder,
+    startAudioPlayback, setAudioPlaybackPaused, getAudioPlaybackClock,
   });
 }
