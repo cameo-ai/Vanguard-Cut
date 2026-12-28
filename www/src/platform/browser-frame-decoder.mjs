@@ -32,7 +32,7 @@ export function createBrowserFrameDecoder({
     if (disposed) throw new Error("Frame decoder has been disposed.");
   }
   function cacheKey(layer) {
-    return layer.mediaId + ":" + Number(layer.sourceTimeSeconds).toFixed(6);
+    return layer.mediaId + ":" + Number(layer.sourceTimeSeconds).toString();
   }
   function touch(key, value) {
     cache.delete(key);
@@ -111,7 +111,7 @@ export function createBrowserFrameDecoder({
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const target = Math.max(0, duration > 0 ? Math.min(duration, layer.sourceTimeSeconds) : layer.sourceTimeSeconds);
     if (!Number.isFinite(target)) throw new TypeError("A finite source time is required.");
-    if (Math.abs((video.currentTime || 0) - target) > 0.0005) {
+    if (Math.abs((video.currentTime || 0) - target) > 0.0000001) {
       const seeked = waitFor(video, "seeked", signal);
       video.currentTime = target;
       await seeked;
@@ -120,6 +120,10 @@ export function createBrowserFrameDecoder({
     if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
       await waitFor(video, "loadeddata", signal);
     }
+    // "seeked" confirms the seek operation, not that the browser has submitted
+    // the corresponding decoded frame for presentation. Prefer rVFC when the
+    // platform supports it; retain the readyState fallback for older engines.
+    await waitForPresentedFrame(video, signal);
     const canvas = createCanvas(video.videoWidth, video.videoHeight);
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Could not create a 2D canvas context.");
@@ -172,6 +176,30 @@ export function createBrowserFrameDecoder({
     pending.clear();
   }
   return { getFrame, stats, clearCache, dispose };
+}
+
+function waitForPresentedFrame(video, signal) {
+  if (typeof video.requestVideoFrameCallback !== "function") return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(abortError());
+  return new Promise((resolve, reject) => {
+    let timer;
+    let callbackId;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      if (callbackId !== undefined) video.cancelVideoFrameCallback?.(callbackId);
+    };
+    const onAbort = () => { cleanup(); reject(abortError()); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Timed out waiting for a decoded video frame."));
+    }, 10000);
+    callbackId = video.requestVideoFrameCallback(() => {
+      cleanup();
+      resolve();
+    });
+  });
 }
 
 function abortError() {
