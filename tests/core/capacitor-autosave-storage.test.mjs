@@ -11,8 +11,15 @@ function mockFilesystem() {
     async rename({ from, to }) { if (!files.has(from)) throw new Error('Source does not exist'); files.set(to, files.get(from)); files.delete(from); },
     async readdir({ path }) {
       const prefix = path + '/';
-      const names = [...files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(name => !name.includes('/'));
-      return { files: names.map(name => ({ name })) };
+      const entries = new Map();
+      for (const key of files.keys()) {
+        if (!key.startsWith(prefix)) continue;
+        const remainder = key.slice(prefix.length);
+        const separator = remainder.indexOf('/');
+        const name = separator < 0 ? remainder : remainder.slice(0, separator);
+        if (name) entries.set(name, separator < 0 ? 'file' : 'directory');
+      }
+      return { files: [...entries].map(([name, type]) => ({ name, type })) };
     },
     async deleteFile({ path }) { files.delete(path); },
   };
@@ -65,4 +72,23 @@ test('Capacitor adapter lists and reads valid recent projects while ignoring cor
   assert.equal(JSON.parse(opened.contents).id, project.id);
   await assert.rejects(storage.readProject('../outside.vcut'), /safe relative path/);
   await assert.rejects(storage.readProject('C:/outside.vcut'), /safe relative path/);
+});
+
+test('Capacitor adapter lists projects saved in nested folders', async () => {
+  const filesystem = mockFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const project = {
+    format: 'vanguard-cut', schemaVersion: 1, id: 'project_nested',
+    name: 'Proyecto en carpeta', createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-28T00:00:00.000Z',
+  };
+  await storage.writeProjectAtomic({
+    projectId: project.id, revision: 1, path: 'projects/clientes/demo.vcut',
+    contents: JSON.stringify(project),
+  });
+  const listed = await storage.listProjects();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].path, 'projects/clientes/demo.vcut');
+  const opened = await storage.readProject(listed[0].path);
+  assert.equal(JSON.parse(opened.contents).id, project.id);
 });
