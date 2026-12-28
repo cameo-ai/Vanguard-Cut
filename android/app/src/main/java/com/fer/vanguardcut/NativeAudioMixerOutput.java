@@ -67,8 +67,8 @@ public final class NativeAudioMixerOutput {
      * The caller must retry partial source acceptance at timelineStartFrame plus
      * the number of source frames accepted.
      *
-     * This is the timeline-aware producer API. Do not mix it with raw
-     * enqueueFrames() calls for the same track.
+     * This is the timeline-aware producer API; all producers for a track
+     * must use this absolute-frame contract.
      */
     public int enqueueFramesAt(int trackIndex, long timelineStartFrame,
                                short[] stereoPcm, int offsetFrames, int frameCount) {
