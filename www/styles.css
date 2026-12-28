@@ -54,3 +54,7 @@
 #toggleSnapping.active{border-color:#7898ff;color:#c8d6ff;background:#202c45}
 .vcut-ruler-marker{position:absolute;top:0;bottom:0;width:1px;background:#f2c96d;z-index:2;pointer-events:none}
 .vcut-ruler-marker:before{content:"";position:absolute;top:0;left:-3px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid #f2c96d}
+
+/* Edición de punto de corte Roll */
+.vcut-roll-handle{position:absolute;top:4px;width:10px;height:36px;padding:0;border:0;border-radius:3px;background:#f2c96d;opacity:.8;z-index:5;cursor:col-resize;touch-action:none}
+.vcut-roll-handle:hover,.vcut-roll-handle:focus-visible{opacity:1;box-shadow:0 0 0 2px #fff7}
