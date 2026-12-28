@@ -540,7 +540,10 @@ test("splitting inside a Bézier segment preserves its curve shape", () => {
   const actual = samples.map(frame => frame < 40
     ? evaluateClipSourceFrame(left, frame)
     : evaluateClipSourceFrame(right, frame - 40));
-  for (let i = 0; i < samples.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6);
+  for (let i = 0; i < samples.length; i++) {
+    assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6,
+      `frame ${samples[i]}: expected ${expected[i]}, received ${actual[i]}`);
+  }
   assert.deepEqual(left.timeRemap.map(point => point.timelineFrame), [0, 40]);
   assert.deepEqual(right.timeRemap.map(point => point.timelineFrame), [0, 60]);
 });
