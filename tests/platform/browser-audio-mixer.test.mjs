@@ -121,3 +121,27 @@ test("does not resume playback when pause wins a pending AudioContext resume",as
  assert.equal(context.sources.length,0);
  await mixer.dispose();
 });
+
+
+test("does not let a stale decode from a paused session create a source in the next session",async()=>{
+ let context,finishDecode;
+ class DelayedDecodeContext extends FakeAudioContext{
+  constructor(){super();context=this;}
+  decodeAudioData(){return new Promise(resolve=>{finishDecode=()=>resolve({duration:30});});}
+ }
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:DelayedDecodeContext});
+ await mixer.play();
+ mixer.update(plan([{id:"same-clip",media:"same-media",time:3}]));
+ await Promise.resolve();
+ mixer.pause();
+ await mixer.play();
+ mixer.update(plan([{id:"same-clip",media:"same-media",time:3}]));
+ finishDecode();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(context.sources.length,1);
+ assert.equal(mixer.stats().activeSources,1);
+ assert.deepEqual(context.sources[0].args,[.025,3,5]);
+ mixer.pause();
+ await mixer.dispose();
+});
