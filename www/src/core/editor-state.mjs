@@ -1,4 +1,4 @@
-import { validateClipTimeRemap } from "./time-remap.mjs";
+import { splitClipTimeRemap, validateClipTimeRemap } from "./time-remap.mjs";
 /**
  * Platform-neutral editing state and reversible timeline commands.
  * All timeline positions and durations are integer frames.
@@ -346,19 +346,24 @@ export function applyEditorCommand(state, command) {
       const rightId = requireId(command.newClipId, "newClipId");
       if (findClip(project, rightId)) throw new RangeError("New clip id already exists.");
       const offset = splitFrame - start;
-      const oldOut = clip.sourceOutFrame ?? (clip.sourceInFrame + clip.durationFrames);
+      const oldOut = clip.sourceOutFrame ?? ((clip.sourceInFrame ?? 0) + clip.durationFrames);
       const oldIn = clip.sourceInFrame ?? 0;
-      const sourceSplit = oldIn + offset;
+      const remapSplit = splitClipTimeRemap(clip, offset);
+      const sourceSplit = remapSplit.sourceFrame;
+      const sourceBoundary = Math.min(oldOut, Math.max(oldIn + 1, Math.ceil(sourceSplit)));
+      const rightSourceIn = Math.min(oldOut - 1, Math.max(oldIn, Math.floor(sourceSplit)));
       const right = {
         ...clone(clip),
         id: rightId,
         timelineStartFrame: splitFrame,
-        sourceInFrame: sourceSplit,
+        sourceInFrame: rightSourceIn,
         sourceOutFrame: oldOut,
         durationFrames: end - splitFrame,
+        ...(remapSplit.right ? { timeRemap: remapSplit.right } : {}),
       };
-      clip.sourceOutFrame = sourceSplit;
+      clip.sourceOutFrame = sourceBoundary;
       clip.durationFrames = offset;
+      if (remapSplit.left) clip.timeRemap = remapSplit.left;
       track.clips.push(right);
       track.clips.sort(compareClips);
       inverse = {
