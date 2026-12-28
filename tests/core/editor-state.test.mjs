@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createProject } from "../../www/src/core/project-model.mjs";
+import { evaluateClipSourceFrame } from "../../www/src/core/time-remap.mjs";
 import { createEditorState, applyEditorCommand, EditorHistory } from "../../www/src/core/editor-state.mjs";
 
 function fixture() {
@@ -495,3 +496,50 @@ test("sets clip retiming as a reversible editor command", () => {
     timeRemap: [{ timelineFrame: 0, sourceFrame: 0 }, { timelineFrame: 99, sourceFrame: 50 }],
   }), /start at frame 0 and end at the clip duration/);
 });
+
+test("splitting a retimed clip preserves linear source mapping on both sides", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("linear-split", 0, 100) });
+  const original = history.state.project.sequences[0].tracks[0].clips[0];
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 100, sourceFrame: 60 },
+  ];
+  history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "linear-split", timeRemap: curve });
+  const before = history.state.project.sequences[0].tracks[0].clips[0];
+  const expected = [0, 10, 25, 40, 59, 60].map(frame => evaluateClipSourceFrame(before, frame));
+  history.execute({ type: "split-clip", trackId: "video-track", clipId: "linear-split", splitFrame: 40, newClipId: "linear-right" });
+  const [left, right] = history.state.project.sequences[0].tracks[0].clips;
+  assert.equal(left.durationFrames, 40);
+  assert.equal(right.durationFrames, 60);
+  assert.deepEqual([0, 10, 25, 39].map(frame => evaluateClipSourceFrame(left, frame)), expected.slice(0, 4));
+  assert.deepEqual([0, 19, 20].map(frame => evaluateClipSourceFrame(right, frame)), expected.slice(4).map((_, i) => evaluateClipSourceFrame(before, [40, 59, 60][i])));
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.find(item => item.id === "linear-split").timeRemap, curve);
+});
+
+test("splitting inside a Bézier segment preserves its curve shape", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("bezier-split", 0, 100) });
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+      outTangent: { timelineFrame: 18, sourceFrame: 2 } },
+    { timelineFrame: 100, sourceFrame: 80,
+      inTangent: { timelineFrame: 75, sourceFrame: 72 } },
+  ];
+  history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "bezier-split", timeRemap: curve });
+  const before = history.state.project.sequences[0].tracks[0].clips[0];
+  const samples = [0, 7, 19, 31, 39, 40, 41, 57, 79, 99];
+  const expected = samples.map(frame => evaluateClipSourceFrame(before, frame));
+  history.execute({ type: "split-clip", trackId: "video-track", clipId: "bezier-split", splitFrame: 40, newClipId: "bezier-right" });
+  const [left, right] = history.state.project.sequences[0].tracks[0].clips;
+  const actual = samples.map(frame => frame < 40
+    ? evaluateClipSourceFrame(left, frame)
+    : evaluateClipSourceFrame(right, frame - 40));
+  for (let i = 0; i < samples.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6);
+  assert.deepEqual(left.timeRemap.map(point => point.timelineFrame), [0, 40]);
+  assert.deepEqual(right.timeRemap.map(point => point.timelineFrame), [0, 60]);
+});
+
