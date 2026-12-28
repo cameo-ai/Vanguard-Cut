@@ -71,6 +71,14 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
       if(Math.abs(expected-actual)>driftToleranceSeconds){stop(entry);active.delete(id);void start(layer);}
       else {entry.gain.gain.setTargetAtTime(Math.max(0,Math.min(4,Number.isFinite(layer.gain)?layer.gain:1)),context.currentTime,0.015);if(entry.clipPanner)entry.clipPanner.pan.setTargetAtTime(Math.max(-1,Math.min(1,Number.isFinite(layer.clipPan)?layer.clipPan:0)),context.currentTime,0.015);trackChain(layer);}
     }
+    const usedTracks=new Set([...wanted.values()].map(layer=>layer.trackId||"__default__"));
+    for(const [trackId,chain] of trackNodes){
+      if(usedTracks.has(trackId))continue;
+      try{chain.gain.disconnect();}catch{}
+      try{chain.panner?.disconnect();}catch{}
+      try{chain.analyser?.disconnect();}catch{}
+      trackNodes.delete(trackId);
+    }
     for(const [id,layer] of wanted)if(!active.has(id)&&!starting.has(id))void start(layer);
   }
   async function getWaveform(mediaId,bars=96){
@@ -103,5 +111,5 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   function update(plan){assertActive();latestPlan=plan;reconcile();}
   async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();trackNodes.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
   function getClockTimeMs(){assertActive();return (context?.currentTime??0)*1000+startLeadSeconds*1000;}
-  return {play,pause,resync,update,getWaveform,getLevels,getClockTimeMs,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,playing,contextState:context?.state||"uninitialized"}),dispose};
+  return {play,pause,resync,update,getWaveform,getLevels,getClockTimeMs,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,trackNodes:trackNodes.size,playing,contextState:context?.state||"uninitialized"}),dispose};
 }
