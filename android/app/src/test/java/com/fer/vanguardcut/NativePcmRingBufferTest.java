@@ -19,7 +19,7 @@ public class NativePcmRingBufferTest {
     }
 
     @Test
-    public void appliesBoundedBackpressureInsteadOfGrowing() {
+    public void appliesBoundedBackpressureInsteadOfGrowing() throws Exception {
         NativePcmRingBuffer ring = new NativePcmRingBuffer(2);
         assertEquals(2, ring.writeFrames(new short[] {1, 2, 3, 4, 5, 6}, 0, 3));
         assertEquals(2, ring.availableFrames());
