@@ -4,7 +4,14 @@ import { createPlatformAutosaveStorage } from './desktop-autosave-storage.mjs';
 import { bindAutosaveLifecycle } from './autosave-lifecycle.mjs';
 
 function createProjectId() {
-  return globalThis.crypto?.randomUUID?.() || 'vcut-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const key = 'vanguard-cut:active-project-id';
+  try {
+    const existing = globalThis.localStorage?.getItem(key);
+    if (existing && /^[a-zA-Z0-9_-]{1,100}$/.test(existing)) return existing;
+  } catch { /* Private browsing or disabled storage: use a session-only id. */ }
+  const created = globalThis.crypto?.randomUUID?.() || 'vcut-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  try { globalThis.localStorage?.setItem(key, created); } catch { /* Recovery remains available for this session only. */ }
+  return created;
 }
 
 function element(id) {
