@@ -55,3 +55,22 @@ test("rejects malformed optional media SHA-256 identities", () => {
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(error => error.includes("invalid SHA-256")));
 });
+
+
+test("round-trips Bézier automation handles and rejects invalid tangent order", () => {
+  const project = createProject({ id: "bezier-project" });
+  const audio = project.sequences[0].tracks.find(track => track.type === "audio");
+  audio.clips.push({
+    id: "audio-bezier", timelineStartFrame: 0, durationFrames: 60,
+    automationGain: [
+      { frame: 0, value: 0, interpolation: "bezier", outTangent: { frame: 10, value: 1 } },
+      { frame: 60, value: 2, inTangent: { frame: 50, value: 1.5 } },
+    ],
+    automationPan: [],
+  });
+  const parsed = parseProject(serializeProject(project));
+  assert.deepEqual(parsed.sequences[0].tracks.find(track => track.type === "audio").clips[0].automationGain, audio.clips[0].automationGain);
+  audio.clips[0].automationGain[0].outTangent.frame = 55;
+  audio.clips[0].automationGain[1].inTangent.frame = 20;
+  assert.equal(validateProject(project).valid, false);
+});
