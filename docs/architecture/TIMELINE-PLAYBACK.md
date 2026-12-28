@@ -1,0 +1,55 @@
+# Timeline playback core
+
+## Purpose
+
+The playback foundation is split into a deterministic evaluator and an injected-clock
+controller. Both are platform-neutral ES modules and do not access the DOM, media
+elements, Electron, Capacitor, or native APIs.
+
+## Frame evaluation
+
+`createTimelineRenderPlan(project, frame, sequenceId)` evaluates one exact integer
+timeline frame and returns ordered video layers, active text layers, and audible audio
+layers. Clip ranges are half-open: a clip is active at its start frame and inactive at
+its end frame. Source positions are calculated from the clip's source-in frame plus its
+timeline offset. The project's rational frame rate is preserved in the plan.
+
+Track array order is composition order: later video tracks are intended to be composited
+above earlier video tracks. Disabled tracks are omitted. Muted audio tracks and muted
+audio clips are omitted. Video effects and text style are copied into the render plan so
+a renderer cannot mutate the project document through the plan.
+
+The evaluator does not decode media or draw pixels. A platform renderer must resolve
+`mediaId` to a source, decode the requested source frame, composite video/text layers,
+and mix audio layers. Those responsibilities are deliberately outside the core module.
+
+## Playback clock
+
+`TimelinePlaybackController` owns transport position and derives frames from elapsed
+monotonic time using the exact rational frame rate. It accepts injected `requestFrame`,
+`cancelFrame`, and `now` functions, making it deterministic in Node tests and adaptable
+to requestAnimationFrame or a native scheduler. It supports play, pause, seek, project
+replacement, and end-of-sequence stopping. It emits a render plan only at construction,
+transport changes, and frame changes.
+
+The clock is not a decoder clock and does not guarantee audio/video synchronization by
+itself. A platform playback adapter must schedule decoding and audio against a common
+clock, handle dropped frames, and report buffering/device capability.
+
+## Current limitations
+
+- No actual multi-source video decoding, GPU/native composition, audio mixing, waveform
+  generation, or preview surface is connected yet.
+- There is no frame-rate conversion or retiming per clip; source mapping currently
+  assumes one source frame per timeline frame.
+- Track opacity, blend modes, masks, transitions, keyframes, and audio automation are
+  not yet modeled by the render plan.
+- The existing legacy HTML video preview and WebM export remain unchanged and do not
+  render this multipista plan.
+- Windows Electron and Android Capacitor native playback services remain future work.
+
+## Tests
+
+Core tests cover exact half-open clip activation, rational frame-rate math, source offsets,
+track ordering, disabled/muted filtering, sequence bounds, transport seeking, elapsed
+frame progression, end-of-sequence behavior, and scheduler cancellation.
