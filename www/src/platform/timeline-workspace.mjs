@@ -1,5 +1,5 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
-import { drawAudioAutomationOverlay } from "./audio-automation-overlay.mjs";
+import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
 
 const $ = id => document.getElementById(id);
 const video = $("video");
@@ -176,7 +176,8 @@ function render() {
         const waveform = document.createElement("canvas");
         waveform.className = "vcut-audio-waveform";
         waveform.width = Math.max(24, Math.round(clip.durationFrames / fps * pxPerSecond()));
-        waveform.height = 28; waveform.setAttribute("aria-hidden", "true"); block.append(waveform);
+        waveform.height = 28; waveform.setAttribute("aria-label", "Forma de onda y puntos de automatización arrastrables"); block.append(waveform);
+        if (!track.locked && track.enabled !== false) attachAudioAutomationEditing(waveform, clip, patch => execute({ type: "set-audio-automation", trackId: track.id, clipId: clip.id, ...patch }));
         const mixer = globalThis.vanguardAudioMixer, jobKey = clip.id + ":" + (clip.mediaId || "");
         if (mixer?.getWaveform && !waveformJobs.has(jobKey)) {
           waveformJobs.add(jobKey);

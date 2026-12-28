@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawAudioAutomationOverlay } from "../../www/src/platform/audio-automation-overlay.mjs";
+import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "../../www/src/platform/audio-automation-overlay.mjs";
 
 function canvas(width=200,height=28) {
-  const calls=[];
-  const ctx=new Proxy({}, {get(target,key){if(key==="save"||key==="restore"||key==="beginPath"||key==="moveTo"||key==="lineTo"||key==="stroke"||key==="arc"||key==="fill") return (...args)=>calls.push([key,...args]);return target[key];},set(target,key,value){target[key]=value;calls.push(["set",key,value]);return true;}});
-  return {width,height,calls,getContext:()=>ctx};
+  const calls=[],listeners={};
+  const ctx=new Proxy({}, {get(target,key){if(["save","restore","beginPath","moveTo","lineTo","stroke","arc","fill"].includes(key))return(...args)=>calls.push([key,...args]);return target[key];},set(target,key,value){target[key]=value;calls.push(["set",key,value]);return true;}});
+  return {width,height,calls,listeners,style:{},getContext:()=>ctx,getBoundingClientRect:()=>({left:0,top:0,width,height}),addEventListener:(n,fn)=>listeners[n]=fn,removeEventListener:n=>delete listeners[n],setPointerCapture:()=>{}};
 }
+function event(x,y){return{clientX:x,clientY:y,pointerId:1,preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;}};}
 test("draws clip-relative gain and pan curves with control points",()=>{
  const c=canvas();
  assert.equal(drawAudioAutomationOverlay(c,{durationFrames:100,automationGain:[{frame:0,value:0},{frame:100,value:4}],automationPan:[{frame:0,value:-1},{frame:100,value:1}]}),true);
@@ -15,13 +16,29 @@ test("draws clip-relative gain and pan curves with control points",()=>{
  assert.equal(c.calls.filter(x=>x[0]==="arc").length,4);
 });
 test("returns false when a clip has no automation",()=>{
- const c=canvas();
- assert.equal(drawAudioAutomationOverlay(c,{durationFrames:50}),false);
- assert.equal(c.calls.length,0);
+ const c=canvas();assert.equal(drawAudioAutomationOverlay(c,{durationFrames:50}),false);assert.equal(c.calls.length,0);
 });
 test("clamps automation values and frame positions to the visible clip",()=>{
- const c=canvas();
- drawAudioAutomationOverlay(c,{durationFrames:10,automationGain:[{frame:-10,value:9},{frame:30,value:-2}]});
- const moves=c.calls.filter(x=>x[0]==="moveTo");
- assert.deepEqual(moves[0].slice(1),[0,1]);
+ const c=canvas();drawAudioAutomationOverlay(c,{durationFrames:10,automationGain:[{frame:-10,value:9},{frame:30,value:-2}]});
+ assert.deepEqual(c.calls.filter(x=>x[0]==="moveTo")[0].slice(1),[0,1]);
+});
+test("dragging a gain keyframe commits its new clip-relative frame and value",()=>{
+ const c=canvas(),clip={durationFrames:100,automationGain:[{frame:0,value:1},{frame:100,value:3}],automationPan:[]};
+ let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
+ const down=event(0,22.5);c.listeners.pointerdown(down);assert.equal(down.prevented,true);
+ const up=event(50,1);c.listeners.pointerup(up);
+ assert.equal(patch.automationGain[0].frame,25);
+ assert.equal(patch.automationGain[0].value,4);
+});
+test("dragging a pan keyframe cannot cross a neighboring keyframe",()=>{
+ const c=canvas(),clip={durationFrames:100,automationGain:[],automationPan:[{frame:20,value:-1},{frame:40,value:0},{frame:60,value:1}]};
+ let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
+ c.listeners.pointerdown(event(80,14.5));c.listeners.pointerup(event(10,14.5));
+ assert.equal(patch.automationPan[1].frame,21);
+});
+test("pointer down away from a control point does not start an edit",()=>{
+ const c=canvas(),clip={durationFrames:100,automationGain:[{frame:50,value:2}],automationPan:[]};
+ let commits=0;attachAudioAutomationEditing(c,clip,()=>commits++);
+ c.listeners.pointerdown(event(0,0));c.listeners.pointerup(event(100,0));
+ assert.equal(commits,0);
 });

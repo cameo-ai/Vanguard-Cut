@@ -29,3 +29,8 @@ volume keyframes are drawn in the upper band and stereo-pan keyframes in the low
 band, with visible control points. The display uses clip-relative frame positions and
 the same linear segments consumed by the render-plan evaluator. It is a read-only
 visual aid in this pass; keyframe editing remains available through the inspector.
+
+
+## Direct keyframe editing
+
+Existing volume and stereo-pan control points can be dragged directly on an audio clip's waveform canvas. The upper band edits gain (0–400%) and the lower band edits pan (-100–100%). Frame positions remain clip-relative, points cannot cross adjacent keyframes, and edits are committed through the existing undoable `set-audio-automation` command. Locked or disabled tracks do not expose drag editing.
