@@ -150,6 +150,23 @@ function render() {
     label.textContent = track.name;
     label.title = track.type + (track.locked ? " · bloqueada" : "") + " · Arrastra para reordenar";
     label.draggable = true;
+    const deleteTrack = document.createElement("button");
+    deleteTrack.type = "button";
+    deleteTrack.className = "vcut-track-delete";
+    deleteTrack.textContent = "×";
+    deleteTrack.title = track.clips.length ? "Vacía la pista antes de eliminarla" : "Eliminar pista vacía";
+    deleteTrack.setAttribute("aria-label", "Eliminar pista " + track.name);
+    deleteTrack.disabled = track.clips.length > 0;
+    deleteTrack.draggable = false;
+    deleteTrack.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (track.clips.length) return;
+      if (!globalThis.confirm?.("¿Eliminar la pista vacía " + track.name + "?")) return;
+      if (selectedTrackId === track.id) selectedTrackId = null;
+      execute({ type: "delete-track", trackId: track.id });
+    });
+    label.append(deleteTrack);
     label.addEventListener("click", () => { selectedTrackId = track.id; updateAudioTrackInspector(); render(); });
     label.addEventListener("dragstart", event => {
       event.dataTransfer.setData("application/x-vanguard-track", track.id);
