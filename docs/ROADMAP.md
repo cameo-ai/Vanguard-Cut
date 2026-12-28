@@ -66,7 +66,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add a browser media registry for runtime File/Blob sources and object URL lifecycle (project files retain metadata/hash only).
 - [x] Add a multi-source HTMLVideoElement decoder with per-source seek serialization, cancellation/timeout handling, and a bounded LRU frame cache.
 - [x] Bridge asynchronous browser frame resolution into the Canvas compositor; visible preview integration remains pending.
-- [ ] Add a synchronized audio mixer and integrate the render plan into the visible preview.
+- [x] Add a synchronized audio mixer and integrate the render plan into the visible preview.
 - [ ] Audio waveforms, markers and richer track controls.
 
 ## Stage 5 — Native platform engines
@@ -84,6 +84,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add draggable Bézier in/out tangent handles with monotonic segment constraints; each drag is committed as one undoable retiming command.
 - [x] Route retiming edits through the timeline-changed event so the multipista preview re-evaluates the current playhead frame using the updated render plan.
 - [ ] Verify frame-seek accuracy and visual playback on Windows and Android with real media assets.
+- [x] Make the timeline engine frame authoritative for split and magnetic snapping; use the legacy video clock only as a fallback.
 - [ ] Implement pitch-preserving audio time-stretch/DSP and linked A/V retiming; current audio render plans expose remapped source positions but no time-stretch engine.
 - [x] Validate retiming source-in/source-out frame bounds and reject curves that exceed the original media range; cover invalid bounds and atomic command rejection with unit tests.
 - [x] Preserve linear and Bézier time-remap curves when splitting clips; subdivide Bézier segments with de Casteljau and verify source-frame continuity on both sides.
