@@ -12,6 +12,7 @@ function fakePlugin() {
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
       };
     },
+    async hashMedia({ uri }) { return { uri, sha256: 'a'.repeat(64), size: 1234 }; },
     async pickMedia({ kind }) {
       return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };
     },
@@ -70,7 +71,7 @@ test('Android media engine reports unavailable platforms without a registered na
 
 test('Android media engine rejects invalid native capability and metadata payloads', async () => {
   const invalidCapabilities = createAndroidMediaEngine({
-    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}), decodeVideoFrame: async () => ({}), pickMedia: async () => ({}) },
+    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}), decodeVideoFrame: async () => ({}), pickMedia: async () => ({}), hashMedia: async () => ({}) },
   });
   await assert.rejects(invalidCapabilities.getCapabilities(), /invalid capability report/);
 
@@ -80,6 +81,7 @@ test('Android media engine rejects invalid native capability and metadata payloa
       inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] }),
       decodeVideoFrame: async () => ({}),
       pickMedia: async () => ({}),
+      hashMedia: async () => ({}),
     },
   });
   await assert.rejects(invalidMetadata.inspectMedia('file:///storage/video.mp4'), /invalid media metadata/);
@@ -142,4 +144,22 @@ test('Android media engine validates picker kind and native selection metadata',
     mimeType: 'video/mp4', persistedReadPermission: false,
   });
   await assert.rejects(engine.pickMedia(), /invalid selected-media metadata/);
+});
+
+test('Android media engine hashes selected content URIs with bounded native streaming', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  const result = await engine.hashMedia('content://media/external/video/42');
+  assert.equal(result.sha256, 'a'.repeat(64));
+  assert.equal(result.size, 1234);
+});
+
+test('Android media engine validates hash URI and native digest metadata', async () => {
+  let calls = 0;
+  const plugin = fakePlugin();
+  plugin.hashMedia = async ({ uri }) => { calls++; return { uri, sha256: 'bad', size: -1 }; };
+  const engine = createAndroidMediaEngine({ plugin });
+  await assert.rejects(engine.hashMedia('https://example.com/video.mp4'), /content:\/\/ or file:\/\//);
+  assert.equal(calls, 0);
+  await assert.rejects(engine.hashMedia('content://media/video/1'), /invalid SHA-256 metadata/);
+  assert.equal(calls, 1);
 });
