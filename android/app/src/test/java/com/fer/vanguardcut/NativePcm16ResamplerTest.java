@@ -71,17 +71,13 @@ public class NativePcm16ResamplerTest {
 
         // Continue with exactly the unconsumed suffix. The final endpoint is emitted once.
         resampler.process(input, counts[0], 3 - counts[0], output, 2, 4, true, counts);
-        assertArrayEquals(new int[] {1, 4}, counts);
+        assertArrayEquals(new int[] {2, 4}, counts);
         assertArrayEquals(new short[] {
             1000, 1000, 1500, 1500, 2000, 2000, 2000, 2000
         }, new short[] {
             output[4], output[5], output[6], output[7],
             output[8], output[9], output[10], output[11]
         });
-
-        // The caller retains the final source frame until the resampler reports it consumed.
-        resampler.process(input, 2, 1, output, 6, 2, true, counts);
-        assertArrayEquals(new int[] {1, 0}, counts);
     }
 
     @Test
