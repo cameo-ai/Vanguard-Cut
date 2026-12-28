@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateClipSourceFrame, insertClipTimeRemapPoint, splitClipTimeRemap, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
+import { evaluateClipSourceFrame, extendClipTimeRemapEnd, extendClipTimeRemapStart, insertClipTimeRemapPoint, splitClipTimeRemap, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
 
 function clip(timeRemap) {
   return {
@@ -166,4 +166,37 @@ test("inserting a control point preserves a Bézier curve and its global coordin
       `frame ${frame}`,
     );
   }
+});
+
+test("extending a Bézier curve end preserves its existing mapping and continues terminal speed", () => {
+  const original = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+      outTangent: { timelineFrame: 10, sourceFrame: 2 } },
+    { timelineFrame: 30, sourceFrame: 24,
+      inTangent: { timelineFrame: 24, sourceFrame: 20 } },
+  ]);
+  const extended = { ...original, durationFrames: 40, sourceOutFrame: 32,
+    timeRemap: extendClipTimeRemapEnd(original, 10) };
+  assert.deepEqual(validateClipTimeRemap(extended), []);
+  for (let frame = 0; frame <= 30; frame++) {
+    assert.ok(Math.abs(evaluateClipSourceFrame(extended, frame) - evaluateClipSourceFrame(original, frame)) < 1e-6);
+  }
+  assert.ok(Math.abs(evaluateClipSourceFrame(extended, 40) - 32) < 1e-6);
+});
+
+test("extending a Bézier curve start preserves its original mapping at shifted offsets", () => {
+  const original = clip([
+    { timelineFrame: 0, sourceFrame: 10, interpolation: "bezier",
+      outTangent: { timelineFrame: 8, sourceFrame: 12 } },
+    { timelineFrame: 30, sourceFrame: 40,
+      inTangent: { timelineFrame: 22, sourceFrame: 35 } },
+  ]);
+  const extended = { ...original, durationFrames: 40, sourceInFrame: 6,
+    timeRemap: extendClipTimeRemapStart(original, 10) };
+  assert.deepEqual(validateClipTimeRemap(extended), []);
+  for (let frame = 0; frame <= 30; frame++) {
+    assert.ok(Math.abs(evaluateClipSourceFrame(extended, frame + 10) - evaluateClipSourceFrame(original, frame)) < 1e-6);
+  }
+  assert.equal(extended.timeRemap[0].timelineFrame, 0);
+  assert.equal(extended.timeRemap[1].timelineFrame, 10);
 });
