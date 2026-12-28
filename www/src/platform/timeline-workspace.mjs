@@ -180,6 +180,10 @@ function splitSelected() {
   if (!history || !selected) return;
   const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
   if (!item) return;
+  if (item.track.type === "text" || !Number.isSafeInteger(item.clip.sourceInFrame) || !Number.isSafeInteger(item.clip.sourceOutFrame)) {
+    notify("El corte de clips de texto se habilitará en una próxima iteración.");
+    return;
+  }
   const frame = Math.round((video?.currentTime || 0) * frameRate());
   try {
     history.execute({ type: "split-clip", trackId: item.track.id, clipId: item.clip.id, splitFrame: frame, newClipId: makeId("clip") });
