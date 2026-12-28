@@ -536,6 +536,9 @@ export function applyEditorCommand(state, command) {
       const edits = [];
       for (const pair of pairs) {
         const l = pair.left, r = pair.right;
+        if (l.timeRemap != null || r.timeRemap != null) {
+          throw new Error("Roll Edit is not yet supported for clips with retiming curves.");
+        }
         const nextLeftDuration = l.durationFrames + delta;
         const nextRightDuration = r.durationFrames - delta;
         const leftIn = l.sourceInFrame, leftOut = l.sourceOutFrame;
