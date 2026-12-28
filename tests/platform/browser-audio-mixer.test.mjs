@@ -154,10 +154,14 @@ test("releases per-track processing nodes when tracks leave the playback plan",a
  mixer.update({audioLayers:[{clipId:"clip-A",trackId:"track-A",mediaId:"m-A",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0}]});
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(mixer.stats().trackNodes,1);
- const [gain,panner,analyser]=[context.destination,context.panners[0],null];
+ const trackGain=context.gains[1];
+ const trackPanner=context.panners[1];
+ const trackAnalyser=context.analysers[0];
  mixer.update({audioLayers:[]});
  assert.equal(mixer.stats().activeSources,0);
  assert.equal(mixer.stats().trackNodes,0);
- assert.equal(panner ? true : false,true);
+ assert.equal(trackGain.disconnected,true);
+ assert.equal(trackPanner.disconnected,true);
+ assert.equal(trackAnalyser.disconnected,true);
  await mixer.dispose();
 });
