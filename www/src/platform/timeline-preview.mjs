@@ -150,7 +150,22 @@ function initialize(project) {
   try {
     if (!registry) return;
     decoder = createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 });
-    audioMixer = createBrowserAudioMixer({ registry, onError: error => { const toast=$("toast"); if(toast){toast.textContent="No se pudo reproducir una capa de audio: "+(error?.message||"formato no compatible");toast.classList.add("show");} } });
+    audioMixer = createBrowserAudioMixer({
+      registry,
+      onError: error => { const toast=$("toast"); if(toast){toast.textContent="No se pudo reproducir una capa de audio: "+(error?.message||"formato no compatible");toast.classList.add("show");} },
+      onStateChange: state => {
+        if (state !== "running" && controller?.isPlaying) {
+          controller.pause();
+          audioMixer?.pause();
+          $("playBtn").textContent = "▶";
+          const toast = $("toast");
+          if (toast) {
+            toast.textContent = "El audio se ha interrumpido (" + state + "). Pulsa reproducir para reanudar.";
+            toast.classList.add("show");
+          }
+        }
+      },
+    });
     globalThis.vanguardAudioMixer = audioMixer;
     projectId = project.id;
     controller = new TimelinePlaybackController({
