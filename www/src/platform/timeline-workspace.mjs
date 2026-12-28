@@ -56,6 +56,7 @@ function updateHistoryButtons() {
   $("undoEdit").disabled = !history?.canUndo;
   $("redoEdit").disabled = !history?.canRedo;
   $("splitAtPlayhead").disabled = !selected;
+  $("rippleDeleteSelected").disabled = !selected;
   $("addVideoTrack").disabled = !history;
   $("addAudioTrack").disabled = !history;
   $("addTextTrack").disabled = !history;
