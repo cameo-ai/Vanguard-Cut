@@ -52,3 +52,12 @@ The single-track AudioTrack session now requests Android media audio focus befor
 The Android media plugin now releases all open decoder sessions from its destruction lifecycle callback. Session release is idempotent, and released sessions reject further decode, seek, or playback-start operations. This prevents MediaCodec, MediaExtractor, AudioTrack, and audio-focus resources from being left behind when the plugin is destroyed.
 
 The Android JVM suite now includes ring-buffer bounds, wraparound, offsets, backpressure, clear, and close behavior. The next integration milestone is to connect each timeline decoder to one bounded queue and have one output worker mix the active queues into a single AudioTrack, with per-track timeline timestamps and explicit underrun/overrun policy.
+
+
+## Timeline-aligned multi-source block mixer
+
+`NativePcmTimelineMixer` now combines multiple `NativePcmRingBuffer` sources into one reusable stereo PCM16 block. It keeps preallocated scratch buffers, applies per-source gain/pan, zero-fills short reads so an underrunning source does not shift the other sources, and returns zero when every source is empty. Per-block mixing performs no object or array allocation.
+
+**Producer contract:** all source queues must represent the same output timeline cursor. A producer must enqueue silence for timeline gaps; it must not simply omit silent intervals, or later samples would be interpreted at the wrong timeline position. This mixer is the block-DSP stage only. It is not yet connected to decoder output, timeline scheduling, or a shared `AudioTrack` worker, and therefore does not yet enable synchronized multi-track playback.
+
+The plugin destruction callback now closes all outstanding decoder sessions. A released session is idempotently released and rejects subsequent playback, decode reads, and seeks. Android CI runs JVM unit tests before APK assembly.
