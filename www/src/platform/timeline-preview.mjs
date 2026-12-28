@@ -6,6 +6,7 @@ import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaTo
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
 import { canReuseTimelinePreviewEngine } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
+import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
 import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
 
 const $ = id => document.getElementById(id);
@@ -139,8 +140,13 @@ function initialize(project) {
     .filter(track => track.type === "video" && track.enabled !== false)
     .flatMap(track => track.clips);
   const registry = globalThis.vanguardAutosave?.mediaRegistry;
+  const mediaById = new Map((project.media || []).map(media => [media.id, media]));
   const hasRegisteredSources = videoClips.some(clip => clip.mediaId && registry?.resolve(clip.mediaId));
-  if (!videoClips.length || !hasRegisteredSources) {
+  const hasAndroidSources = androidMediaEngine.isAvailable() && videoClips.some(clip =>
+    mediaById.get(clip.mediaId)?.source?.kind === "android-content-uri" &&
+    typeof mediaById.get(clip.mediaId)?.source?.uri === "string"
+  );
+  if (!videoClips.length || (!hasRegisteredSources && !hasAndroidSources)) {
     if (active || controller) disposeEngine();
     return;
   }
@@ -152,8 +158,25 @@ function initialize(project) {
   }
   disposeEngine();
   try {
-    if (!registry) return;
-    decoder = createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 });
+    const browserDecoder = hasRegisteredSources
+      ? createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 })
+      : null;
+    const androidDecoder = hasAndroidSources
+      ? createAndroidFrameDecoder({ engine: androidMediaEngine, mediaById, maxCachedFrames: 12, maxCacheBytes: 48 * 1024 * 1024 })
+      : null;
+    decoder = {
+      getFrame(layer, options) {
+        const media = mediaById.get(layer.mediaId);
+        if (media?.source?.kind === "android-content-uri") {
+          return androidDecoder ? androidDecoder.getFrame(layer, options) : Promise.resolve(null);
+        }
+        return browserDecoder ? browserDecoder.getFrame(layer, options) : Promise.resolve(null);
+      },
+      dispose() {
+        browserDecoder?.dispose();
+        androidDecoder?.dispose();
+      },
+    };
     audioMixer = createBrowserAudioMixer({
       registry,
       onError: error => { const toast=$("toast"); if(toast){toast.textContent="No se pudo reproducir una capa de audio: "+(error?.message||"formato no compatible");toast.classList.add("show");} },
@@ -182,7 +205,7 @@ function initialize(project) {
     setActive(true);
     controller.seek(0);
     legacyVideo?.pause();
-    $("previewSubtitle").textContent = "Vista previa multipista · " + videoClips.length + " clip(s)";
+    $("previewSubtitle").textContent = (hasAndroidSources ? "Vista previa multipista nativa Android" : "Vista previa multipista") + " · " + videoClips.length + " clip(s)";
   } catch (error) {
     showLegacyFallback(error);
   }
