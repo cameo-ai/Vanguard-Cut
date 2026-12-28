@@ -62,6 +62,11 @@ export function createBrowserFrameDecoder({
     video.playsInline = true;
     video.src = lease.url;
     entry = { video, lease, metadataPromise: null, busy: Promise.resolve() };
+    // Subscribe before load() so a fast metadata event cannot be missed.
+    entry.metadataPromise = waitFor(video, "loadedmetadata").catch(error => {
+      entry.metadataPromise = null;
+      throw error;
+    });
     decoders.set(mediaId, entry);
     video.load?.();
     return entry;
@@ -89,12 +94,13 @@ export function createBrowserFrameDecoder({
     const video = entry.video;
     if (video.readyState >= 1 && Number.isFinite(video.duration)) return;
     if (!entry.metadataPromise) {
-      entry.metadataPromise = waitFor(video, "loadedmetadata", signal).catch(error => {
+      entry.metadataPromise = waitFor(video, "loadedmetadata").catch(error => {
         entry.metadataPromise = null;
         throw error;
       });
     }
     await entry.metadataPromise;
+    if (signal?.aborted) throw abortError();
   }
   async function decode(layer, signal) {
     const entry = getDecoder(layer.mediaId);
