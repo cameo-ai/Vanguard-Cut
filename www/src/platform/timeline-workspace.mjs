@@ -1,4 +1,5 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
+import { evaluateClipSourceFrame } from "../core/time-remap.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
 import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
 import { resolvePlayheadFrame, evaluateAutomation } from "../core/timeline-playback.mjs";
@@ -246,6 +247,58 @@ function render() {
       block.style.width = Math.max(24, clip.durationFrames / fps * pxPerSecond()) + "px";
       block.textContent = mediaName(state.project, clip);
       block.title = mediaName(state.project, clip) + " · " + (clip.durationFrames / fps).toFixed(2) + " s";
+      const clipIsSelected = selectedClips.some(ref => ref.trackId === track.id && ref.clipId === clip.id);
+      if (clipIsSelected && !track.locked && track.enabled !== false) {
+        block.style.position = "relative";
+        const attachEditHandle = (kind, title, position, label, onDelta) => {
+          const handle = document.createElement("span");
+          handle.className = "vcut-" + kind + "-handle";
+          handle.title = title;
+          handle.setAttribute("role", "button");
+          handle.setAttribute("aria-label", title);
+          handle.tabIndex = 0;
+          handle.textContent = label;
+          Object.assign(handle.style, {
+            position: "absolute", top: "0", bottom: "0", width: kind === "slip" ? "18px" : "7px",
+            zIndex: "3", display: "flex", alignItems: "center", justifyContent: "center",
+            cursor: "ew-resize", color: "#fff", fontSize: kind === "slip" ? "10px" : "0",
+            fontWeight: "700", background: kind === "slip" ? "rgba(18,24,34,.72)" : "rgba(255,255,255,.38)",
+            borderRadius: kind === "slip" ? "4px" : "2px",
+            ...(position === "left" ? { left: "0" } : position === "right" ? { right: "0" } : { left: "50%", transform: "translateX(-50%)" }),
+          });
+          handle.addEventListener("pointerdown", event => {
+            if (event.button !== 0) return;
+            event.preventDefault(); event.stopPropagation();
+            const startX = event.clientX;
+            const finish = pointerEvent => {
+              pointerEvent.preventDefault?.();
+              pointerEvent.stopPropagation?.();
+              const deltaFrames = Math.round((pointerEvent.clientX - startX) / pxPerSecond() * fps);
+              if (deltaFrames) onDelta(deltaFrames);
+            };
+            document.addEventListener("pointerup", finish, { once: true });
+          });
+          handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+          block.append(handle);
+        };
+        const sourceIn = clip.sourceInFrame ?? 0;
+        const sourceOut = clip.sourceOutFrame ?? sourceIn + clip.durationFrames;
+        attachEditHandle("trim", "Arrastra hacia dentro para recortar el inicio", "left", "", deltaFrames => {
+          if (deltaFrames <= 0 || deltaFrames >= clip.durationFrames) return;
+          const nextSourceIn = Math.ceil(evaluateClipSourceFrame(clip, deltaFrames));
+          if (nextSourceIn <= sourceIn || nextSourceIn >= sourceOut) return;
+          execute({ type: "trim-clip", trackId: track.id, clipId: clip.id, sourceInFrame: nextSourceIn, sourceOutFrame: sourceOut });
+        });
+        attachEditHandle("trim", "Arrastra hacia dentro para recortar el final", "right", "", deltaFrames => {
+          if (deltaFrames >= 0 || -deltaFrames >= clip.durationFrames) return;
+          const nextSourceOut = Math.ceil(evaluateClipSourceFrame(clip, clip.durationFrames + deltaFrames));
+          if (nextSourceOut <= sourceIn || nextSourceOut >= sourceOut) return;
+          execute({ type: "trim-clip", trackId: track.id, clipId: clip.id, sourceInFrame: sourceIn, sourceOutFrame: nextSourceOut });
+        });
+        attachEditHandle("slip", "Arrastra para cambiar el contenido sin mover el clip (Slip Edit)", "center", "S", deltaFrames => {
+          execute({ type: "slip-clip", trackId: track.id, clipId: clip.id, deltaFrames });
+        });
+      }
       block.addEventListener("click", event => {
         event.stopPropagation();
         const ref = { trackId: track.id, clipId: clip.id };
