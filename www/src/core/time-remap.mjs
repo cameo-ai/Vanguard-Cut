@@ -120,6 +120,36 @@ export function splitClipTimeRemap(clip, splitOffsetFrame) {
   return { left, right, sourceFrame: points[index].sourceFrame };
 }
 
+
+/**
+ * Insert a control point into a clip curve while preserving its exact mapping.
+ * Bézier handles are subdivided with de Casteljau and restored to clip coordinates.
+ */
+export function insertClipTimeRemapPoint(clip, timelineFrame) {
+  const split = splitClipTimeRemap(clip, timelineFrame);
+  const leftEnd = split.left[split.left.length - 1];
+  const rightStart = split.right[0];
+  const join = {
+    ...leftEnd,
+    timelineFrame: leftEnd.timelineFrame,
+    sourceFrame: leftEnd.sourceFrame,
+    ...(leftEnd.inTangent ? { inTangent: leftEnd.inTangent } : {}),
+    ...(rightStart.outTangent ? {
+      outTangent: {
+        ...rightStart.outTangent,
+        timelineFrame: rightStart.outTangent.timelineFrame + timelineFrame,
+      },
+    } : {}),
+  };
+  const restoredRight = split.right.slice(1).map(point => ({
+    ...point,
+    timelineFrame: point.timelineFrame + timelineFrame,
+    ...(point.inTangent ? { inTangent: { ...point.inTangent, timelineFrame: point.inTangent.timelineFrame + timelineFrame } } : {}),
+    ...(point.outTangent ? { outTangent: { ...point.outTangent, timelineFrame: point.outTangent.timelineFrame + timelineFrame } } : {}),
+  }));
+  return [...split.left.slice(0, -1), join, ...restoredRight];
+}
+
 function lerpPoint(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
