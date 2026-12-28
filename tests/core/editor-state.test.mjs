@@ -108,3 +108,47 @@ test("failed commands leave the original state and history untouched", () => {
   assert.equal(history.state.revision, 0);
   assert.equal(history.undoCount, 0);
 });
+
+
+test("adds and deletes empty tracks with undo and redo", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "add-track", trackType: "video", trackId: "video-2", name: "V2" });
+  assert.equal(history.state.project.sequences[0].tracks.length, 4);
+  history.undo();
+  assert.equal(history.state.project.sequences[0].tracks.length, 3);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks[3].id, "video-2");
+  history.execute({ type: "delete-track", trackId: "video-2" });
+  assert.equal(history.state.project.sequences[0].tracks.length, 3);
+  history.undo();
+  assert.equal(history.state.project.sequences[0].tracks[3].name, "V2");
+});
+
+test("moves clips between compatible tracks and reverses the move", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("cross-track") });
+  history.execute({ type: "add-track", trackType: "video", trackId: "video-2", name: "V2" });
+  history.execute({
+    type: "move-clip-to-track", trackId: "video-track", targetTrackId: "video-2",
+    clipId: "cross-track", timelineStartFrame: 40,
+  });
+  const tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips.length, 0);
+  assert.equal(tracks.find(item => item.id === "video-2").clips[0].timelineStartFrame, 40);
+  history.undo();
+  assert.equal(tracks === history.state.project.sequences[0].tracks, false);
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame, 0);
+});
+
+test("rejects deleting non-empty tracks and moving clips across track types", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip() });
+  history.execute({ type: "add-track", trackType: "audio", trackId: "audio-2", name: "A2" });
+  assert.throws(() => history.execute({ type: "delete-track", trackId: "video-track" }), /Only empty tracks/);
+  assert.throws(() => history.execute({
+    type: "move-clip-to-track", trackId: "video-track", targetTrackId: "audio-2", clipId: "clip-1",
+  }), /same type/);
+});
