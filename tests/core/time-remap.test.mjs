@@ -20,6 +20,17 @@ test("default Bézier tangents preserve linear source mapping", () => {
   assert.deepEqual(validateClipTimeRemap(item), []);
 });
 
+test("supports a zero-speed hold segment without advancing source time", () => {
+  const item = clip([
+    { timelineFrame: 0, sourceFrame: 8, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 8 },
+  ]);
+  assert.deepEqual(validateClipTimeRemap(item), []);
+  for (const frame of [0, 1, 10, 15, 29, 30]) {
+    assert.equal(evaluateClipSourceFrame(item, frame), 8);
+  }
+});
+
 test("custom Bézier tangents shape the source-time ramp", () => {
   const item = clip([
     {
