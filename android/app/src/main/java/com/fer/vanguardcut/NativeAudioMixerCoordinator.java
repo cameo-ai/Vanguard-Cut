@@ -1,7 +1,5 @@
 package com.fer.vanguardcut;
 
-import android.media.AudioFormat;
-
 import java.nio.ByteBuffer;
 
 /**
