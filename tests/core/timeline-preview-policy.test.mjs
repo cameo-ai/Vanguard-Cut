@@ -33,3 +33,11 @@ test("allows continuous playback for browser-backed projects", async () => {
   assert.equal(canStartContinuousPreview({ hasAndroidFrameOnlyVideo: false }), true);
   assert.equal(canStartContinuousPreview({}), true);
 });
+
+test("recreates the preview adapter when imported media or project sources change", async () => {
+  const { canReuseTimelinePreviewEngine } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  assert.equal(canReuseTimelinePreviewEngine({
+    currentProjectId: "project-1", nextProjectId: "project-1",
+    hasController: true, failed: false, forceRecreate: true,
+  }), false);
+});
