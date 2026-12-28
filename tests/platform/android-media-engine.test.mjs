@@ -12,6 +12,12 @@ function fakePlugin() {
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
       };
     },
+    async decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight }) {
+      return {
+        uri, timeUs, width: Math.min(640, maxWidth), height: Math.min(360, maxHeight),
+        mimeType: 'image/jpeg', dataBase64: 'aGVsbG8=',
+      };
+    },
     async inspectMedia({ uri }) {
       return {
         uri,
@@ -72,4 +78,39 @@ test('Android media engine rejects invalid native capability and metadata payloa
     },
   });
   await assert.rejects(invalidMetadata.inspectMedia('file:///storage/video.mp4'), /invalid media metadata/);
+});
+
+test('Android media engine decodes bounded native JPEG preview frames', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  const frame = await engine.decodeVideoFrame('content://media/external/video/42', {
+    timeUs: 1500000, maxWidth: 640, maxHeight: 360, quality: 80,
+  });
+  assert.equal(frame.width, 640);
+  assert.equal(frame.height, 360);
+  assert.equal(frame.mimeType, 'image/jpeg');
+  assert.equal(frame.dataUrl, 'data:image/jpeg;base64,aGVsbG8=');
+});
+
+test('Android media engine validates frame time, dimensions and quality before native calls', async () => {
+  let calls = 0;
+  const plugin = fakePlugin();
+  plugin.decodeVideoFrame = async () => { calls++; return {}; };
+  const engine = createAndroidMediaEngine({ plugin });
+  await assert.rejects(engine.decodeVideoFrame('content://media/video/1', { timeUs: -1 }), /timeUs/);
+  await assert.rejects(engine.decodeVideoFrame('content://media/video/1', { maxWidth: 8192 }), /dimensions/);
+  await assert.rejects(engine.decodeVideoFrame('content://media/video/1', { quality: 100 }), /quality/);
+  await assert.rejects(engine.decodeVideoFrame('https://example.com/video.mp4'), /content:\/\/ or file:\/\//);
+  assert.equal(calls, 0);
+});
+
+test('Android media engine rejects malformed decoded frame payloads', async () => {
+  const engine = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      decodeVideoFrame: async ({ uri, timeUs }) => ({
+        uri, timeUs, width: 5000, height: 300, mimeType: 'image/jpeg', dataBase64: 'aGVsbG8=',
+      }),
+    },
+  });
+  await assert.rejects(engine.decodeVideoFrame('file:///storage/video.mp4'), /invalid decoded-frame data/);
 });
