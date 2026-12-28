@@ -13,7 +13,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
   panel.innerHTML = `
     <div class="audio-controls-heading"><strong>Velocidad y retiming</strong><span data-role="retime-duration">—</span></div>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      <label>Velocidad media (%) <input data-role="retime-speed" type="number" min="1" max="1000" step="1" value="100" style="width:112px"></label>
+      <label>Velocidad media (%) <input data-role="retime-speed" type="number" min="0" max="1000" step="1" value="100" style="width:112px"></label>
       <button type="button" class="secondary" data-role="retime-reset">Restablecer 100%</button>
       <button type="button" class="secondary" data-role="retime-add">＋ Punto de velocidad</button>
       <button type="button" class="secondary" data-role="retime-interpolation">Interpolación: lineal</button>
@@ -133,7 +133,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
       ctx.fill(); ctx.strokeStyle = "#10221d"; ctx.lineWidth = 1.5; ctx.stroke();
     });
     const speed = (points[points.length - 1].sourceFrame - points[0].sourceFrame) / clip.durationFrames * 100;
-    $("retime-speed").value = String(Math.max(1, Math.round(speed)));
+    $("retime-speed").value = String(Math.max(0, Math.round(speed)));
     $("retime-duration").textContent = (clip.durationFrames / getFps()).toFixed(2) + " s · " + points.length + " puntos";
     $("retime-interpolation").textContent = "Interpolación: " + (points[Math.min(activeSegment, points.length - 2)]?.interpolation === "bezier" ? "Bézier" : "lineal");
   }
@@ -158,7 +158,8 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
   $("retime-speed").addEventListener("change", () => {
     const item = getSelection();
     if (!item || item.track.type !== "video") return;
-    const speed = Math.max(1, Math.min(1000, Number($("retime-speed").value) || 100));
+    const enteredSpeed = Number($("retime-speed").value);
+    const speed = Math.max(0, Math.min(1000, Number.isFinite(enteredSpeed) ? enteredSpeed : 100));
     const sourceIn = Number.isFinite(item.clip.sourceInFrame) ? item.clip.sourceInFrame : 0;
     const sourceOut = sourceIn + item.clip.durationFrames * speed / 100;
     if (Number.isFinite(item.clip.sourceOutFrame) && sourceOut > item.clip.sourceOutFrame) {
