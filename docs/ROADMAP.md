@@ -32,8 +32,10 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add recovery-candidate validation that ignores corrupt/incompatible snapshots.
 - [x] Implement Windows Electron and Android Capacitor storage adapters with recovery enumeration and bounded retention.
 - [x] Add best-effort flush hooks for desktop close, page lifecycle and Android background.
-- [ ] Connect actual editor mutations to versioned project snapshots and present startup recovery UI.
-- [ ] Run the shared adapter contract tests and verify on Windows and Android devices.
+- [x] Connect the supported legacy editor controls to versioned single-clip project snapshots.
+- [x] Add initial .vcut Save As/Open workflows for Electron, Android app-private storage, and browser download fallback.
+- [ ] Add Android recent-project browser, media relinking UI, and startup recovery preview/restore UI.
+- [ ] Complete shared adapter contract tests and verify on Windows and Android devices.
 
 ## Stage 4 — Multi-track timeline and preview
 
