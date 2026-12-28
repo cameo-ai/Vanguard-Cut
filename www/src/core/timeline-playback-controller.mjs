@@ -12,6 +12,7 @@ export class TimelinePlaybackController {
   #bounds;
   #frame = 0;
   #playing = false;
+  #ended = false;
   #anchorFrame = 0;
   #anchorTime = 0;
   #scheduled = null;
@@ -51,6 +52,7 @@ export class TimelinePlaybackController {
       throw new RangeError("Seek frame is outside the sequence bounds.");
     }
     this.#frame = frame;
+    this.#ended = frame >= this.#bounds.endFrame;
     if (this.#playing) {
       this.#anchorFrame = frame;
       this.#anchorTime = this.#now();
@@ -61,7 +63,8 @@ export class TimelinePlaybackController {
 
   play() {
     if (this.#playing || this.#bounds.endFrame === 0) return;
-    if (this.#frame >= this.#bounds.endFrame) this.#frame = 0;
+    if (this.#ended || this.#frame >= this.#bounds.endFrame) this.#frame = 0;
+    this.#ended = false;
     this.#playing = true;
     this.#anchorFrame = this.#frame;
     this.#anchorTime = this.#now();
@@ -80,6 +83,7 @@ export class TimelinePlaybackController {
     this.pause();
     this.#setProject(project, sequenceId);
     this.#frame = 0;
+    this.#ended = false;
     this.#emit();
   }
 
@@ -107,6 +111,7 @@ export class TimelinePlaybackController {
       const nextFrame = this.#anchorFrame + elapsedFrames;
       if (nextFrame >= this.#bounds.endFrame) {
         this.#frame = Math.max(0, this.#bounds.endFrame - 1);
+        this.#ended = true;
         this.#emit();
         this.pause();
         return;
