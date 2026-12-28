@@ -1,5 +1,6 @@
 import { createAutosaveCoordinator } from '../core/autosave-coordinator.mjs';
 import { buildEditorProjectSnapshot } from '../core/editor-project-snapshot.mjs';
+import { parseProject, serializeProject } from '../core/project-model.mjs';
 import { createPlatformAutosaveStorage } from './desktop-autosave-storage.mjs';
 import { bindAutosaveLifecycle } from './autosave-lifecycle.mjs';
 
@@ -37,7 +38,9 @@ export async function connectLegacyEditorAutosave({
   },
 } = {}) {
   if (!documentRef) return null;
-  const projectId = createProjectId();
+  let projectId = createProjectId();
+  let projectRevision = 0;
+  let currentProjectPath = null;
   let disposed = false;
   let currentMedia = null;
   let coordinator;
@@ -135,9 +138,81 @@ export async function connectLegacyEditorAutosave({
     onError(error, 'inspect-recovery');
   }
 
+  const saveProjectAs = async () => {
+    const project = readSnapshot();
+    project.updatedAt = new Date().toISOString();
+    const contents = serializeProject(project);
+    let path = null;
+    const bridge = globalThis.vanguardDesktop?.autosave;
+    if (bridge?.chooseProjectPath && bridge?.writeProjectAtomic) {
+      path = await bridge.chooseProjectPath({ suggestedName: (project.name || 'Proyecto') + '.vcut' });
+      if (!path) return { canceled: true };
+      await bridge.writeProjectAtomic({ projectId, revision: ++projectRevision, path, contents, savedAt: project.updatedAt });
+      currentProjectPath = path;
+    } else {
+      const blob = new Blob([contents], { type: 'application/vnd.vanguard-cut+json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = documentRef.createElement('a');
+      anchor.href = url;
+      anchor.download = (project.name || 'Proyecto').replace(/[\\/:*?"<>|]+/g, '_') + '.vcut';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    onStatus('Proyecto guardado');
+    return { canceled: false, path: currentProjectPath };
+  };
+
+  const applyProject = project => {
+    projectId = project.id;
+    try { globalThis.localStorage?.setItem('vanguard-cut:active-project-id', projectId); } catch {}
+    const videoClip = project.sequences.flatMap(sequence => sequence.tracks).find(track => track.type === 'video')?.clips?.[0];
+    const audioClip = project.sequences.flatMap(sequence => sequence.tracks).find(track => track.type === 'audio')?.clips?.[0];
+    const textClip = project.sequences.flatMap(sequence => sequence.tracks).find(track => track.type === 'text')?.clips?.[0];
+    const setValue = (id, value) => { const node = element(id); if (node && value !== undefined && value !== null) node.value = String(value); };
+    setValue('projectName', project.name);
+    setValue('aspect', project.settings.width > project.settings.height ? '16:9' : project.settings.width === project.settings.height ? '1:1' : '9:16');
+    setValue('overlayText', textClip?.content || '');
+    setValue('fontSize', textClip?.style?.fontSize ?? 34);
+    setValue('textColor', textClip?.style?.color || '#ffffff');
+    setValue('textPosition', textClip?.style?.position || 'center');
+    const shadow = element('textShadow'); if (shadow) shadow.checked = textClip?.style?.shadow ?? true;
+    const effects = videoClip?.effects?.[0] || {};
+    setValue('brightness', effects.brightness ?? 100);
+    setValue('contrast', effects.contrast ?? 100);
+    setValue('saturation', effects.saturation ?? 100);
+    documentRef.querySelectorAll('[data-filter]').forEach(button => button.classList.toggle('selected', button.dataset.filter === (effects.filter || 'none')));
+    const durationFrames = videoClip?.durationFrames || 0;
+    const fps = project.settings.frameRate.numerator / project.settings.frameRate.denominator;
+    const start = (videoClip?.sourceInFrame || 0) / fps;
+    const end = (videoClip?.sourceOutFrame || 0) / fps;
+    setValue('trimStart', Math.round(start * 10));
+    setValue('trimEnd', Math.round(end * 10));
+    currentMedia = project.media?.[0] ? {
+      name: project.media[0].name,
+      type: project.media[0].mimeType,
+      size: project.media[0].size,
+      lastModified: project.media[0].lastModified,
+    } : null;
+    projectRevision = Math.max(projectRevision, 0);
+    onStatus(currentMedia ? 'Proyecto abierto · vuelve a vincular el vídeo' : 'Proyecto abierto');
+    markDirty();
+    return { mediaNeedsRelink: Boolean(project.media?.length), durationFrames };
+  };
+
+  const openProjectFile = async file => {
+    if (!file) return null;
+    const contents = await file.text();
+    const project = parseProject(contents);
+    const result = applyProject(project);
+    onStatus('Proyecto abierto correctamente');
+    return result;
+  };
+
   return Object.freeze({
-    projectId,
+    get projectId() { return projectId; },
     markDirty,
+    saveProjectAs,
+    openProjectFile,
     flush: options => coordinator.flush(options),
     dispose() {
       disposed = true;
