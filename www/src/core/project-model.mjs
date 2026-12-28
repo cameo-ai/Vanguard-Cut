@@ -131,7 +131,27 @@ export function validateProject(project) {
               if (!point || !Number.isSafeInteger(point.frame) || point.frame < 0 || !Number.isSafeInteger(clip.durationFrames) || point.frame > clip.durationFrames || point.frame <= previous || !Number.isFinite(point.value) || point.value < min || point.value > max) {
                 errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has invalid ${property} keyframes.`); break;
               }
+              if (point.interpolation != null && point.interpolation !== "linear" && point.interpolation !== "bezier") {
+                errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has invalid ${property} interpolation.`); break;
+              }
+              for (const key of ["inTangent", "outTangent"]) {
+                const tangent = point[key];
+                if (tangent != null && (!tangent || !Number.isFinite(tangent.frame) || tangent.frame < 0 || tangent.frame > clip.durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max)) {
+                  errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has invalid ${property} Bézier tangent.`); break;
+                }
+              }
               previous = point.frame;
+            }
+            for (let index = 0; index < points.length - 1; index++) {
+              const left = points[index], right = points[index + 1];
+              if (left?.interpolation !== "bezier") continue;
+              const span = right.frame - left.frame;
+              const out = left.outTangent ?? { frame: left.frame + span / 3 };
+              const into = right.inTangent ?? { frame: right.frame - span / 3 };
+              if (out.frame < left.frame || into.frame > right.frame || out.frame > into.frame) {
+                errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has unordered ${property} Bézier tangents.`);
+                break;
+              }
             }
           }
         });
