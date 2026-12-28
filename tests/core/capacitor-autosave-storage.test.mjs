@@ -92,3 +92,38 @@ test('Capacitor adapter lists projects saved in nested folders', async () => {
   const opened = await storage.readProject(listed[0].path);
   assert.equal(JSON.parse(opened.contents).id, project.id);
 });
+
+test('Capacitor adapter serializes concurrent writes to the same project path', async () => {
+  const filesystem = mockFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const first = {
+    format: 'vanguard-cut', schemaVersion: 1, id: 'project_concurrent', name: 'Primera',
+  };
+  const second = { ...first, name: 'Segunda' };
+  await Promise.all([
+    storage.writeProjectAtomic({
+      projectId: first.id, revision: 1, path: 'projects/concurrent.vcut',
+      contents: JSON.stringify(first),
+    }),
+    storage.writeProjectAtomic({
+      projectId: second.id, revision: 2, path: 'projects/concurrent.vcut',
+      contents: JSON.stringify(second),
+    }),
+  ]);
+  const opened = await storage.readProject('projects/concurrent.vcut');
+  assert.equal(JSON.parse(opened.contents).name, 'Segunda');
+});
+
+test('Capacitor adapter reports a publish whose final destination fails verification', async () => {
+  const filesystem = mockFilesystem();
+  const originalRename = filesystem.rename;
+  filesystem.rename = async options => {
+    await originalRename(options);
+    filesystem.files.set(options.to, 'corrupt-after-rename');
+  };
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  await assert.rejects(storage.writeRecoveryAtomic({
+    projectId: 'project_publish', revision: 1,
+    contents: JSON.stringify({ id: 'project_publish' }),
+  }), /publish verification failed/);
+});
