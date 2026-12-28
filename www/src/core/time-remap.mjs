@@ -50,6 +50,14 @@ export function validateClipTimeRemap(clip) {
   const points = clip.timeRemap;
   if (!Array.isArray(points) || points.length < 2) return ["timeRemap must contain at least two points."];
   if (!Number.isSafeInteger(clip.durationFrames) || clip.durationFrames < 1) return ["timeRemap requires a positive clip duration."];
+  const sourceInFrame = clip.sourceInFrame ?? 0;
+  if (!Number.isSafeInteger(sourceInFrame) || sourceInFrame < 0) {
+    return ["timeRemap requires a non-negative integer source-in frame."];
+  }
+  if (clip.sourceOutFrame != null &&
+      (!Number.isSafeInteger(clip.sourceOutFrame) || clip.sourceOutFrame <= sourceInFrame)) {
+    return ["timeRemap requires a source-out frame greater than source-in."];
+  }
   let previousTimeline = -1, previousSource = -1;
   for (const point of points) {
     if (!point || !Number.isSafeInteger(point.timelineFrame) || point.timelineFrame < 0 ||
@@ -89,10 +97,10 @@ export function validateClipTimeRemap(clip) {
       errors.push("timeRemap Bézier tangents must remain ordered within their segment.");
     }
   }
-  if (!errors.length && points[0].sourceFrame !== (clip.sourceInFrame ?? 0)) {
+  if (!errors.length && points[0].sourceFrame !== sourceInFrame) {
     errors.push("timeRemap must begin at the clip source-in frame.");
   }
-  if (!errors.length && Number.isFinite(clip.sourceOutFrame) && points[points.length - 1].sourceFrame > clip.sourceOutFrame) {
+  if (!errors.length && clip.sourceOutFrame != null && points[points.length - 1].sourceFrame > clip.sourceOutFrame) {
     errors.push("timeRemap exceeds the clip source-out frame.");
   }
   return errors;
