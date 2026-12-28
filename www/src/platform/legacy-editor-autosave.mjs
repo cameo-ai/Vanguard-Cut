@@ -105,8 +105,10 @@ export async function connectLegacyEditorAutosave({
       project.settings.aspect = aspect;
       Object.assign(project.settings, aspect === '16:9' ? { width: 1920, height: 1080 } : aspect === '1:1' ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 });
       const fps = project.settings.frameRate.numerator / project.settings.frameRate.denominator;
-      const startFrame = Math.max(0, Math.floor((Number(element('trimStart')?.value) || 0) / 10 * fps));
-      const endFrame = Math.max(startFrame, Math.ceil((Number(element('trimEnd')?.value) || 0) / 10 * fps));
+      const availableSeconds = Math.max(Number(element('video')?.duration) || 0, loadedDuration);
+      const availableFrames = Math.max(0, Math.ceil(availableSeconds * fps));
+      const startFrame = Math.min(availableFrames, Math.max(0, Math.floor((Number(element('trimStart')?.value) || 0) / 10 * fps)));
+      const endFrame = Math.min(availableFrames, Math.max(startFrame, Math.ceil((Number(element('trimEnd')?.value) || 0) / 10 * fps)));
       const tracks = project.sequences.flatMap(sequence => sequence.tracks);
       const videoClip = tracks.find(track => track.type === 'video')?.clips?.[0];
       const audioClip = tracks.find(track => track.type === 'audio')?.clips?.[0];
@@ -129,7 +131,7 @@ export async function connectLegacyEditorAutosave({
       }
       const textTrack = tracks.find(track => track.type === 'text');
       const text = element('overlayText')?.value || '';
-      if (textTrack) {
+      if (textTrack && videoClip) {
         let textClip = textTrack.clips[0];
         if (!textClip && text.trim()) {
           textClip = { id: 'clip-text-' + project.id, timelineStartFrame: 0, durationFrames: Math.max(1, endFrame - startFrame), content: text, style: {} };
