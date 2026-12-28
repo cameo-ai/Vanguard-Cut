@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createProject } from "../../www/src/core/project-model.mjs";
+import { createProject, parseProject, serializeProject } from "../../www/src/core/project-model.mjs";
 import { evaluateClipSourceFrame } from "../../www/src/core/time-remap.mjs";
 import { createEditorState, applyEditorCommand, EditorHistory } from "../../www/src/core/editor-state.mjs";
 
@@ -571,4 +571,48 @@ test("retiming edits respect track locks and video-only constraints", () => {
   }), /video clips only/);
   assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[0].timeRemap, undefined);
   assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[0].timeRemap, undefined);
+});
+
+
+test("failed undo and redo preserve their history entries for retry", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("retry") });
+  const undoCount = history.undoCount;
+  history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips = [];
+  assert.throws(() => history.undo(), /does not exist/);
+  assert.equal(history.undoCount, undoCount);
+  assert.equal(history.canUndo, true);
+
+  const second = new EditorHistory(createEditorState(createProject({ id: "redo-retry" })));
+  second.execute({ type: "insert-clip", trackId: "video-track", clip: clip("redo-retry") });
+  second.undo();
+  const redoCount = second.redoCount;
+  second.state.project.sequences[0].tracks.find(item => item.id === "video-track").locked = true;
+  assert.throws(() => second.redo(), /locked/);
+  assert.equal(second.redoCount, redoCount);
+  assert.equal(second.canRedo, true);
+});
+
+test("retiming survives project persistence and can be edited after reload", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("persist-retime") });
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+      outTangent: { timelineFrame: 20, sourceFrame: 5 } },
+    { timelineFrame: 100, sourceFrame: 70,
+      inTangent: { timelineFrame: 80, sourceFrame: 60 } },
+  ];
+  history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "persist-retime", timeRemap: curve });
+
+  const restoredProject = parseProject(serializeProject(history.state.project));
+  const restoredHistory = new EditorHistory(createEditorState(restoredProject));
+  const restoredClip = restoredHistory.state.project.sequences[0].tracks[0].clips[0];
+  assert.deepEqual(restoredClip.timeRemap, curve);
+  assert.equal(restoredHistory.canUndo, false); // Command history is intentionally session-local.
+  restoredHistory.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "persist-retime", timeRemap: null });
+  assert.equal(restoredHistory.state.project.sequences[0].tracks[0].clips[0].timeRemap, undefined);
+  restoredHistory.undo();
+  assert.deepEqual(restoredHistory.state.project.sequences[0].tracks[0].clips[0].timeRemap, curve);
 });
