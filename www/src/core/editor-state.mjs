@@ -210,6 +210,45 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "delete-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id };
       break;
     }
+    case "move-clips": {
+      if (!Number.isSafeInteger(command.deltaFrames) || command.deltaFrames === 0) {
+        throw new RangeError("Multi-clip move requires a non-zero integer frame delta.");
+      }
+      const refs = normalizeClipRefs(command.clips);
+      if (!refs.length) throw new RangeError("At least one clip is required for a multi-clip move.");
+      const groups = [];
+      const seenGroups = new Set();
+      const seenClips = new Set();
+      for (const ref of refs) {
+        const owner = findTrack(sequence, ref.trackId);
+        assertEditableTrack(owner);
+        const clip = findClipInTrack(owner, ref.clipId);
+        const groupId = typeof clip.linkedGroupId === "string" ? clip.linkedGroupId : null;
+        const key = groupId ? "group:" + groupId : "clip:" + owner.id + ":" + clip.id;
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+        const members = groupId ? findLinkedClips(sequence, groupId) : [{ track: owner, clip }];
+        for (const member of members) {
+          assertEditableTrack(member.track);
+          if (member.clip.timelineStartFrame !== clip.timelineStartFrame || member.clip.durationFrames !== clip.durationFrames) {
+            throw new Error("Linked clips must share the same timeline range before moving.");
+          }
+          const memberKey = member.track.id + "\\0" + member.clip.id;
+          if (seenClips.has(memberKey)) throw new RangeError("A clip cannot be moved more than once in a batch.");
+          seenClips.add(memberKey);
+        }
+        groups.push(...members);
+      }
+      const positions = groups.map(item => ({
+        trackId: item.track.id, clipId: item.clip.id, timelineStartFrame: item.clip.timelineStartFrame,
+      }));
+      for (const item of groups) {
+        item.clip.timelineStartFrame = assertFrame(item.clip.timelineStartFrame + command.deltaFrames, "timelineStartFrame");
+        item.track.clips.sort(compareClips);
+      }
+      inverse = { type: "restore-clip-positions", sequenceId: sequence.id, positions };
+      break;
+    }
     case "move-clip": {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);
@@ -424,45 +463,104 @@ export function applyEditorCommand(state, command) {
       const left = findClipInTrack(track, command.leftClipId);
       const right = findClipInTrack(track, command.rightClipId);
       if (left.id === right.id) throw new RangeError("Roll edit requires two different clips.");
-      if (left.timelineStartFrame + left.durationFrames !== right.timelineStartFrame) {
-        throw new Error("Roll edit requires two clips that are directly adjacent.");
-      }
       if (!Number.isSafeInteger(command.deltaFrames) || command.deltaFrames === 0) {
         throw new RangeError("Roll delta must be a non-zero integer number of frames.");
       }
       const delta = command.deltaFrames;
-      const nextLeftDuration = left.durationFrames + delta;
-      const nextRightDuration = right.durationFrames - delta;
-      const leftIn = left.sourceInFrame;
-      const leftOut = left.sourceOutFrame;
-      const rightIn = right.sourceInFrame;
-      const rightOut = right.sourceOutFrame;
-      if (nextLeftDuration < 1 || nextRightDuration < 1) {
-        throw new RangeError("Roll edit must leave at least one frame in both clips.");
+      const leftGroupId = typeof left.linkedGroupId === "string" ? left.linkedGroupId : null;
+      const rightGroupId = typeof right.linkedGroupId === "string" ? right.linkedGroupId : null;
+      if (Boolean(leftGroupId) !== Boolean(rightGroupId)) {
+        throw new Error("Both sides of a linked Roll Edit must have matching linked companions.");
       }
-      if (![leftIn, leftOut, rightIn, rightOut].every(Number.isSafeInteger) ||
-          leftOut + delta <= leftIn || rightIn + delta < 0 || rightOut <= rightIn + delta) {
-        throw new RangeError("Roll edit exceeds the available source frames.");
+      const leftMembers = leftGroupId ? findLinkedClips(sequence, leftGroupId) : [{ track, clip: left }];
+      const rightMembers = rightGroupId ? findLinkedClips(sequence, rightGroupId) : [{ track, clip: right }];
+      if (leftMembers.length !== rightMembers.length) throw new Error("Linked Roll Edit groups must contain matching track pairs.");
+      const rightByTrack = new Map(rightMembers.map(item => [item.track.id, item]));
+      const pairs = leftMembers.map(leftItem => {
+        const rightItem = rightByTrack.get(leftItem.track.id);
+        if (!rightItem) throw new Error("Linked Roll Edit clips must have companions on the same tracks.");
+        assertEditableTrack(leftItem.track);
+        assertEditableTrack(rightItem.track);
+        if (leftItem.clip.timelineStartFrame + leftItem.clip.durationFrames !== rightItem.clip.timelineStartFrame) {
+          throw new Error("Every linked Roll Edit pair must be directly adjacent.");
+        }
+        return { track: leftItem.track, left: leftItem.clip, right: rightItem.clip };
+      });
+      const edits = [];
+      for (const pair of pairs) {
+        const l = pair.left, r = pair.right;
+        const nextLeftDuration = l.durationFrames + delta;
+        const nextRightDuration = r.durationFrames - delta;
+        const leftIn = l.sourceInFrame, leftOut = l.sourceOutFrame;
+        const rightIn = r.sourceInFrame, rightOut = r.sourceOutFrame;
+        if (nextLeftDuration < 1 || nextRightDuration < 1) {
+          throw new RangeError("Roll edit must leave at least one frame in both clips.");
+        }
+        if (![leftIn, leftOut, rightIn, rightOut].every(Number.isSafeInteger) ||
+            leftOut + delta <= leftIn || rightIn + delta < 0 || rightOut <= rightIn + delta) {
+          throw new RangeError("Roll edit exceeds the available source frames.");
+        }
+        edits.push({
+          trackId: pair.track.id, leftClipId: l.id, rightClipId: r.id,
+          previous: {
+            left: { durationFrames: l.durationFrames, sourceOutFrame: leftOut },
+            right: { timelineStartFrame: r.timelineStartFrame, durationFrames: r.durationFrames, sourceInFrame: rightIn,
+              automationGain: clone(r.automationGain ?? null), automationPan: clone(r.automationPan ?? null) },
+          },
+        });
       }
-      const previous = {
-        left: { durationFrames: left.durationFrames, sourceOutFrame: leftOut },
-        right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: rightIn,
-          automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
-      };
-      left.durationFrames = nextLeftDuration;
-      left.sourceOutFrame = leftOut + delta;
-      right.timelineStartFrame += delta;
-      right.durationFrames = nextRightDuration;
-      right.sourceInFrame = rightIn + delta;
-      for (const key of ["automationGain", "automationPan"]) {
-        if (!Array.isArray(right[key])) continue;
-        right[key] = shiftAutomationForRoll(right[key], delta, nextRightDuration);
+      for (const edit of edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        const l = findClipInTrack(owner, edit.leftClipId), r = findClipInTrack(owner, edit.rightClipId);
+        l.durationFrames += delta;
+        l.sourceOutFrame += delta;
+        r.timelineStartFrame += delta;
+        r.durationFrames -= delta;
+        r.sourceInFrame += delta;
+        for (const key of ["automationGain", "automationPan"]) {
+          if (Array.isArray(r[key])) r[key] = shiftAutomationForRoll(r[key], delta, r.durationFrames);
+        }
+        owner.clips.sort(compareClips);
       }
-      track.clips.sort(compareClips);
-      inverse = {
-        type: "restore-roll-edit", sequenceId: sequence.id, trackId: track.id,
-        leftClipId: left.id, rightClipId: right.id, previous,
-      };
+      inverse = edits.length === 1
+        ? { type: "restore-roll-edit", sequenceId: sequence.id, trackId: edits[0].trackId,
+            leftClipId: edits[0].leftClipId, rightClipId: edits[0].rightClipId, previous: edits[0].previous }
+        : { type: "restore-roll-edit-group", sequenceId: sequence.id, edits };
+      break;
+    }
+    case "restore-roll-edit-group": {
+      if (!Array.isArray(command.edits) || command.edits.length < 2) throw new TypeError("Linked Roll Edit restoration requires multiple clip pairs.");
+      const currentEdits = [];
+      for (const edit of command.edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        assertEditableTrack(owner);
+        const left = findClipInTrack(owner, edit.leftClipId);
+        const right = findClipInTrack(owner, edit.rightClipId);
+        currentEdits.push({
+          trackId: owner.id, leftClipId: left.id, rightClipId: right.id,
+          previous: {
+            left: { durationFrames: left.durationFrames, sourceOutFrame: left.sourceOutFrame },
+            right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: right.sourceInFrame,
+              automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
+          },
+        });
+      }
+      for (const edit of command.edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        const left = findClipInTrack(owner, edit.leftClipId);
+        const right = findClipInTrack(owner, edit.rightClipId);
+        left.durationFrames = edit.previous.left.durationFrames;
+        left.sourceOutFrame = edit.previous.left.sourceOutFrame;
+        right.timelineStartFrame = edit.previous.right.timelineStartFrame;
+        right.durationFrames = edit.previous.right.durationFrames;
+        right.sourceInFrame = edit.previous.right.sourceInFrame;
+        for (const key of ["automationGain", "automationPan"]) {
+          if (edit.previous.right[key] == null) delete right[key];
+          else right[key] = clone(edit.previous.right[key]);
+        }
+        owner.clips.sort(compareClips);
+      }
+      inverse = { type: "restore-roll-edit-group", sequenceId: sequence.id, edits: currentEdits };
       break;
     }
     case "restore-roll-edit": {
