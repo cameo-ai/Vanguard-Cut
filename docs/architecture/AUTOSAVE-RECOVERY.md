@@ -134,3 +134,8 @@ The snapshot tests verify trim-to-frame conversion, effects/text metadata, empty
 New media imports are fingerprinted with SHA-256 using bounded-memory chunks (4 MiB by default), avoiding a full-file buffer for large videos. The digest is stored in the .vcut media source record. On relink, the selected file is hashed and compared with the saved digest; a mismatch is not linked unless the user explicitly confirms using it as a replacement, in which case the new digest is stored. Legacy projects without a digest remain openable and establish a digest the next time media is selected. Project validation rejects malformed optional SHA-256 values.
 
 This is an integrity/identity check, not a guarantee that media content is safe to decode. Hashing performance on large files and mobile hardware still needs device-level acceptance testing.
+
+
+## Keeping both recovery states
+
+The recovery dialog now offers three explicit choices: continue with the current session, restore the recovery candidate, or save the candidate as a separate .vcut project. The separate-copy action assigns a fresh project ID and writes through the native Windows dialog, Android app-private project storage, or browser download fallback. It does not change the active project ID or replace the current editor state.
