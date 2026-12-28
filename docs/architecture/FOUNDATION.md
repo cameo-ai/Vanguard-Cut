@@ -96,6 +96,17 @@ durable Windows and Android storage adapters are implemented in www/src/platform
 5. Introduce the redesigned interface only after the underlying workflows are stable.
 6. Retire legacy code only after explicit acceptance criteria and regression coverage.
 
+## Editing state and command history
+
+The first editing-core increment is implemented in `www/src/core/editor-state.mjs`.
+`createEditorState` creates an isolated in-memory state around the existing project v1
+model. `applyEditorCommand` and `EditorHistory` provide reversible insert, move, trim,
+split and delete operations, atomic batches, bounded undo/redo and redo invalidation.
+Commands use integer frames and enforce stable IDs, positive clip ranges and track lock/
+enabled constraints. Split currently assumes normal-speed one-to-one source/timeline
+mapping. The history is in-memory and is not yet persisted or connected to the legacy UI.
+See `docs/architecture/EDITING-STATE.md` for the contract and limitations.
+
 ## Current foundation scope
 
 Implemented in this phase:
@@ -107,8 +118,8 @@ Implemented in this phase:
 - Preserve baseline and architecture records.
 
 Not implemented in this phase:
-- UI integration, timeline editing, playback engine or native rendering.
+- UI integration, interactive multitrack timeline, playback engine or native rendering.
 - FFmpeg, Media3, MediaCodec, native plugins or IPC.
-- Editor autosave integration, recovery UI, undo/redo or media relinking.
+- Persisted command history, history/autosave integration, cross-track editing, or native rendering.
 - Reading/writing .vcut or .vcutpkg files, archive creation or extraction.
 - Any visual redesign of the current editor.
