@@ -345,6 +345,7 @@ export function applyEditorCommand(state, command) {
       if (splitFrame <= start || splitFrame >= end) throw new RangeError("Split point must be inside the clip.");
       const rightId = requireId(command.newClipId, "newClipId");
       if (findClip(project, rightId)) throw new RangeError("New clip id already exists.");
+      const originalClip = clone(clip);
       const offset = splitFrame - start;
       const oldOut = clip.sourceOutFrame ?? ((clip.sourceInFrame ?? 0) + clip.durationFrames);
       const oldIn = clip.sourceInFrame ?? 0;
@@ -367,11 +368,35 @@ export function applyEditorCommand(state, command) {
       track.clips.push(right);
       track.clips.sort(compareClips);
       inverse = {
-        type: "batch",
-        commands: [
-          { type: "delete-clip", sequenceId: sequence.id, trackId: track.id, clipId: rightId },
-          { type: "trim-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, sourceInFrame: oldIn, sourceOutFrame: oldOut },
-        ],
+        type: "restore-clip-split", sequenceId: sequence.id, trackId: track.id,
+        clipId: clip.id, rightClipId: rightId, leftClip: originalClip, rightClip: null,
+      };
+      break;
+    }
+    case "restore-clip-split": {
+      assertEditableTrack(track);
+      const left = findClipInTrack(track, command.clipId);
+      const rightIndex = track.clips.findIndex(item => item.id === command.rightClipId);
+      const previousLeft = clone(left);
+      const previousRight = rightIndex >= 0 ? clone(track.clips[rightIndex]) : null;
+      const restoredLeft = clone(command.leftClip);
+      if (restoredLeft.id !== left.id) throw new RangeError("Restored split clip identity does not match.");
+      const restoredRight = command.rightClip == null ? null : clone(command.rightClip);
+      if (restoredRight && restoredRight.id !== command.rightClipId) throw new RangeError("Restored right clip identity does not match.");
+      const leftIndex = track.clips.findIndex(item => item.id === left.id);
+      track.clips[leftIndex] = restoredLeft;
+      const currentRightIndex = track.clips.findIndex(item => item.id === command.rightClipId);
+      if (restoredRight) {
+        if (currentRightIndex >= 0) track.clips[currentRightIndex] = restoredRight;
+        else track.clips.push(restoredRight);
+      } else if (currentRightIndex >= 0) {
+        track.clips.splice(currentRightIndex, 1);
+      }
+      track.clips.sort(compareClips);
+      inverse = {
+        type: "restore-clip-split", sequenceId: sequence.id, trackId: track.id,
+        clipId: left.id, rightClipId: command.rightClipId,
+        leftClip: previousLeft, rightClip: previousRight,
       };
       break;
     }
