@@ -154,6 +154,44 @@ test("rejects deleting non-empty tracks and moving clips across track types", ()
 });
 
 
+test("moves a multi-selection by one frame delta and preserves linked companions with undo/redo", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked", 10, 30), linkedGroupId: "move-pair" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked", 10, 30), linkedGroupId: "move-pair" } });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("video-second", 80, 20) });
+  history.execute({ type: "move-clips", deltaFrames: 15, clips: [
+    { trackId: "video-track", clipId: "video-linked" },
+    { trackId: "video-track", clipId: "video-second" },
+  ] });
+  let tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips.find(item => item.id === "video-linked").timelineStartFrame, 25);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips.find(item => item.id === "audio-linked").timelineStartFrame, 25);
+  assert.equal(tracks.find(item => item.id === "video-track").clips.find(item => item.id === "video-second").timelineStartFrame, 95);
+  history.undo();
+  tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips.find(item => item.id === "video-linked").timelineStartFrame, 10);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips.find(item => item.id === "audio-linked").timelineStartFrame, 10);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame, 25);
+});
+
+test("multi-clip move aborts atomically when a linked companion track is locked", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked", 10, 30), linkedGroupId: "move-pair" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked", 10, 30), linkedGroupId: "move-pair" } });
+  history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").locked = true;
+  assert.throws(() => history.execute({ type: "move-clips", deltaFrames: 15, clips: [
+    { trackId: "video-track", clipId: "video-linked" },
+  ] }), /locked/);
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame, 10);
+});
+
 test("ripple delete closes the gap on the target track and undo restores exact positions", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
@@ -263,6 +301,46 @@ test("roll edit shifts right-clip automation frames with the source trim", () =>
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[1].automationGain,[{frame:10,value:2},{frame:30,value:1}]);
   history.undo();
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[1].automationGain,[{frame:0,value:1},{frame:20,value:2},{frame:40,value:1}]);
+});
+
+test("Roll Edit synchronizes linked adjacent pairs across video and audio tracks", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  for (const trackId of ["video-track", "audio-track"]) {
+    const suffix = trackId === "video-track" ? "v" : "a";
+    history.execute({ type: "insert-clip", trackId, clip: { ...clip("left-" + suffix, 0, 50), linkedGroupId: "left-pair" } });
+    history.execute({ type: "insert-clip", trackId, clip: { ...clip("right-" + suffix, 50, 50), linkedGroupId: "right-pair" } });
+  }
+  history.execute({ type: "roll-edit", trackId: "video-track", leftClipId: "left-v", rightClipId: "right-v", deltaFrames: 10 });
+  let tracks = history.state.project.sequences[0].tracks;
+  for (const trackId of ["video-track", "audio-track"]) {
+    const clips = tracks.find(item => item.id === trackId).clips;
+    const left = clips.find(item => item.id.startsWith("left-"));
+    const right = clips.find(item => item.id.startsWith("right-"));
+    assert.deepEqual([left.durationFrames, left.sourceOutFrame, right.timelineStartFrame, right.durationFrames, right.sourceInFrame], [60, 60, 60, 40, 10]);
+  }
+  history.undo();
+  tracks = history.state.project.sequences[0].tracks;
+  assert.deepEqual(tracks.find(item => item.id === "audio-track").clips.map(item => [item.timelineStartFrame, item.durationFrames, item.sourceInFrame, item.sourceOutFrame]), [[0,50,0,50],[50,50,0,50]]);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[1].sourceInFrame, 10);
+});
+
+test("linked Roll Edit aborts atomically when a companion track is locked", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  for (const trackId of ["video-track", "audio-track"]) {
+    const suffix = trackId === "video-track" ? "v" : "a";
+    history.execute({ type: "insert-clip", trackId, clip: { ...clip("left-" + suffix, 0, 50), linkedGroupId: "left-pair" } });
+    history.execute({ type: "insert-clip", trackId, clip: { ...clip("right-" + suffix, 50, 50), linkedGroupId: "right-pair" } });
+  }
+  history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").locked = true;
+  assert.throws(() => history.execute({ type: "roll-edit", trackId: "video-track", leftClipId: "left-v", rightClipId: "right-v", deltaFrames: 10 }), /locked/);
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[0].durationFrames, 50);
 });
 
 test("roll edit rejects non-adjacent clips, exhausted durations and locked tracks", () => {
