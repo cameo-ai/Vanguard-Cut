@@ -14,7 +14,7 @@ import static org.junit.Assert.*;
 
 public class NativeAudioMixerCoordinatorTest {
     private static final class FakePcmOutput implements NativeAudioMixerOutput.PcmOutput {
-        final CountDownLatch wrote = new CountDownLatch(1);
+        final CountDownLatch wrote = new CountDownLatch(2);
         final List<Short> samples = new ArrayList<>();
 
         @Override public void play() {}
@@ -79,6 +79,8 @@ public class NativeAudioMixerCoordinatorTest {
                 0, 0L, pcm, 0, 6, 48000, 1, AudioFormat.ENCODING_PCM_16BIT,
                 scratch, 0, 3
             ));
+            coordinator.start();
+            assertTrue("first bounded queue block was not drained", fake.wrote.await(2, TimeUnit.SECONDS));
             assertEquals(1, coordinator.enqueueDecodedPcm(
                 0, 2L, pcm, 4, 2, 48000, 1, AudioFormat.ENCODING_PCM_16BIT,
                 scratch, 0, 1
