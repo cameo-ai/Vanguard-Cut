@@ -102,3 +102,22 @@ test("reports AudioContext interruptions so the preview can pause its transport"
  assert.deepEqual(states,["running","interrupted","running"]);
  await mixer.dispose();
 });
+
+test("does not resume playback when pause wins a pending AudioContext resume",async()=>{
+ let context,finishResume;
+ class DelayedResumeContext extends FakeAudioContext{
+  constructor(){super();context=this;}
+  resume(){return new Promise(resolve=>{finishResume=()=>{this.setState("running");resolve();};});}
+ }
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:DelayedResumeContext});
+ const pending=mixer.play();
+ mixer.pause();
+ finishResume();
+ await pending;
+ mixer.update(plan([{id:"stale-play",media:"m-stale",time:0}]));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(mixer.stats().playing,false);
+ assert.equal(mixer.stats().activeSources,0);
+ assert.equal(context.sources.length,0);
+ await mixer.dispose();
+});
