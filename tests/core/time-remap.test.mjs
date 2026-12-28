@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateClipSourceFrame, extendClipTimeRemapEnd, extendClipTimeRemapStart, insertClipTimeRemapPoint, splitClipTimeRemap, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
+import { evaluateClipPlaybackRate, evaluateClipSourceFrame, extendClipTimeRemapEnd, extendClipTimeRemapStart, insertClipTimeRemapPoint, splitClipTimeRemap, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
 
 function clip(timeRemap) {
   return {
@@ -199,4 +199,35 @@ test("extending a Bézier curve start preserves its original mapping at shifted 
   }
   assert.equal(extended.timeRemap[0].timelineFrame, 0);
   assert.equal(extended.timeRemap[1].timelineFrame, 10);
+});
+
+test("evaluates constant, accelerated and frozen playback rates", () => {
+  const half = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 15 },
+  ]);
+  const double = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 60 },
+  ]);
+  const frozen = clip([
+    { timelineFrame: 0, sourceFrame: 12, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 12 },
+  ]);
+  assert.equal(evaluateClipPlaybackRate(half, 15), 0.5);
+  assert.equal(evaluateClipPlaybackRate(double, 15), 2);
+  assert.equal(evaluateClipPlaybackRate(frozen, 15), 0);
+});
+
+test("evaluates deterministic instantaneous playback rate on Bézier ramps", () => {
+  const ramp = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+      outTangent: { timelineFrame: 5, sourceFrame: 0 } },
+    { timelineFrame: 30, sourceFrame: 30,
+      inTangent: { timelineFrame: 25, sourceFrame: 30 } },
+  ]);
+  const first = evaluateClipPlaybackRate(ramp, 15);
+  const second = evaluateClipPlaybackRate(ramp, 15);
+  assert.equal(first, second);
+  assert.ok(first > 0 && first < 2);
 });
