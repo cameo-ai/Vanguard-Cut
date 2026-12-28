@@ -25,6 +25,7 @@ This stage connects the existing frame-based timeline evaluator, browser frame d
 ## Current limitations
 
 - Android preview currently uses native `MediaMetadataRetriever` JPEG frame extraction through a platform adapter. It is a compatibility bridge, not continuous `MediaExtractor`/`MediaCodec` playback; native Windows decoding is not connected yet.
+- The Play transport is intentionally blocked for sequences containing Android frame-only video sources. Seeking and still-frame inspection remain available; continuous playback will be enabled only after a streaming native decoder is integrated.
 - Android audio URI decoding/mixing is not connected. The current Web Audio mixer consumes browser-registered media only.
 - Canvas composition currently renders all video layers followed by text layers; arbitrary interleaving of text and video tracks is not yet represented.
 - The browser decoder uses HTMLVideoElement seeks. The Android adapter currently requests individual JPEG frames through `MediaMetadataRetriever`; neither path is the final high-performance continuous native decoder pipeline.
