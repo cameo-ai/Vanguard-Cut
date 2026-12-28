@@ -10,6 +10,8 @@ function fakePlugin() {
         apiLevel: 36,
         videoDecoders: [{ name: 'test.decoder', mimeType: 'video/avc', hardwareAccelerated: true }],
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
+        audioDecoders: [{ name: 'test.audio.decoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false }],
+        audioEncoders: [{ name: 'test.audio.encoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false }],
       };
     },
     async hashMedia({ uri }) { return { uri, sha256: 'a'.repeat(64), size: 1234 }; },
@@ -42,6 +44,8 @@ test('Android media engine exposes validated native codec capabilities', async (
   const capabilities = await engine.getCapabilities();
   assert.equal(capabilities.platform, 'android');
   assert.equal(capabilities.videoDecoders[0].mimeType, 'video/avc');
+  assert.equal(capabilities.audioDecoders[0].mimeType, 'audio/mp4a-latm');
+  assert.equal(capabilities.audioEncoders[0].mimeType, 'audio/mp4a-latm');
 });
 
 test('Android media engine inspects content and file URIs into track metadata', async () => {
@@ -77,7 +81,7 @@ test('Android media engine rejects invalid native capability and metadata payloa
 
   const invalidMetadata = createAndroidMediaEngine({
     plugin: {
-      getCapabilities: async () => ({ platform: 'android', videoDecoders: [], videoEncoders: [] }),
+      getCapabilities: async () => ({ platform: 'android', videoDecoders: [], videoEncoders: [], audioDecoders: [], audioEncoders: [] }),
       inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] }),
       decodeVideoFrame: async () => ({}),
       pickMedia: async () => ({}),
@@ -162,4 +166,16 @@ test('Android media engine validates hash URI and native digest metadata', async
   assert.equal(calls, 0);
   await assert.rejects(engine.hashMedia('content://media/video/1'), /invalid SHA-256 metadata/);
   assert.equal(calls, 1);
+});
+
+test('Android media engine rejects incomplete audio codec capability reports', async () => {
+  const engine = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        platform: 'android', videoDecoders: [], videoEncoders: [], audioDecoders: [],
+      }),
+    },
+  });
+  await assert.rejects(engine.getCapabilities(), /invalid capability report/);
 });
