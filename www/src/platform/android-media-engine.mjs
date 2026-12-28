@@ -25,9 +25,24 @@ export function createAndroidMediaEngine({
     requirePlugin();
     const result = await plugin.getCapabilities();
     if (!result || result.platform !== "android" ||
+        !Number.isSafeInteger(result.apiLevel) || result.apiLevel < 1 ||
         !Array.isArray(result.videoDecoders) || !Array.isArray(result.videoEncoders) ||
         !Array.isArray(result.audioDecoders) || !Array.isArray(result.audioEncoders)) {
       throw new Error("The Android media engine returned an invalid capability report.");
+    }
+    for (const [kind, codecs] of Object.entries({
+      videoDecoders: result.videoDecoders,
+      videoEncoders: result.videoEncoders,
+      audioDecoders: result.audioDecoders,
+      audioEncoders: result.audioEncoders,
+    })) {
+      for (const codec of codecs) {
+        if (!codec || typeof codec.name !== "string" || !codec.name ||
+            typeof codec.mimeType !== "string" ||
+            !codec.mimeType.startsWith(kind.startsWith("video") ? "video/" : "audio/")) {
+          throw new Error("The Android media engine returned an invalid " + kind + " codec descriptor.");
+        }
+      }
     }
     return result;
   }
