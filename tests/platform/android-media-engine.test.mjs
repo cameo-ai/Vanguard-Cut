@@ -23,6 +23,11 @@ function fakePlugin() {
     },
     async seekAudioDecoder({ sessionId, timeUs }) { return { sessionId, timeUs, flushed: true }; },
     async closeAudioDecoder({ sessionId }) { return { sessionId, closed: true }; },
+    async startAudioPlayback({ sessionId }) { return { sessionId, state: 'preparing' }; },
+    async setAudioPlaybackPaused({ sessionId, paused }) { return { sessionId, state: paused ? 'paused' : 'playing' }; },
+    async getAudioPlaybackClock({ sessionId }) {
+      return { sessionId, state: 'playing', positionUs: 250000, timestampNanoTime: 123456789, timestampValid: true, sampleRate: 48000, channelCount: 2 };
+    },
     async pickMedia({ kind }) {
       return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };
     },
@@ -277,3 +282,27 @@ test('Android audio decoder bridge rejects invalid URIs, ranges and malformed PC
   });
   await assert.rejects(malformed.readAudioPcmChunk('session-1'), /invalid PCM decoder block/);
 });
+
+test('Android media engine starts native AudioTrack playback and exposes its playback clock', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  const started = await engine.startAudioPlayback('session-1');
+  assert.equal(started.state, 'preparing');
+  assert.deepEqual(await engine.setAudioPlaybackPaused('session-1', true), {
+    sessionId: 'session-1', state: 'paused',
+  });
+  const clock = await engine.getAudioPlaybackClock('session-1');
+  assert.equal(clock.positionUs, 250000);
+  assert.equal(clock.timestampValid, true);
+});
+
+test('Android media engine validates native AudioTrack playback controls and clock data', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  await assert.rejects(engine.setAudioPlaybackPaused('session-1', 'yes'), /boolean/);
+  const invalidClock = createAndroidMediaEngine({
+    plugin: { ...fakePlugin(), getAudioPlaybackClock: async ({ sessionId }) => ({
+      sessionId, state: 'playing', positionUs: -1, timestampValid: true, timestampNanoTime: -1,
+    }) },
+  });
+  await assert.rejects(invalidClock.getAudioPlaybackClock('session-1'), /invalid native audio playback clock/);
+});
+
