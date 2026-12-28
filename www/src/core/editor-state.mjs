@@ -1,4 +1,4 @@
-import { extendClipTimeRemapEnd, extendClipTimeRemapStart, splitClipTimeRemap, validateClipTimeRemap } from "./time-remap.mjs";
+import { evaluateClipSourceFrame, extendClipTimeRemapEnd, extendClipTimeRemapStart, splitClipTimeRemap, validateClipTimeRemap } from "./time-remap.mjs";
 /**
  * Platform-neutral editing state and reversible timeline commands.
  * All timeline positions and durations are integer frames.
@@ -324,17 +324,50 @@ export function applyEditorCommand(state, command) {
     case "trim-clip": {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);
-      if (clip.timeRemap != null) throw new Error("Trim Edit is not yet supported for clips with retiming curves.");
       const sourceInFrame = command.sourceInFrame == null ? clip.sourceInFrame : assertFrame(command.sourceInFrame, "sourceInFrame");
       const sourceOutFrame = command.sourceOutFrame == null ? clip.sourceOutFrame : assertFrame(command.sourceOutFrame, "sourceOutFrame");
       if (sourceInFrame == null || sourceOutFrame == null || sourceOutFrame <= sourceInFrame) {
         throw new RangeError("Trim must leave a positive source range.");
       }
-      const previous = { sourceInFrame: clip.sourceInFrame, sourceOutFrame: clip.sourceOutFrame, durationFrames: clip.durationFrames };
-      clip.sourceInFrame = sourceInFrame;
-      clip.sourceOutFrame = sourceOutFrame;
-      clip.durationFrames = sourceOutFrame - sourceInFrame;
-      inverse = { ...command, ...previous };
+      const previous = captureTrimClipState(clip);
+      if (clip.timeRemap != null) {
+        const startOffset = findRetimingOffsetForSourceFrame(clip, sourceInFrame);
+        const endOffset = findRetimingOffsetForSourceFrame(clip, sourceOutFrame);
+        if (endOffset <= startOffset) throw new RangeError("Trim range does not contain any timeline frames at the current retiming speed.");
+        let points = clone(clip.timeRemap);
+        const working = { ...clip, timeRemap: points };
+        if (startOffset > 0) points = splitClipTimeRemap(working, startOffset).right;
+        const remainingDuration = clip.durationFrames - startOffset;
+        if (endOffset - startOffset < remainingDuration) {
+          points = splitClipTimeRemap({ ...clip, durationFrames: remainingDuration, timeRemap: points }, endOffset - startOffset).left;
+        }
+        clip.timelineStartFrame += startOffset;
+        clip.durationFrames = endOffset - startOffset;
+        clip.sourceInFrame = sourceInFrame;
+        clip.sourceOutFrame = sourceOutFrame;
+        clip.timeRemap = points;
+        const errors = validateClipTimeRemap(clip);
+        if (errors.length) throw new RangeError(errors.join(" "));
+      } else {
+        clip.sourceInFrame = sourceInFrame;
+        clip.sourceOutFrame = sourceOutFrame;
+        clip.durationFrames = sourceOutFrame - sourceInFrame;
+      }
+      inverse = {
+        type: "restore-clip-trim", sequenceId: sequence.id, trackId: track.id,
+        clipId: clip.id, previous,
+      };
+      break;
+    }
+    case "restore-clip-trim": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      const current = captureTrimClipState(clip);
+      restoreTrimClipState(clip, command.previous);
+      inverse = {
+        type: "restore-clip-trim", sequenceId: sequence.id, trackId: track.id,
+        clipId: clip.id, previous: current,
+      };
       break;
     }
     case "split-clip": {
@@ -799,6 +832,35 @@ function validateAutomation(points, durationFrames, min, max, label) {
   }
   return normalizedPoints;
 }
+function findRetimingOffsetForSourceFrame(clip, sourceFrame) {
+  const first = evaluateClipSourceFrame(clip, 0);
+  const last = evaluateClipSourceFrame(clip, clip.durationFrames);
+  if (sourceFrame <= first) return 0;
+  if (sourceFrame > last) return clip.durationFrames;
+  let low = 0, high = clip.durationFrames;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (evaluateClipSourceFrame(clip, middle) < sourceFrame) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+function captureTrimClipState(clip) {
+  return {
+    timelineStartFrame: clip.timelineStartFrame,
+    durationFrames: clip.durationFrames,
+    sourceInFrame: clip.sourceInFrame,
+    sourceOutFrame: clip.sourceOutFrame,
+    timeRemap: clone(clip.timeRemap ?? null),
+  };
+}
+function restoreTrimClipState(clip, snapshot) {
+  for (const key of ["timelineStartFrame", "durationFrames", "sourceInFrame", "sourceOutFrame", "timeRemap"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = clone(snapshot[key]);
+  }
+}
+
 function captureRollClipState(clip) {
   return {
     timelineStartFrame: clip.timelineStartFrame,
