@@ -22,3 +22,14 @@ test("does not reuse an engine for a different project or missing controller", (
     currentProjectId: "project-1", nextProjectId: "project-1", hasController: false, failed: false,
   }), false);
 });
+
+test("blocks continuous playback while Android uses still-frame extraction", async () => {
+  const { canStartContinuousPreview } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  assert.equal(canStartContinuousPreview({ hasAndroidFrameOnlyVideo: true }), false);
+});
+
+test("allows continuous playback for browser-backed projects", async () => {
+  const { canStartContinuousPreview } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  assert.equal(canStartContinuousPreview({ hasAndroidFrameOnlyVideo: false }), true);
+  assert.equal(canStartContinuousPreview({}), true);
+});
