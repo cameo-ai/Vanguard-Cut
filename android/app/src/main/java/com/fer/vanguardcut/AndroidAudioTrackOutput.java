@@ -7,7 +7,7 @@ import android.media.AudioTrack;
 /** PCM16 stereo AudioTrack adapter used by the shared native mixer output. */
 public final class AndroidAudioTrackOutput implements NativeAudioMixerOutput.PcmOutput {
     private final AudioTrack audioTrack;
-    private boolean released;
+    private volatile boolean released;
 
     public AndroidAudioTrackOutput(int sampleRate, int blockFrames) {
         if (sampleRate < 8000 || sampleRate > 192000 || blockFrames <= 0 || blockFrames > 8192) {
@@ -56,7 +56,10 @@ public final class AndroidAudioTrackOutput implements NativeAudioMixerOutput.Pcm
     }
 
     @Override
-    public synchronized int write(short[] samples, int sampleOffset, int sampleCount) {
+    public int write(short[] samples, int sampleOffset, int sampleCount) {
+        // Do not hold this adapter's monitor across a blocking write. stop()/pause()
+        // must be able to call AudioTrack.pause() from the control thread so that
+        // a pending WRITE_BLOCKING operation can finish and the worker can join.
         ensureActive();
         return audioTrack.write(samples, sampleOffset, sampleCount, AudioTrack.WRITE_BLOCKING);
     }
