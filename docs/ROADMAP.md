@@ -23,7 +23,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Implement reversible insert, move, trim, split and delete clip commands.
 - [x] Add atomic command batches, bounded undo/redo history and deterministic state tests.
 - [ ] Profile structural sharing/history memory on large projects before UI integration.
-- [ ] Add cross-track move, track management, linked A/V and retiming commands.
+- [x] Add cross-track clip moves, reversible track ordering, explicit clip link/unlink commands and group-aware synchronized moves with undo/redo.\n- [ ] Add multi-selection, batch group editing, linked-group-aware Ripple/Roll propagation and retiming commands.
 
 ## Stage 3 — Media library and project persistence
 
@@ -49,8 +49,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Clip selection, drag/drop repositioning and same-type cross-track moves.
 - [x] Add-track controls, zoom, playhead-based split for source-ranged clips, keyboard delete and Undo/Redo.
 - [x] Persist timeline command results through the versioned project autosave path.
-- [ ] Track deletion/reordering UI, marker creation and richer track controls.
-- [x] Ripple delete with linked-group synchronization and roll edit between adjacent source-ranged clips; reversible frame-based commands and drag handle.
+- [x] Add track reordering through drag-and-drop labels and reversible core track-order commands.\n- [ ] Add track deletion UI, marker creation, multi-selection and richer track controls.
+- [x] Ripple delete of a clip and its aligned linked companions, plus Roll edit between adjacent source-ranged clips; reversible frame-based commands and drag handle.\n- [ ] Extend Ripple/Roll to preserve every linked group affected by downstream timeline shifts across all tracks.
 - [x] Pixel-aware magnetic snapping to the playhead, other clip edges and existing project markers; Alt bypass and free-move toggle.
 - [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
 - [x] Add a Canvas 2D compositor adapter for ordered video layers, basic color filters and text overlays (decoder injection remains external).
