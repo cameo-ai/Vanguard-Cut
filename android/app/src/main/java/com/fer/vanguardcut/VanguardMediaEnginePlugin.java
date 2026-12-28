@@ -63,6 +63,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         private volatile AudioTrack audioTrack;
         private Thread playbackThread;
         private long playbackStartedAtUs;
+        private long playbackBaseTimeUs;
         private long totalFramesWritten;
 
         AudioDecoderSession(MediaExtractor extractor, MediaCodec codec, String mimeType,
@@ -120,11 +121,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
             if (current != null && sampleRate > 0) {
                 AudioTimestamp timestamp = new AudioTimestamp();
                 if (current.getTimestamp(timestamp)) {
-                    result.put("positionUs", (long) ((timestamp.framePosition * 1000000.0) / sampleRate));
+                    result.put("positionUs", playbackBaseTimeUs + (long) ((timestamp.framePosition * 1000000.0) / sampleRate));
                     result.put("timestampNanoTime", timestamp.nanoTime);
                     result.put("timestampValid", true);
                 } else {
-                    result.put("positionUs", (long) ((current.getPlaybackHeadPosition() & 0xffffffffL) * 1000000.0 / sampleRate));
+                    result.put("positionUs", playbackBaseTimeUs + (long) ((current.getPlaybackHeadPosition() & 0xffffffffL) * 1000000.0 / sampleRate));
                     result.put("timestampValid", false);
                 }
             } else {
@@ -362,6 +363,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 outputEos = false;
                 playbackState = "idle";
                 playbackStartedAtUs = timeUs;
+                playbackBaseTimeUs = timeUs;
                 totalFramesWritten = 0L;
             }
         }
