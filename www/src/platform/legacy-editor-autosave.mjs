@@ -4,6 +4,7 @@ import { calculateMediaSha256, isValidSha256 } from '../core/media-integrity.mjs
 import { parseProject, serializeProject } from '../core/project-model.mjs';
 import { createPlatformAutosaveStorage } from './desktop-autosave-storage.mjs';
 import { bindAutosaveLifecycle } from './autosave-lifecycle.mjs';
+import { createBrowserMediaRegistry } from './browser-media-registry.mjs';
 
 function createProjectId() {
   const key = 'vanguard-cut:active-project-id';
@@ -45,6 +46,7 @@ export async function connectLegacyEditorAutosave({
   let pendingRecoverySnapshot = null;
   let disposed = false;
   let currentMedia = null;
+  const mediaRegistry = createBrowserMediaRegistry();
   let loadedDuration = 0;
   let projectOverride = null;
   let coordinator;
@@ -242,6 +244,7 @@ export async function connectLegacyEditorAutosave({
       const relinkButton = element('relinkMediaBtn');
       if (relinkButton) relinkButton.hidden = true;
       onStatus(expected && matches ? 'Identidad del vídeo verificada · guardando' : expected ? 'Vídeo reemplazado · nueva identidad guardada' : 'Vídeo importado · huella SHA-256 guardada');
+      let registeredMediaId = 'media-' + projectId;
       if (projectOverride) {
         let mediaRecord = projectOverride.media[0];
         if (!mediaRecord) {
@@ -261,6 +264,7 @@ export async function connectLegacyEditorAutosave({
           mediaRecord.lastModified = currentMedia.lastModified;
           mediaRecord.source = { ...mediaRecord.source, sha256, needsRelink: false };
         }
+        registeredMediaId = mediaRecord.id;
         const fps = projectOverride.settings.frameRate.numerator / projectOverride.settings.frameRate.denominator;
         const durationFrames = Math.max(0, Math.ceil((Number(element('video')?.duration) || loadedDuration) * fps));
         const tracks = projectOverride.sequences[0]?.tracks || [];
@@ -281,8 +285,12 @@ export async function connectLegacyEditorAutosave({
           });
         }
       }
+      mediaRegistry.register(registeredMediaId, file, {
+        name: file.name, type: file.type || 'video/*', size: file.size,
+        lastModified: file.lastModified, sha256,
+      });
       markDirty();
-      documentRef.dispatchEvent(new CustomEvent('vanguard:media-ready'));
+      documentRef.dispatchEvent(new CustomEvent('vanguard:media-ready', { detail: { mediaId: registeredMediaId } }));
     } catch (error) {
       currentMedia = previous;
       onError(error, 'hash-media-file');
@@ -331,6 +339,7 @@ export async function connectLegacyEditorAutosave({
   };
 
   const applyProject = project => {
+    mediaRegistry.clear({ force: true });
     projectOverride = parseProject(serializeProject(project));
     currentProjectPath = null;
     projectId = project.id;
@@ -514,6 +523,7 @@ export async function connectLegacyEditorAutosave({
   return Object.freeze({
     get projectId() { return projectId; },
     getProjectSnapshot: () => readSnapshot(),
+    mediaRegistry,
     setProjectSnapshot(project) {
       projectOverride = parseProject(serializeProject(project));
       markDirty();
@@ -528,6 +538,7 @@ export async function connectLegacyEditorAutosave({
       listeners.splice(0).forEach(remove => remove());
       unbindLifecycle();
       coordinator.dispose();
+      mediaRegistry.dispose();
     },
   });
 }
