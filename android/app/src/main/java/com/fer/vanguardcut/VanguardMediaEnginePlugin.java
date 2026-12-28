@@ -161,7 +161,15 @@ public class VanguardMediaEnginePlugin extends Plugin {
                     }
                     retriever.setDataSource(path);
                 }
-                original = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                // Decode the closest presentation frame, not only the closest keyframe.
+                // API 27+ can scale during extraction to avoid allocating a full-resolution bitmap.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    original = retriever.getScaledFrameAtTime(
+                        timeUs, MediaMetadataRetriever.OPTION_CLOSEST, maxWidth, maxHeight
+                    );
+                } else {
+                    original = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST);
+                }
                 if (original == null) {
                     call.reject("Android could not decode a video frame at the requested time.");
                     return;
