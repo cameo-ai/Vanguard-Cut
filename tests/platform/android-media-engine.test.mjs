@@ -12,7 +12,10 @@ function fakePlugin() {
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
       };
     },
-    async pickMedia({ kind }) {\n      return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };\n    },\n    async decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight }) {
+    async pickMedia({ kind }) {
+      return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };
+    },
+    async decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight }) {
       return {
         uri, timeUs, width: Math.min(640, maxWidth), height: Math.min(360, maxHeight),
         mimeType: 'image/jpeg', dataBase64: 'aGVsbG8=',
