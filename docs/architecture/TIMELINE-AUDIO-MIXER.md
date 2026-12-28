@@ -68,3 +68,8 @@ The plugin destruction callback now closes all outstanding decoder sessions. A r
 `NativeAudioMixerOutput` now owns the single-output worker contract: a fixed set of per-track bounded queues, one reusable timeline mixer, one reusable output block, partial-write handling, pause/resume/stop/release, and surfaced worker errors. `AndroidAudioTrackOutput` is the Android PCM16 stereo `AudioTrack` adapter. The worker accepts a `PcmOutput` interface so its backpressure and partial-write behavior can be tested without audio hardware.
 
 This is the shared output stage, but it is not yet wired to `AudioDecoderSession` or the timeline scheduler. Its producers must supply stereo PCM16 in a common sample-rate domain and preserve timeline alignment, including silence for gaps. Audio focus arbitration and the master A/V clock must be moved to the shared output owner before replacing the current per-decoder AudioTrack path.
+
+
+## Decoder worker cancellation and session locking
+
+The single-track decoder worker no longer holds the session monitor while waiting on MediaCodec or writing PCM to AudioTrack. It only takes the monitor for pause/resume waits and short state transitions, allowing pause, focus changes, and stop requests to reach the worker while native I/O is active. Stop now pauses/flushes the current output, interrupts the worker, and waits up to three seconds; a timeout is reported rather than silently releasing codec resources while the worker may still be using them. The worker's EOS drain remains tied to the AudioTrack playback head.
