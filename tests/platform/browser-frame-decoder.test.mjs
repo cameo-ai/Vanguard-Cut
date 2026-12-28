@@ -19,7 +19,7 @@ function harness({ width = 16, height = 9, duration = 20 } = {}) {
           currentTime: 0, paused: true,
           addEventListener(name, fn) { listeners.set(name, fn); },
           removeEventListener(name) { listeners.delete(name); },
-          emit(name) { listeners.get(name)?.(); },
+          emit(name) { if (name === "loadeddata") this.readyState = 2; listeners.get(name)?.(); },
           load() { queueMicrotask(() => { this.emit("loadedmetadata"); this.emit("loadeddata"); }); },
           pause() { this.paused = true; },
           removeAttribute() {},
