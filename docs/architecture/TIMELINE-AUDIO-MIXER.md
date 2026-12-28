@@ -4,6 +4,8 @@ The Web Audio adapter schedules concurrent timeline audio clips with per-clip ga
 
 When the multipista preview is playing, `AudioContext.currentTime` is the master playback clock for the timeline controller. The mixer exposes a clock offset by its source scheduling lead so the controller's timeline anchor matches the scheduled audio start. Audio sources retain the unscheduled context-time anchor separately from their future `source.start()` time, avoiding a systematic scheduling-lead error during drift checks.
 
+The mixer observes AudioContext state changes. If the browser or operating system suspends or interrupts audio while the transport is running, the preview pauses its timeline controller and stops scheduled sources while preserving the current frame. Playback can then be resumed from the user gesture, which is required by browser autoplay policies. This avoids a silently advancing or permanently stalled transport when the audio clock stops.
+
 This is best-effort browser synchronization, not sample-accurate A/V sync. Browser scheduling, output-device latency, frame presentation, background throttling and platform audio policies can still introduce latency or drift. The video renderer remains frame-driven and is not genlocked to the audio device.
 
 Multiple audio files can be imported and appended sequentially to an audio track. Project files store metadata and SHA-256 only.
