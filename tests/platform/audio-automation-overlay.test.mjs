@@ -25,7 +25,7 @@ test("clamps automation values and frame positions to the visible clip",()=>{
 test("dragging a gain keyframe commits its new clip-relative frame and value",()=>{
  const c=canvas(),clip={durationFrames:100,automationGain:[{frame:0,value:1},{frame:100,value:3}],automationPan:[]};
  let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
- const down=event(0,22.5);c.listeners.pointerdown(down);assert.equal(down.prevented,true);
+ const down=event(0,10.12);c.listeners.pointerdown(down);assert.equal(down.prevented,true);
  const up=event(50,1);c.listeners.pointerup(up);
  assert.equal(patch.automationGain[0].frame,25);
  assert.equal(patch.automationGain[0].value,4);
@@ -33,7 +33,7 @@ test("dragging a gain keyframe commits its new clip-relative frame and value",()
 test("dragging a pan keyframe cannot cross a neighboring keyframe",()=>{
  const c=canvas(),clip={durationFrames:100,automationGain:[],automationPan:[{frame:20,value:-1},{frame:40,value:0},{frame:60,value:1}]};
  let patch;attachAudioAutomationEditing(c,clip,value=>patch=value);
- c.listeners.pointerdown(event(80,14.5));c.listeners.pointerup(event(10,14.5));
+ c.listeners.pointerdown(event(80,21.34));c.listeners.pointerup(event(10,21.34));
  assert.equal(patch.automationPan[1].frame,21);
 });
 test("pointer down away from a control point does not start an edit",()=>{
