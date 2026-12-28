@@ -13,7 +13,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     const task=(async()=>{const lease=registry.acquire(id);if(!lease)return null;try{return await ctx().decodeAudioData(await lease.blob.arrayBuffer());}finally{lease.release();}})();
     buffers.set(id,task);try{const value=await task;if(!value)buffers.delete(id);return value;}catch(error){buffers.delete(id);throw error;}
   }
-  function stop(entry){try{entry.source.stop();}catch{}try{entry.source.disconnect();}catch{}try{entry.gain.disconnect();}catch{}}
+  function stop(entry){try{entry.source.stop();}catch{}try{entry.source.disconnect();}catch{}try{entry.gain.disconnect();}catch{}try{entry.clipPanner?.disconnect();}catch{}}
   function stopAll(){for(const entry of active.values())stop(entry);active.clear();}
   const desired=()=>new Map((latestPlan?.audioLayers||[]).filter(x=>x.mediaId).map(x=>[x.clipId,x]));
   function trackChain(layer){

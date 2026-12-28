@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBrowserAudioMixer } from "../../www/src/platform/browser-audio-mixer.mjs";
 class FakeAudioContext {
- constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];}
+ constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];this.panners=[];}
  async resume(){this.state="running";} async close(){this.state="closed";}
  async decodeAudioData(){return {duration:30};}
  createBufferSource(){const s={stopped:false,connect(){},disconnect(){},start(...a){this.args=a;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
  createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
- createStereoPanner(){return {pan:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
+ createStereoPanner(){const p={pan:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};this.panners.push(p);return p;}
  createAnalyser(){return {fftSize:32,getFloatTimeDomainData(a){a.fill(.25);},connect(){},disconnect(){}};}
 }
 const registry=()=>({acquire(){return {blob:{async arrayBuffer(){return new ArrayBuffer(8);}},release(){}};}});
@@ -49,7 +49,7 @@ test("applies per-clip automation pan independently of track pan",async()=>{
  let context;class PanContext extends FakeAudioContext{constructor(){super();context=this;}}
  const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:PanContext});
  await mixer.play();mixer.update({audioLayers:[{clipId:"clip-left",trackId:"track-center",mediaId:"m1",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:-.75}]});
- await new Promise(resolve=>setTimeout(resolve,0));assert.equal(mixer.stats().activeSources,1);
+ await new Promise(resolve=>setTimeout(resolve,0));assert.equal(mixer.stats().activeSources,1);assert.equal(context.panners[1].pan.value,-.75);
  mixer.update({audioLayers:[{clipId:"clip-left",trackId:"track-center",mediaId:"m1",sourceTimeSeconds:.01,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:.5}]});
- await new Promise(resolve=>setTimeout(resolve,0));mixer.pause();await mixer.dispose();
+ await new Promise(resolve=>setTimeout(resolve,0));assert.equal(context.panners[1].pan.value,.5);mixer.pause();await mixer.dispose();
 });
