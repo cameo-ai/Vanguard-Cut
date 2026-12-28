@@ -150,6 +150,74 @@ export function insertClipTimeRemapPoint(clip, timelineFrame) {
   return [...split.left.slice(0, -1), join, ...restoredRight];
 }
 
+
+/**
+ * Extend the end of a retiming curve using the terminal playback slope.
+ * Existing samples remain unchanged; the added region continues at constant speed.
+ */
+export function extendClipTimeRemapEnd(clip, extensionFrames) {
+  if (!Number.isSafeInteger(extensionFrames) || extensionFrames < 1) {
+    throw new RangeError("Retiming end extension must be a positive integer number of frames.");
+  }
+  const errors = validateClipTimeRemap(clip);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  const points = clip.timeRemap.map(point => structuredCloneSafe(point));
+  const last = points[points.length - 1];
+  const previous = points[points.length - 2];
+  const span = last.timelineFrame - previous.timelineFrame;
+  let slope = (last.sourceFrame - previous.sourceFrame) / span;
+  if (previous.interpolation === "bezier") {
+    const handle = last.inTangent ?? {
+      timelineFrame: last.timelineFrame - span / 3,
+      sourceFrame: last.sourceFrame - (last.sourceFrame - previous.sourceFrame) / 3,
+    };
+    const dx = last.timelineFrame - handle.timelineFrame;
+    if (dx > 0) slope = (last.sourceFrame - handle.sourceFrame) / dx;
+  }
+  if (!Number.isFinite(slope) || slope < 0) throw new RangeError("Retiming end slope is invalid.");
+  const endpoint = {
+    timelineFrame: last.timelineFrame + extensionFrames,
+    sourceFrame: last.sourceFrame + slope * extensionFrames,
+  };
+  last.interpolation = "linear";
+  points.push(endpoint);
+  return points;
+}
+
+/**
+ * Extend the start of a retiming curve backwards using its initial playback slope.
+ * Existing samples are shifted intact and retain their original interpolation.
+ */
+export function extendClipTimeRemapStart(clip, extensionFrames) {
+  if (!Number.isSafeInteger(extensionFrames) || extensionFrames < 1) {
+    throw new RangeError("Retiming start extension must be a positive integer number of frames.");
+  }
+  const errors = validateClipTimeRemap(clip);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  const points = clip.timeRemap.map(point => structuredCloneSafe(point));
+  const first = points[0], next = points[1];
+  const span = next.timelineFrame - first.timelineFrame;
+  let slope = (next.sourceFrame - first.sourceFrame) / span;
+  if (first.interpolation === "bezier") {
+    const handle = first.outTangent ?? {
+      timelineFrame: first.timelineFrame + span / 3,
+      sourceFrame: first.sourceFrame + (next.sourceFrame - first.sourceFrame) / 3,
+    };
+    const dx = handle.timelineFrame - first.timelineFrame;
+    if (dx > 0) slope = (handle.sourceFrame - first.sourceFrame) / dx;
+  }
+  if (!Number.isFinite(slope) || slope < 0) throw new RangeError("Retiming start slope is invalid.");
+  const sourceFrame = first.sourceFrame - slope * extensionFrames;
+  if (sourceFrame < 0) throw new RangeError("Roll edit exceeds the available source frames.");
+  for (const point of points) {
+    point.timelineFrame += extensionFrames;
+    for (const key of ["inTangent", "outTangent"]) {
+      if (point[key]) point[key].timelineFrame += extensionFrames;
+    }
+  }
+  return [{ timelineFrame: 0, sourceFrame, interpolation: "linear" }, ...points];
+}
+
 function lerpPoint(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
