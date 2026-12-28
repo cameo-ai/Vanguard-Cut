@@ -4,6 +4,7 @@ import { renderBrowserTimelinePlanToCanvas } from "./browser-timeline-renderer.m
 import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaToProject, readBrowserAudioDuration } from "./timeline-media-import.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
+import { canReuseTimelinePreviewEngine } from "../core/timeline-preview-policy.mjs";
 
 const $ = id => document.getElementById(id);
 const frame = $("videoFrame");
@@ -140,7 +141,7 @@ function initialize(project) {
     if (active || controller) disposeEngine();
     return;
   }
-  if (projectId === project.id && controller) {
+  if (canReuseTimelinePreviewEngine({ currentProjectId: projectId, nextProjectId: project.id, hasController: Boolean(controller), failed })) {
     const previousFrame = controller.currentFrame;
     controller.setProject(project, sequence.id);
     controller.seek(Math.min(previousFrame, controller.endFrame));
