@@ -49,7 +49,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Clip selection, drag/drop repositioning and same-type cross-track moves.
 - [x] Add-track controls, zoom, playhead-based split for source-ranged clips, keyboard delete and Undo/Redo.
 - [x] Persist timeline command results through the versioned project autosave path.
-- [ ] Track deletion/reordering UI, snapping, ripple/roll edits, markers and richer track controls.
+- [ ] Track deletion/reordering UI, marker creation, ripple/roll edits and richer track controls.
+- [x] Pixel-aware magnetic snapping to the playhead, other clip edges and existing project markers; Alt bypass and free-move toggle.
 - [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
 - [x] Add a Canvas 2D compositor adapter for ordered video layers, basic color filters and text overlays (decoder injection remains external).
 - [x] Add a browser media registry for runtime File/Blob sources and object URL lifecycle (project files retain metadata/hash only).
