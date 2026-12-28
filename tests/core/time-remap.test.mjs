@@ -173,7 +173,7 @@ test("extending a Bézier curve end preserves its existing mapping and continues
     { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
       outTangent: { timelineFrame: 10, sourceFrame: 2 } },
     { timelineFrame: 30, sourceFrame: 24,
-      inTangent: { timelineFrame: 24, sourceFrame: 20 } },
+      inTangent: { timelineFrame: 25, sourceFrame: 20 } },
   ]);
   const extended = { ...original, durationFrames: 40, sourceOutFrame: 32,
     timeRemap: extendClipTimeRemapEnd(original, 10) };
@@ -185,12 +185,12 @@ test("extending a Bézier curve end preserves its existing mapping and continues
 });
 
 test("extending a Bézier curve start preserves its original mapping at shifted offsets", () => {
-  const original = clip([
+  const original = { ...clip([
     { timelineFrame: 0, sourceFrame: 10, interpolation: "bezier",
       outTangent: { timelineFrame: 8, sourceFrame: 12 } },
     { timelineFrame: 30, sourceFrame: 40,
       inTangent: { timelineFrame: 22, sourceFrame: 35 } },
-  ]);
+  ]), sourceOutFrame: 40 };
   const extended = { ...original, durationFrames: 40, sourceInFrame: 6, sourceOutFrame: 40,
     timeRemap: extendClipTimeRemapStart(original, 10) };
   assert.deepEqual(validateClipTimeRemap(extended), []);
