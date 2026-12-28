@@ -12,7 +12,7 @@
     "android:open": "cap open android",
     "desktop": "electron .",
     "desktop:build": "electron-builder",
-    "test": "node --test tests/core/*.test.mjs tests/platform/*.test.cjs"
+    "test": "node --test tests/core/*.test.mjs tests/platform/*.test.cjs tests/platform/*.test.mjs"
   },
   "build": {
     "appId": "com.fer.vanguardcut",
