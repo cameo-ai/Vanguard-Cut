@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createProject, parseProject, serializeProject } from "../../www/src/core/project-model.mjs";
-import { evaluateClipSourceFrame } from "../../www/src/core/time-remap.mjs";
+import { evaluateClipSourceFrame, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
 import { createEditorState, applyEditorCommand, EditorHistory } from "../../www/src/core/editor-state.mjs";
 
 function fixture() {
