@@ -321,11 +321,33 @@ function assertEditableTrack(track) {
 function validateAutomation(points, durationFrames, min, max, label) {
   if (!Array.isArray(points)) throw new TypeError("Audio " + label + " automation must be an array.");
   let previousFrame = -1;
-  return points.map(point => {
+  const normalizedPoints = points.map(point => {
     if (!point || !Number.isSafeInteger(point.frame) || point.frame < 0 || point.frame > durationFrames || point.frame <= previousFrame) throw new RangeError("Audio " + label + " keyframes must have unique, ascending frame positions inside the clip.");
     if (!Number.isFinite(point.value) || point.value < min || point.value > max) throw new RangeError("Audio " + label + " keyframe values must be between " + min + " and " + max + ".");
-    previousFrame = point.frame; return { frame: point.frame, value: point.value };
+    const normalized = { frame: point.frame, value: point.value };
+    if (point.interpolation != null) {
+      if (point.interpolation !== "linear" && point.interpolation !== "bezier") throw new TypeError("Audio " + label + " interpolation must be linear or bezier.");
+      normalized.interpolation = point.interpolation;
+    }
+    for (const key of ["inTangent", "outTangent"]) {
+      if (point[key] == null) continue;
+      const tangent = point[key];
+      if (!tangent || !Number.isFinite(tangent.frame) || tangent.frame < 0 || tangent.frame > durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max) {
+        throw new RangeError("Audio " + label + " Bézier tangents must stay inside the clip and automation range.");
+      }
+      normalized[key] = { frame: tangent.frame, value: tangent.value };
+    }
+    previousFrame = point.frame; return normalized;
   });
+  for (let index = 0; index < normalizedPoints.length - 1; index++) {
+    const left = normalizedPoints[index], right = normalizedPoints[index + 1];
+    if (left.interpolation !== "bezier") continue;
+    const span = right.frame - left.frame;
+    const out = left.outTangent ?? { frame: left.frame + span / 3, value: left.value + (right.value - left.value) / 3 };
+    const into = right.inTangent ?? { frame: right.frame - span / 3, value: right.value - (right.value - left.value) / 3 };
+    if (out.frame < left.frame || into.frame > right.frame || out.frame > into.frame) throw new RangeError("Audio " + label + " Bézier tangent frames must be ordered inside their segment.");
+  }
+  return normalizedPoints;
 }
 function assertClip(clip) {
   if (!clip || typeof clip !== "object") throw new TypeError("Clip must be an object.");
