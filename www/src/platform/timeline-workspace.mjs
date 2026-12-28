@@ -1,7 +1,7 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
 import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
-import { resolvePlayheadFrame } from "../core/timeline-playback.mjs";
+import { resolvePlayheadFrame, evaluateAutomation } from "../core/timeline-playback.mjs";
 import { createRetimingInspector } from "./retiming-inspector.mjs";
 
 const $ = id => document.getElementById(id);
@@ -395,16 +395,11 @@ function currentAudioClipOffset(item) {
   const frame = Number.isSafeInteger(globalThis.vanguardTimelineFrame) ? globalThis.vanguardTimelineFrame : Math.round((video?.currentTime || 0) * frameRate());
   return Math.max(0, Math.min(item.clip.durationFrames, frame - item.clip.timelineStartFrame));
 }
-function automationValue(points, frame, fallback) {
-  if (!points?.length || frame < points[0].frame) return fallback;
-  for (let i=1;i<points.length;i++) if(frame<=points[i].frame) { const a=points[i-1],b=points[i],t=(frame-a.frame)/(b.frame-a.frame);return a.value+(b.value-a.value)*t; }
-  return points[points.length-1].value;
-}
 function updateAudioAutomationInspector() {
   const item=selectedAudioClip();if(!item)return;
   const frame=currentAudioClipOffset(item),gainPoints=item.clip.automationGain||[],panPoints=item.clip.automationPan||[];
-  $("audioAutomationGain").value=Math.round(automationValue(gainPoints,frame,1)*100);$("audioAutomationGainOut").textContent=$("audioAutomationGain").value+"%";
-  $("audioAutomationPan").value=Math.round(automationValue(panPoints,frame,0)*100);
+  $("audioAutomationGain").value=Math.round(evaluateAutomation(gainPoints,frame,1)*100);$("audioAutomationGainOut").textContent=$("audioAutomationGain").value+"%";
+  $("audioAutomationPan").value=Math.round(evaluateAutomation(panPoints,frame,0)*100);
   const pan=Number($("audioAutomationPan").value);$("audioAutomationPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";
   $("audioAutomationPosition").textContent="Fotograma "+frame+" · "+gainPoints.length+" puntos de volumen · "+panPoints.length+" de panorama";
   const segments=[gainPoints,panPoints].map(points=>points.findIndex((point,index)=>point.frame===frame&&index<points.length-1)).filter(index=>index>=0);
