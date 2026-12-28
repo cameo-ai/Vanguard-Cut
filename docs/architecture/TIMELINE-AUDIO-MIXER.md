@@ -11,3 +11,6 @@ This is best-effort browser synchronization, not sample-accurate A/V sync. Brows
 Multiple audio files can be imported and appended sequentially to an audio track. Project files store metadata and SHA-256 only.
 
 This is an experimental browser adapter. Embedded video audio, waveforms, automation, effects, fades, mixed-audio export, native Windows/Android adapters and device profiling remain pending.
+
+
+The timeline render plan now includes `playbackRate` (source frames per timeline frame) for every active layer. Linear, frozen and Bézier curves expose deterministic instantaneous rates. The browser mixer still schedules decoded buffers at their native rate; it does not yet consume this field. Pitch-preserving time-stretch and variable-rate source scheduling remain a separate DSP step, so audio retiming is not advertised as playback-ready yet.
