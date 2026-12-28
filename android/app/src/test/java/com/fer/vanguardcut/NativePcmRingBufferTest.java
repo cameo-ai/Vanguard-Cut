@@ -65,6 +65,11 @@ public class NativePcmRingBufferTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
+    public void rejectsExcessiveQueueCapacityBeforeAllocatingMemory() {
+        new NativePcmRingBuffer(NativePcmRingBuffer.MAX_CAPACITY_FRAMES + 1);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
     public void rejectsOutOfRangeFrameOffsets() {
         new NativePcmRingBuffer(2).writeFrames(new short[] {1, 2}, 1, 1);
     }
