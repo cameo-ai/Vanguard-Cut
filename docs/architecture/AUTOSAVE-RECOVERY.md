@@ -113,3 +113,17 @@ The renderer adapters live in `www/src/platform/desktop-autosave-storage.mjs` an
   revision/time.
 - A failed save never destroys the last known-good project or recovery snapshot.
 - .vcut and .vcutpkg remain readable by the same versioned project model.
+
+
+## Legacy editor integration — first pass
+
+The existing single-clip editor now loads `www/src/platform/legacy-editor-autosave.mjs` as a separate ES module. It observes project name, aspect, trim controls, text styling, filters, image adjustments, mute state, and imported video metadata. These controls are translated into a validated v1 project snapshot by `www/src/core/editor-project-snapshot.mjs` and passed to the platform-neutral autosave coordinator.
+
+- The active project ID is retained in localStorage so recovery generations remain discoverable after a reload on the same browser profile.
+- Media is represented as an external source with `needsRelink: true`; the browser's temporary File/Blob URL is never serialized as a durable path.
+- The current integration writes recovery snapshots only. A user-facing Save As flow for `.vcut`, a relink workflow, and recovery preview/restore UI are still pending.
+- The current legacy UI is a single-clip editor. This integration does not claim to persist a professional multip track timeline or features that the UI does not yet expose.
+- Recovery candidates are deliberately not loaded automatically; the editor must not silently replace a user's current session.
+- If browser localStorage is unavailable, the project ID is session-only and recovery discovery across restarts cannot be guaranteed.
+
+The new snapshot tests verify trim-to-frame conversion, effects/text metadata, empty projects, and muted audio. CI is required to pass before this integration is considered validated. Device-level Android and packaged Electron smoke tests remain outstanding.
