@@ -124,6 +124,9 @@ export async function connectLegacyEditorAutosave({
     listen(recentProjectsButton, 'click', () => showRecentProjects().catch(error => onError(error, 'list-projects')));
   }
   listen(element('closeRecentProjects'), 'click', () => element('recentProjectsModal')?.classList.add('hidden'));
+  listen(element('saveRecoveryCopy'), 'click', () => {
+    saveRecoveryCopy().catch(error => onError(error, 'save-recovery-copy'));
+  });
   listen(element('keepCurrentSession'), 'click', () => {
     pendingRecoverySnapshot = null;
     element('recoveryModal')?.classList.add('hidden');
@@ -328,6 +331,38 @@ export async function connectLegacyEditorAutosave({
       });
       list.append(button);
     }
+  };
+
+  const saveRecoveryCopy = async () => {
+    if (!pendingRecoverySnapshot) return { canceled: true };
+    const project = parseProject(pendingRecoverySnapshot.contents);
+    project.id = 'recovery-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    project.name = (project.name || 'Proyecto') + ' (Recuperación)';
+    project.updatedAt = new Date().toISOString();
+    const contents = serializeProject(project);
+    let path = null;
+    const bridge = globalThis.vanguardDesktop?.autosave;
+    if (bridge?.chooseProjectPath && bridge?.writeProjectAtomic) {
+      path = await bridge.chooseProjectPath({ suggestedName: project.name + '.vcut' });
+      if (!path) return { canceled: true };
+      await bridge.writeProjectAtomic({ projectId: project.id, revision: 1, path, contents, savedAt: project.updatedAt });
+    } else if (globalThis.Capacitor?.isNativePlatform?.() && storageAdapter?.writeProjectAtomic) {
+      const safeName = project.name.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'Proyecto';
+      path = 'projects/' + safeName + '-' + project.id + '.vcut';
+      await storageAdapter.writeProjectAtomic({ projectId: project.id, revision: 1, path, contents, savedAt: project.updatedAt });
+    } else {
+      const blob = new Blob([contents], { type: 'application/vnd.vanguard-cut+json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = documentRef.createElement('a');
+      anchor.href = url;
+      anchor.download = project.name.replace(/[\\/:*?"<>|]+/g, '_') + '.vcut';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    pendingRecoverySnapshot = null;
+    element('recoveryModal')?.classList.add('hidden');
+    onStatus('Copia de recuperación guardada aparte · sesión actual conservada');
+    return { canceled: false, path };
   };
 
   const showRecoveryCandidate = snapshot => {
