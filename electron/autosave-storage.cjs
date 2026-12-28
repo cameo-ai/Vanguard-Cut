@@ -43,9 +43,24 @@ function createDesktopAutosaveStorage({ userDataPath, keepGenerations = 5 } = {}
   if (typeof userDataPath !== 'string' || !path.isAbsolute(userDataPath)) throw new TypeError('An absolute Electron userDataPath is required.');
   if (!Number.isSafeInteger(keepGenerations) || keepGenerations < 1) throw new RangeError('keepGenerations must be a positive integer.');
   const recoveryRoot = path.join(userDataPath, 'VanguardCut', 'recovery');
+  const recoveryLocks = new Map();
+
+  async function withRecoveryLock(projectId, operation) {
+    const previous = recoveryLocks.get(projectId) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    recoveryLocks.set(projectId, current);
+    await previous;
+    try { return await operation(); }
+    finally {
+      release();
+      if (recoveryLocks.get(projectId) === current) recoveryLocks.delete(projectId);
+    }
+  }
 
   async function writeRecoveryAtomic(record) {
     validateRecord(record);
+    return withRecoveryLock(record.projectId, async () => {
     const projectDirectory = path.join(recoveryRoot, record.projectId);
     // Session revisions restart at every launch, while stored generations must keep increasing.
     let existing = [];
@@ -60,6 +75,7 @@ function createDesktopAutosaveStorage({ userDataPath, keepGenerations = 5 } = {}
     const generations = entries.filter(entry => entry.isFile() && /^\d{16}\.json$/.test(entry.name)).map(entry => entry.name).sort().reverse();
     await Promise.all(generations.slice(keepGenerations).map(name => fs.unlink(path.join(projectDirectory, name)).catch(() => {})));
     return { revision: record.revision };
+    });
   }
 
   async function writeProjectAtomic(record) {
