@@ -66,15 +66,41 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     }
   }
 
+  function isValidStoredContents(relativePath, contents) {
+    try {
+      const document = JSON.parse(contents);
+      if (relativePath.startsWith('projects/')) {
+        assertProjectId(document.id);
+        return document.format === 'vanguard-cut' && document.schemaVersion === 1;
+      }
+      if (relativePath.startsWith('recovery/')) {
+        if (document.schemaVersion !== 1 || !Number.isSafeInteger(document.revision) || document.revision < 0) return false;
+        assertRecord(document);
+        return true;
+      }
+    } catch { /* A partial or incompatible file must not displace a valid backup. */ }
+    return false;
+  }
+
   async function restorePrevious(relativePath) {
     const target = options(relativePath);
     const previous = options(relativePath + '.previous');
     const [targetExists, previousExists] = await Promise.all([fileExists(target), fileExists(previous)]);
     if (!previousExists) return;
+    const previousData = await filesystem.readFile(previous);
+    const previousValid = isValidStoredContents(relativePath, previousData.data);
     if (!targetExists) {
-      await filesystem.rename({ from: previous.path, to: target.path, directory, toDirectory: directory });
-    } else {
+      if (previousValid) {
+        await filesystem.rename({ from: previous.path, to: target.path, directory, toDirectory: directory });
+      }
+      return;
+    }
+    const targetData = await filesystem.readFile(target);
+    if (isValidStoredContents(relativePath, targetData.data)) {
       await filesystem.deleteFile(previous);
+    } else if (previousValid) {
+      await filesystem.deleteFile(target);
+      await filesystem.rename({ from: previous.path, to: target.path, directory, toDirectory: directory });
     }
   }
 
