@@ -47,8 +47,14 @@ function createDesktopAutosaveStorage({ userDataPath, keepGenerations = 5 } = {}
   async function writeRecoveryAtomic(record) {
     validateRecord(record);
     const projectDirectory = path.join(recoveryRoot, record.projectId);
-    const filename = String(record.revision).padStart(16, '0') + '.json';
-    const envelope = JSON.stringify({ schemaVersion: 1, projectId: record.projectId, revision: record.revision, savedAt: record.savedAt, contents: record.contents });
+    // Session revisions restart at every launch, while stored generations must keep increasing.
+    let existing = [];
+    try { existing = await fs.readdir(projectDirectory); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const highest = Math.max(0, ...existing.filter(name => /^\d{16}\.json$/.test(name)).map(name => Number(name.slice(0, 16))));
+    const generation = Math.max(record.revision, highest + 1);
+    const filename = String(generation).padStart(16, '0') + '.json';
+    const envelope = JSON.stringify({ schemaVersion: 1, projectId: record.projectId, revision: generation, savedAt: record.savedAt, contents: record.contents });
     await atomicWrite(path.join(projectDirectory, filename), envelope);
     const entries = await fs.readdir(projectDirectory, { withFileTypes: true });
     const generations = entries.filter(entry => entry.isFile() && /^\d{16}\.json$/.test(entry.name)).map(entry => entry.name).sort().reverse();

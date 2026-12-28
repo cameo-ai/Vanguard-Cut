@@ -58,8 +58,14 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
   async function writeRecoveryAtomic(record) {
     assertRecord(record);
     const folder = 'recovery/' + record.projectId;
-    const filename = String(record.revision).padStart(16, '0') + '.json';
-    const envelope = JSON.stringify({ schemaVersion: 1, projectId: record.projectId, revision: record.revision, savedAt: record.savedAt, contents: record.contents });
+    // Session revisions restart at every launch, while stored generations must keep increasing.
+    let existing = [];
+    try { existing = (await filesystem.readdir(options(folder))).files || []; }
+    catch (error) { if (!/does not exist|not found|ENOENT/i.test(String(error?.message || error))) throw error; }
+    const highest = Math.max(0, ...existing.map(file => file.name).filter(name => /^\d{16}\.json$/.test(name)).map(name => Number(name.slice(0, 16))));
+    const generation = Math.max(record.revision, highest + 1);
+    const filename = String(generation).padStart(16, '0') + '.json';
+    const envelope = JSON.stringify({ schemaVersion: 1, projectId: record.projectId, revision: generation, savedAt: record.savedAt, contents: record.contents });
     await writeVerifiedAtomic(folder + '/' + filename, envelope);
     const listing = await filesystem.readdir(options(folder));
     const generations = (listing.files || []).map(file => file.name).filter(name => /^\d{16}\.json$/.test(name)).sort().reverse();
