@@ -125,3 +125,24 @@ test('Android adapter restores the previous project when publishing a replacemen
   assert.equal(saved.contents, first);
   assert.equal(filesystem.files.has('VanguardCut/projects/critical.vcut.previous'), false);
 });
+
+test('Android project listing recovers a backup left by an interrupted app shutdown', async () => {
+  const filesystem = createMemoryFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const path = 'projects/restart.vcut';
+  const contents = project('restart-project', 'Recovered after restart');
+  await storage.writeProjectAtomic({ projectId: 'restart-project', revision: 1, path, contents });
+
+  await filesystem.rename({
+    from: 'VanguardCut/projects/restart.vcut',
+    to: 'VanguardCut/projects/restart.vcut.previous',
+    directory: 'DATA',
+    toDirectory: 'DATA',
+  });
+
+  const projects = await storage.listProjects();
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0].name, 'Recovered after restart');
+  assert.equal(filesystem.files.has('VanguardCut/projects/restart.vcut.previous'), false);
+  assert.equal((await storage.readProject(path)).contents, contents);
+});
