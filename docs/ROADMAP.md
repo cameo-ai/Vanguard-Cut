@@ -38,7 +38,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add startup recovery preview with explicit restore or keep-current-session choice.
 - [x] Add explicit video relinking control when a project is opened; persist the relink state in the project snapshot.
 - [x] Record media SHA-256 identity with bounded-memory chunked hashing and verify it during relink; require explicit confirmation before accepting a different file.
-- [ ] Add a safe keep-both workflow for recovery candidates.
+- [x] Add a safe keep-both workflow: export a recovery candidate as a separate .vcut project without replacing the current session.
 - [ ] Complete shared adapter contract tests and verify on Windows and Android devices.
 
 ## Stage 4 — Multi-track timeline and preview
