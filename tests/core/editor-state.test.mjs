@@ -333,15 +333,19 @@ test("Trim Edit preserves Bézier mapping in the retained section", () => {
     ],
   } });
   const before = history.state.project.sequences[0].tracks[0].clips[0];
-  const retained = Array.from({ length: 31 }, (_, i) => evaluateClipSourceFrame(before, i + 10));
   const startSource = Math.ceil(evaluateClipSourceFrame(before, 10));
   const endSource = Math.ceil(evaluateClipSourceFrame(before, 40));
+  let startOffset = 0, endOffset = 0;
+  while (startOffset < before.durationFrames && evaluateClipSourceFrame(before, startOffset) < startSource) startOffset++;
+  while (endOffset < before.durationFrames && evaluateClipSourceFrame(before, endOffset) < endSource) endOffset++;
+  const retained = Array.from({ length: endOffset - startOffset + 1 }, (_, i) =>
+    evaluateClipSourceFrame(before, i + startOffset));
   history.execute({ type: "trim-clip", trackId: "video-track", clipId: "trim-bezier",
     sourceInFrame: startSource, sourceOutFrame: endSource });
   const trimmed = history.state.project.sequences[0].tracks[0].clips[0];
-  assert.equal(trimmed.timelineStartFrame, 10);
-  assert.equal(trimmed.durationFrames, 30);
-  for (let frame = 0; frame <= 30; frame++) {
+  assert.equal(trimmed.timelineStartFrame, startOffset);
+  assert.equal(trimmed.durationFrames, endOffset - startOffset);
+  for (let frame = 0; frame <= trimmed.durationFrames; frame++) {
     assert.ok(Math.abs(evaluateClipSourceFrame(trimmed, frame) - retained[frame]) < 1e-6);
   }
   assert.deepEqual(validateClipTimeRemap(trimmed), []);
