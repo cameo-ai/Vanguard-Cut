@@ -7,6 +7,8 @@ class FakeAudioContext {
  async decodeAudioData(){return {duration:30};}
  createBufferSource(){const s={stopped:false,connect(){},disconnect(){},start(...a){this.args=a;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
  createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
+ createStereoPanner(){return {pan:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
+ createAnalyser(){return {fftSize:32,getFloatTimeDomainData(a){a.fill(.25);},connect(){},disconnect(){}};}
 }
 const registry=()=>({acquire(){return {blob:{async arrayBuffer(){return new ArrayBuffer(8);}},release(){}};}});
 const plan=xs=>({audioLayers:xs.map((x,i)=>({clipId:x.id||"c"+i,mediaId:x.media||"m"+i,sourceTimeSeconds:x.time??2,remainingDurationSeconds:5,gain:x.gain??1}))});
@@ -27,4 +29,18 @@ test("validates mixer dependencies",()=>{assert.throws(()=>createBrowserAudioMix
 test("caches waveform peaks from decoded audio",async()=>{
  const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:class extends FakeAudioContext{async decodeAudioData(){return {duration:4,length:8,numberOfChannels:1,getChannelData(){return Float32Array.from([0,.1,-.2,.3,-.4,.5,-.6,.7]);}};}}});
  const peaks=await mixer.getWaveform("m1",8);assert.equal(peaks.length,8);assert.ok(peaks.some(x=>x>.5));assert.equal(await mixer.getWaveform("m1",8),peaks);await mixer.dispose();
+});
+
+test("routes each track through gain, stereo pan and a readable peak meter",async()=>{
+ let context;
+ class MeterContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:MeterContext});
+ await mixer.play();mixer.update({audioLayers:[{clipId:"a",trackId:"track-A",mediaId:"m1",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:.8,trackGain:1.5,pan:-.5}]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(mixer.stats().activeSources,1);
+ assert.equal(context.sources.length,1);
+ const levels=mixer.getLevels();
+ assert.ok(levels["track-A"].peak>.2);
+ assert.ok(levels["track-A"].rms>.2);
+ mixer.pause();await mixer.dispose();
 });
