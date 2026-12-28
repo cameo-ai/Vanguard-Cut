@@ -548,3 +548,27 @@ test("splitting inside a Bézier segment preserves its curve shape", () => {
   assert.deepEqual(right.timeRemap.map(point => point.timelineFrame), [0, 60]);
 });
 
+
+
+test("retiming edits respect track locks and video-only constraints", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("locked-retime") });
+  history.state.project.sequences[0].tracks.find(item => item.id === "video-track").locked = true;
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 100, sourceFrame: 50 },
+  ];
+  assert.throws(() => history.execute({
+    type: "set-clip-retiming", trackId: "video-track", clipId: "locked-retime", timeRemap: curve,
+  }), /locked/);
+  history.state.project.sequences[0].tracks.find(item => item.id === "video-track").locked = false;
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: clip("audio-retime") });
+  assert.throws(() => history.execute({
+    type: "set-clip-retiming", trackId: "audio-track", clipId: "audio-retime", timeRemap: curve,
+  }), /video clips only/);
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[0].timeRemap, undefined);
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[0].timeRemap, undefined);
+});
