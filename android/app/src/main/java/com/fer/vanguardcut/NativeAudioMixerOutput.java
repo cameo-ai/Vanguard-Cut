@@ -30,6 +30,8 @@ public final class NativeAudioMixerOutput {
     private volatile boolean paused;
     private volatile boolean released;
     private volatile String lastError;
+    private volatile boolean blockInFlight;
+    private volatile long writtenFrames;
 
     public NativeAudioMixerOutput(int sampleRate, int trackCount, int queueCapacityFrames,
                                   int blockFrames, PcmOutput output) {
@@ -236,6 +238,25 @@ public final class NativeAudioMixerOutput {
                 nextTimelineFrame[i] = 0L;
             }
         }
+        blockInFlight = false;
+        writtenFrames = 0L;
+    }
+
+    /** Frames accepted by the PCM output since the last stop or timeline reset, including silence. */
+    public long getWrittenFrames() {
+        return writtenFrames;
+    }
+
+    /**
+     * True when no queued or in-progress block remains to be written. The output
+     * device may still be playing frames it has already accepted.
+     */
+    public boolean isDrained() {
+        for (NativePcmRingBuffer queue : queues) {
+            if (queue.availableFrames() > 0) return false;
+        }
+        // Read after the queues: the worker raises this before it consumes them.
+        return !blockInFlight;
     }
 
     public void release() {
@@ -265,8 +286,10 @@ public final class NativeAudioMixerOutput {
                 }
                 if (!running) break;
 
+                blockInFlight = true;
                 int frames = mixer.mixNext(outputBlock, blockFrames);
                 if (frames == 0) {
+                    blockInFlight = false;
                     synchronized (stateLock) {
                         if (running && !paused) stateLock.wait(3L);
                     }
@@ -288,8 +311,10 @@ public final class NativeAudioMixerOutput {
                         Thread.sleep(2L);
                     } else {
                         sampleOffset += written;
+                        writtenFrames += written / 2;
                     }
                 }
+                blockInFlight = false;
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
