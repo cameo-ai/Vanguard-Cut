@@ -84,3 +84,28 @@ test("rejects invalid frames and unknown sequences", () => {
   assert.throws(() => createTimelineRenderPlan(project, 1.5), /non-negative safe integer/);
   assert.throws(() => createTimelineRenderPlan(project, 1, "missing"), /Sequence does not exist/);
 });
+
+test("maps timeline frames through a constant half-speed remap", () => {
+  const project = fixture();
+  const video = project.sequences[0].tracks.find(track => track.type === "video").clips[0];
+  video.timeRemap = [
+    { timelineFrame: 0, sourceFrame: 100, interpolation: "linear" },
+    { timelineFrame: 60, sourceFrame: 130 },
+  ];
+  const plan = createTimelineRenderPlan(project, 40);
+  assert.equal(plan.videoLayers[0].sourceFrame, 120);
+  assert.equal(plan.videoLayers[0].offsetFrames, 30);
+});
+
+test("maps a Bézier time-remap curve deterministically", () => {
+  const project = fixture();
+  const video = project.sequences[0].tracks.find(track => track.type === "video").clips[0];
+  video.timeRemap = [
+    { timelineFrame: 0, sourceFrame: 100, interpolation: "bezier", outTangent: { timelineFrame: 20, sourceFrame: 100 } },
+    { timelineFrame: 60, sourceFrame: 160, inTangent: { timelineFrame: 40, sourceFrame: 160 } },
+  ];
+  const first = createTimelineRenderPlan(project, 30).videoLayers[0].sourceFrame;
+  const second = createTimelineRenderPlan(project, 30).videoLayers[0].sourceFrame;
+  assert.equal(first, second);
+  assert.ok(first > 100 && first < 160);
+});
