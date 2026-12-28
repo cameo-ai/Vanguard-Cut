@@ -109,3 +109,39 @@ test('desktop close does not acknowledge a failed background flush', async () =>
   assert.equal(errors[0].error, failure);
   cleanup();
 });
+
+test('cleanup removes a native lifecycle listener that registers late', async () => {
+  let resolveRegistration;
+  let removed = 0;
+  const appPlugin = {
+    addListener() {
+      return new Promise(resolve => { resolveRegistration = resolve; });
+    },
+  };
+  const cleanup = bindAutosaveLifecycle({
+    coordinator: { async flush() {} },
+    appPlugin,
+    desktopBridge: null,
+    documentRef: null,
+    windowRef: null,
+  });
+  cleanup();
+  resolveRegistration({ remove() { removed++; } });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(removed, 1);
+});
+
+test('repeated lifecycle cleanup is safe', () => {
+  let removed = 0;
+  const cleanup = bindAutosaveLifecycle({
+    coordinator: { async flush() {} },
+    appPlugin: null,
+    desktopBridge: { onFlushBeforeClose() { return () => { removed++; }; } },
+    documentRef: null,
+    windowRef: null,
+  });
+  cleanup();
+  cleanup();
+  assert.equal(removed, 1);
+});
