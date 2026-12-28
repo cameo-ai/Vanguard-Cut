@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createProject,
+  createTrack,
+  parseProject,
+  serializeProject,
+  validateProject,
+} from "../../www/src/core/project-model.mjs";
+
+test("creates a valid project with a conservative starter sequence", () => {
+  const project = createProject({ id: "project-test", now: "2026-01-01T00:00:00.000Z" });
+  assert.equal(project.format, "vanguard-cut");
+  assert.equal(project.schemaVersion, 1);
+  assert.equal(project.id, "project-test");
+  assert.deepEqual(project.sequences[0].tracks.map(track => track.type), ["video", "audio", "text"]);
+  assert.equal(validateProject(project).valid, true);
+});
+
+test("creates tracks with explicit editable state", () => {
+  const track = createTrack("audio", "A2", "track-a2");
+  assert.deepEqual(
+    { type: track.type, name: track.name, enabled: track.enabled, locked: track.locked, muted: track.muted, clips: track.clips },
+    { type: "audio", name: "A2", enabled: true, locked: false, muted: false, clips: [] },
+  );
+});
+
+test("round-trips a project without changing its structure", () => {
+  const project = createProject({ id: "round-trip" });
+  assert.deepEqual(parseProject(serializeProject(project)), project);
+});
+
+test("reports invalid project structures", () => {
+  const result = validateProject({ format: "other", schemaVersion: 9, settings: {}, media: [], sequences: [], markers: [] });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.length >= 4);
+});
+
+test("does not serialize invalid project data", () => {
+  assert.throws(() => serializeProject({}), /Cannot serialize invalid project/);
+});
+
+test("rejects unknown track types", () => {
+  assert.throws(() => createTrack("effect", "FX"), /Unsupported track type/);
+});

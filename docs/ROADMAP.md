@@ -1,0 +1,70 @@
+# Vanguard-Cut — staged implementation roadmap
+
+The target is a professional editor with a multi-track workflow, non-destructive editing,
+native rendering and Windows/Android parity. The roadmap is staged to protect the existing
+1.0.0 application rather than replacing it in one rewrite.
+
+## Stage 0 — Preserve and protect
+
+- Freeze the current baseline commit and record existing workflows.
+- Keep `main` stable; work through feature branches and reviewed pull requests.
+- Establish behavior-parity checks before migrating existing functionality.
+
+## Stage 1 — Platform-neutral foundation
+
+- Define rational frame timebase and project document versioning.
+- Define project, sequence, track and clip contracts.
+- Add unit tests for core invariants.
+- Keep the new core isolated from the existing UI.
+
+## Stage 2 — Editing state and command history
+
+- Introduce a single editor state model.
+- Implement reversible commands for clip insert, move, trim, split and delete.
+- Add bounded undo/redo history and deterministic state tests.
+
+## Stage 3 — Media library and project persistence
+
+- Multi-file import, metadata extraction, thumbnails and media relinking.
+- Versioned `.vcut` project files and portable `.vcutpkg` packaging.
+- Autosave and crash-recovery checkpoints.
+
+## Stage 4 — Multi-track timeline and preview
+
+- Multiple video, audio, text and graphics tracks.
+- Clip selection, snapping, zoom, ripple/roll edits, markers and track controls.
+- Frame-accurate preview scheduling and compositing.
+
+## Stage 5 — Native platform engines
+
+- Windows: Electron preload/IPC boundary and isolated native render service.
+- Android: Capacitor native plugin with Kotlin media services.
+- Shared capability reporting and platform-specific render planning.
+
+## Stage 6 — Audio, effects and motion
+
+- Audio mixing, waveforms, gain automation and synchronization.
+- Non-destructive effects, keyframes, curves, transitions and masks.
+- Titles, captions, picture-in-picture, chroma key and speed controls.
+
+## Stage 7 — Professional export and delivery
+
+- MP4/H.264 and other explicitly supported export profiles.
+- Render queue, progress, cancellation, validation and recovery.
+- Hardware acceleration where available and tested.
+- Signed Windows installers and Android release artifacts.
+
+## Stage 8 — Advanced and pro workflows
+
+- Proxy media, batch export, advanced color tools and stabilization.
+- Tracking/assisted masking only after performance and quality targets are defined.
+- Cross-platform project compatibility tests and release hardening.
+
+## Release discipline
+
+Each stage must have:
+- A reviewed pull request that does not rewrite the legacy UI prematurely.
+- Unit/integration tests for its contracts.
+- Explicit platform capability and fallback behavior.
+- A manual acceptance checklist for Windows and Android.
+- No claim of feature completion until the target workflow is tested.
