@@ -12,7 +12,8 @@ export function createAndroidMediaEngine({
     plugin &&
     typeof plugin.getCapabilities === "function" &&
     typeof plugin.inspectMedia === "function" &&
-    typeof plugin.decodeVideoFrame === "function"
+    typeof plugin.decodeVideoFrame === "function" &&
+    typeof plugin.pickMedia === "function"
   );
 
   function requirePlugin() {
@@ -84,5 +85,26 @@ export function createAndroidMediaEngine({
     });
   }
 
-  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame });
+
+  async function pickMedia({ kind = "video" } = {}) {
+    if (kind !== "video" && kind !== "audio") {
+      throw new TypeError("Media kind must be video or audio.");
+    }
+    requirePlugin();
+    const result = await plugin.pickMedia({ kind });
+    if (!result || typeof result.cancelled !== "boolean") {
+      throw new Error("The Android media engine returned an invalid media picker result.");
+    }
+    if (result.cancelled) return Object.freeze({ cancelled: true });
+    if (typeof result.uri !== "string" || !/^content:\/\//i.test(result.uri) ||
+        typeof result.name !== "string" || !result.name ||
+        typeof result.mimeType !== "string" || !result.mimeType ||
+        result.persistedReadPermission !== true ||
+        (result.size !== undefined && (!Number.isSafeInteger(result.size) || result.size < 0))) {
+      throw new Error("The Android media engine returned invalid selected-media metadata.");
+    }
+    return Object.freeze({ ...result });
+  }
+
+  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia });
 }
