@@ -63,7 +63,7 @@ export function buildEditorProjectSnapshot({
       mimeType: String(media.type || 'video/*'),
       size: Number.isSafeInteger(media.size) ? media.size : null,
       lastModified: Number.isFinite(media.lastModified) ? media.lastModified : null,
-      source: { kind: 'external-file', path: null, needsRelink: media.needsRelink !== false },
+      source: { kind: 'external-file', path: null, sha256: media.sha256 || null, needsRelink: media.needsRelink !== false },
     });
     if (sourceOutFrame > sourceInFrame) {
       const clip = {
