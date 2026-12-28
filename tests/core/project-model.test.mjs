@@ -74,3 +74,20 @@ test("round-trips Bézier automation handles and rejects invalid tangent order",
   audio.clips[0].automationGain[1].inTangent.frame = 20;
   assert.equal(validateProject(project).valid, false);
 });
+
+test("validates and round-trips clip time-remap curves", () => {
+  const project = createProject({ id: "time-remap-project" });
+  const video = project.sequences[0].tracks.find(track => track.type === "video");
+  video.clips.push({
+    id: "retimed", timelineStartFrame: 0, durationFrames: 60,
+    sourceInFrame: 0, sourceOutFrame: 30,
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 60, sourceFrame: 30 },
+    ],
+  });
+  assert.equal(validateProject(project).valid, true);
+  assert.deepEqual(parseProject(serializeProject(project)), project);
+  video.clips[0].timeRemap[1].sourceFrame = 31;
+  assert.equal(validateProject(project).valid, false);
+});
