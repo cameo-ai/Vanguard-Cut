@@ -5,6 +5,7 @@ import { createCapacitorAutosaveStorage } from '../../www/src/platform/capacitor
 function createMemoryFilesystem() {
   const files = new Map();
   const directories = new Set();
+  let failRenameTo = null;
   const key = options => options.path;
   return {
     Directory: { Data: 'DATA' },
@@ -19,9 +20,16 @@ function createMemoryFilesystem() {
     },
     async rename({ from, to }) {
       if (!files.has(from)) throw new Error('Source does not exist');
+      if (to === failRenameTo) {
+        failRenameTo = null;
+        throw new Error('Simulated interrupted publish');
+      }
+      // Capacitor's Android implementation deletes an existing destination before rename.
+      files.delete(to);
       files.set(to, files.get(from));
       files.delete(from);
     },
+    failNextRenameTo(path) { failRenameTo = path; },
     async readdir({ path }) {
       if (!directories.has(path) && ![...files.keys()].some(file => file.startsWith(path + '/'))) {
         throw new Error('Directory does not exist');
@@ -96,4 +104,24 @@ test('Android adapter rejects unsafe project paths before writing', async () => 
     contents: project('safe-project', 'Unsafe'),
   }), /safe relative path/);
   assert.equal(filesystem.files.size, 0);
+});
+
+test('Android adapter restores the previous project when publishing a replacement fails', async () => {
+  const filesystem = createMemoryFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const path = 'projects/critical.vcut';
+  const first = project('recovery-safe-project', 'Last valid version');
+  await storage.writeProjectAtomic({ projectId: 'recovery-safe-project', revision: 1, path, contents: first });
+
+  filesystem.failNextRenameTo('VanguardCut/projects/critical.vcut');
+  await assert.rejects(storage.writeProjectAtomic({
+    projectId: 'recovery-safe-project',
+    revision: 2,
+    path,
+    contents: project('recovery-safe-project', 'Interrupted version'),
+  }), /Simulated interrupted publish/);
+
+  const saved = await storage.readProject(path);
+  assert.equal(saved.contents, first);
+  assert.equal(filesystem.files.has('VanguardCut/projects/critical.vcut.previous'), false);
 });
