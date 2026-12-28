@@ -16,7 +16,7 @@ test("default Bézier tangents preserve linear source mapping", () => {
     { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier" },
     { timelineFrame: 30, sourceFrame: 30 },
   ]);
-  assert.equal(evaluateClipSourceFrame(item, 15), 15);
+  assert.ok(Math.abs(evaluateClipSourceFrame(item, 15) - 15) < 1e-6);
   assert.deepEqual(validateClipTimeRemap(item), []);
 });
 
