@@ -54,7 +54,8 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
       } else if (track.type === "audio" && track.muted !== true && clip.muted !== true && (!hasSoloAudioTrack || track.solo === true)) {
         audioLayers.push({
           ...base,
-          gain: audioEnvelopeGain(clip, offsetFrames, rate),
+          gain: audioEnvelopeGain(clip, offsetFrames, rate) * evaluateAutomation(clip.automationGain, offsetFrames, Number.isFinite(clip.gain) ? clip.gain : 1),
+          clipPan: evaluateAutomation(clip.automationPan, offsetFrames, Number.isFinite(clip.pan) ? clip.pan : 0),
           trackGain: Number.isFinite(track.gain) ? Math.max(0, Math.min(4, track.gain)) : 1,
           pan: Number.isFinite(track.pan) ? Math.max(-1, Math.min(1, track.pan)) : 0,
           remainingDurationSeconds: framesToSeconds(clip.durationFrames - offsetFrames, rate),
@@ -96,6 +97,15 @@ export function getSequenceFrameBounds(project, sequenceId = project?.sequences?
   return { startFrame: 0, endFrame };
 }
 
+export function evaluateAutomation(points, frame, fallback = 1) {
+  if (!Array.isArray(points) || points.length === 0) return fallback;
+  if (frame < points[0].frame) return fallback;
+  if (frame >= points[points.length - 1].frame) return points[points.length - 1].value;
+  let low = 0, high = points.length - 1;
+  while (low + 1 < high) { const middle = (low + high) >> 1; if (points[middle].frame <= frame) low = middle; else high = middle; }
+  const left = points[low], right = points[high], amount = (frame - left.frame) / (right.frame - left.frame);
+  return left.value + (right.value - left.value) * amount;
+}
 function audioEnvelopeGain(clip, offsetFrames, rate) {
   const base = Number.isFinite(clip.gain) ? Math.max(0, Math.min(4, clip.gain)) : 1;
   const elapsed = framesToSeconds(offsetFrames, rate), duration = framesToSeconds(clip.durationFrames, rate);

@@ -124,6 +124,19 @@ export function validateProject(project) {
         if (!Array.isArray(track.clips)) errors.push(`Track ${sequenceIndex}:${trackIndex} clips must be an array.`);
         else if (track.type === "audio") track.clips.forEach((clip, clipIndex) => {
           for (const [property, min, max] of [["automationGain", 0, 4], ["automationPan", -1, 1]]) {
+            const points = clip?.[property]; if (points == null) continue;
+            if (!Array.isArray(points)) { errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} ${property} must be an array.`); continue; }
+            let previous = -1;
+            for (const point of points) {
+              if (!point || !Number.isSafeInteger(point.frame) || point.frame < 0 || !Number.isSafeInteger(clip.durationFrames) || point.frame > clip.durationFrames || point.frame <= previous || !Number.isFinite(point.value) || point.value < min || point.value > max) {
+                errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has invalid ${property} keyframes.`); break;
+              }
+              previous = point.frame;
+            }
+          }
+        });
+        else if (track.type === "audio") track.clips.forEach((clip, clipIndex) => {
+          for (const [property, min, max] of [["automationGain", 0, 4], ["automationPan", -1, 1]]) {
             const points = clip?.[property];
             if (points == null) continue;
             if (!Array.isArray(points)) { errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} ${property} must be an array.`); continue; }

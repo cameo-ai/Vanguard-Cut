@@ -35,17 +35,18 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
       const audio=ctx(),offset=Math.max(0,current.sourceTimeSeconds||0);if(offset>=buffer.duration)return;
       const remain=Number.isFinite(current.remainingDurationSeconds)?Math.max(0,current.remainingDurationSeconds):buffer.duration-offset;
       const duration=Math.min(buffer.duration-offset,remain);if(duration<=0)return;
-      const source=audio.createBufferSource(),gain=audio.createGain(),chain=trackChain(current);source.buffer=buffer;
-      gain.gain.value=Math.max(0,Math.min(4,Number.isFinite(current.gain)?current.gain:1));source.connect(gain);gain.connect(chain.gain);
+      const source=audio.createBufferSource(),gain=audio.createGain(),clipPanner=audio.createStereoPanner?.()||null,chain=trackChain(current);source.buffer=buffer;
+      gain.gain.value=Math.max(0,Math.min(4,Number.isFinite(current.gain)?current.gain:1));
+      source.connect(gain);if(clipPanner){clipPanner.pan.value=Math.max(-1,Math.min(1,Number.isFinite(current.clipPan)?current.clipPan:0));gain.connect(clipPanner);clipPanner.connect(chain.gain);}else gain.connect(chain.gain);
       const when=audio.currentTime+startLeadSeconds;source.start(when,offset,duration);
-      active.set(current.clipId,{source,gain,mediaId:current.mediaId,trackId:current.trackId,startOffset:offset,startedAt:when});
+      active.set(current.clipId,{source,gain,clipPanner,mediaId:current.mediaId,trackId:current.trackId,startOffset:offset,startedAt:when});
     }catch(error){try{onError(error,layer);}catch{}}finally{starting.delete(layer.clipId);}
   }
   function reconcile(){if(!playing||!context||context.state!=="running")return;const wanted=desired();
     for(const [id,entry] of active){const layer=wanted.get(id);if(!layer||layer.mediaId!==entry.mediaId){stop(entry);active.delete(id);continue;}
       const expected=entry.startOffset+Math.max(0,context.currentTime-entry.startedAt),actual=Number(layer.sourceTimeSeconds)||0;
       if(Math.abs(expected-actual)>driftToleranceSeconds){stop(entry);active.delete(id);void start(layer);}
-      else {entry.gain.gain.setTargetAtTime(Math.max(0,Math.min(4,Number.isFinite(layer.gain)?layer.gain:1)),context.currentTime,0.015);trackChain(layer);}
+      else {entry.gain.gain.setTargetAtTime(Math.max(0,Math.min(4,Number.isFinite(layer.gain)?layer.gain:1)),context.currentTime,0.015);if(entry.clipPanner)entry.clipPanner.pan.setTargetAtTime(Math.max(-1,Math.min(1,Number.isFinite(layer.clipPan)?layer.clipPan:0)),context.currentTime,0.015);trackChain(layer);}
     }
     for(const [id,layer] of wanted)if(!active.has(id)&&!starting.has(id))void start(layer);
   }

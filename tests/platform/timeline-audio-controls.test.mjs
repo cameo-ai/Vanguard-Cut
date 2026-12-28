@@ -29,3 +29,20 @@ test("solo isolates one audio track and track controls enter the render plan",()
  other.muted=true;plan=createTimelineRenderPlan(p,30);assert.deepEqual(plan.audioLayers.map(x=>x.clipId),["audio-1"]);
  other.muted=false;other.solo=false;track.muted=true;plan=createTimelineRenderPlan(p,30);assert.equal(plan.audioLayers.length,1);assert.equal(plan.audioLayers[0].clipId,"audio-2");
 });
+
+test("audio automation keyframes interpolate and are reversible",()=>{
+ const {p,track}=fixture(),history=new EditorHistory(createEditorState(p));
+ history.execute({type:"set-audio-automation",trackId:track.id,clipId:"audio-1",automationGain:[{frame:0,value:0},{frame:60,value:2}],automationPan:[{frame:0,value:-1},{frame:60,value:1}]});
+ let clip=history.state.project.sequences[0].tracks.find(x=>x.id===track.id).clips[0];
+ assert.deepEqual(clip.automationGain,[{frame:0,value:0},{frame:60,value:2}]);assert.deepEqual(clip.automationPan,[{frame:0,value:-1},{frame:60,value:1}]);
+ history.undo();clip=history.state.project.sequences[0].tracks.find(x=>x.id===track.id).clips[0];assert.deepEqual(clip.automationGain,[]);
+ history.redo();clip=history.state.project.sequences[0].tracks.find(x=>x.id===track.id).clips[0];assert.equal(clip.automationPan[1].value,1);
+ assert.throws(()=>history.execute({type:"set-audio-automation",trackId:track.id,clipId:"audio-1",automationGain:[{frame:60,value:1},{frame:30,value:2}]}),/ascending/);
+ assert.throws(()=>history.execute({type:"set-audio-automation",trackId:track.id,clipId:"audio-1",automationPan:[{frame:0,value:2}]}),/between -1 and 1/);
+ assert.throws(()=>history.execute({type:"set-audio-automation",trackId:track.id,clipId:"audio-1",automationGain:[{frame:301,value:1}]}),/inside the clip/);
+});
+test("render plan evaluates audio gain and pan keyframes on exact timeline frames",()=>{
+ const {p,track}=fixture(),clip=track.clips[0];clip.automationGain=[{frame:0,value:0},{frame:60,value:2}];clip.automationPan=[{frame:0,value:-1},{frame:60,value:1}];
+ const first=createTimelineRenderPlan(p,0).audioLayers[0],middle=createTimelineRenderPlan(p,30).audioLayers[0],last=createTimelineRenderPlan(p,60).audioLayers[0];
+ assert.equal(first.gain,0);assert.equal(first.clipPan,-1);assert.ok(Math.abs(middle.gain-.8)<.001);assert.equal(middle.clipPan,0);assert.ok(Math.abs(last.gain-1.6)<.001);assert.equal(last.clipPan,1);
+});

@@ -141,6 +141,17 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "set-audio-track", sequenceId: sequence.id, trackId: track.id, ...previous };
       break;
     }
+    case "set-audio-automation": {
+      assertEditableTrack(track);
+      if (track.type !== "audio") throw new TypeError("Audio automation requires an audio track.");
+      const clip = findClipInTrack(track, command.clipId);
+      const previous = { automationGain: clone(clip.automationGain ?? []), automationPan: clone(clip.automationPan ?? []) };
+      const automationGain = command.automationGain == null ? previous.automationGain : validateAutomation(command.automationGain, clip.durationFrames, 0, 4, "gain");
+      const automationPan = command.automationPan == null ? previous.automationPan : validateAutomation(command.automationPan, clip.durationFrames, -1, 1, "pan");
+      clip.automationGain = clone(automationGain); clip.automationPan = clone(automationPan);
+      inverse = { type: "set-audio-automation", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, ...previous };
+      break;
+    }
     case "set-audio-clip": {
       assertEditableTrack(track);
       if (track.type !== "audio") throw new TypeError("Audio settings require an audio track.");
@@ -306,6 +317,15 @@ function assertEditableTrack(track) {
   if (!track) throw new TypeError("A target track is required.");
   if (track.locked) throw new Error("Cannot edit a locked track.");
   if (track.enabled === false) throw new Error("Cannot edit a disabled track.");
+}
+function validateAutomation(points, durationFrames, min, max, label) {
+  if (!Array.isArray(points)) throw new TypeError("Audio " + label + " automation must be an array.");
+  let previousFrame = -1;
+  return points.map(point => {
+    if (!point || !Number.isSafeInteger(point.frame) || point.frame < 0 || point.frame > durationFrames || point.frame <= previousFrame) throw new RangeError("Audio " + label + " keyframes must have unique, ascending frame positions inside the clip.");
+    if (!Number.isFinite(point.value) || point.value < min || point.value > max) throw new RangeError("Audio " + label + " keyframe values must be between " + min + " and " + max + ".");
+    previousFrame = point.frame; return { frame: point.frame, value: point.value };
+  });
 }
 function assertClip(clip) {
   if (!clip || typeof clip !== "object") throw new TypeError("Clip must be an object.");
