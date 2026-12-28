@@ -91,6 +91,7 @@ export async function connectLegacyEditorAutosave({
     if (disposed) return null;
     coordinator = createAutosaveCoordinator({
       getProject: readSnapshot,
+      getProjectPath: () => currentProjectPath,
       storage: storageAdapter,
       onError: (error, reason) => {
         onError(error, reason);
