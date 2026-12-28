@@ -1,5 +1,5 @@
 /** Browser Web Audio mixer with per-track gain, stereo pan and peak metering. */
-export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.AudioContext||globalThis.webkitAudioContext, startLeadSeconds=0.025, driftToleranceSeconds=0.18, onError=()=>{}}={}) {
+export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.AudioContext||globalThis.webkitAudioContext, startLeadSeconds=0.025, driftToleranceSeconds=0.18, onError=()=>{}, onStateChange=()=>{}}={}) {
   if (!registry || typeof registry.acquire !== "function") throw new TypeError("A media registry is required.");
   if (typeof AudioContextCtor !== "function") throw new TypeError("Web Audio is not available in this browser.");
   if (!Number.isFinite(startLeadSeconds) || startLeadSeconds < 0) throw new RangeError("startLeadSeconds must be non-negative.");
@@ -7,7 +7,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   let context=null, playing=false, disposed=false, latestPlan=null;
   const buffers=new Map(), active=new Map(), starting=new Set(), waveforms=new Map(), trackNodes=new Map();
   function assertActive(){if(disposed)throw new Error("Audio mixer has been disposed.");}
-  function ctx(){assertActive();if(!context)context=new AudioContextCtor();return context;}
+  function ctx(){assertActive();if(!context){context=new AudioContextCtor();context.addEventListener?.("statechange",()=>{try{onStateChange(context.state);}catch{}});}return context;}
   async function decode(id){
     if(buffers.has(id))return buffers.get(id);
     const task=(async()=>{const lease=registry.acquire(id);if(!lease)return null;try{return await ctx().decodeAudioData(await lease.blob.arrayBuffer());}finally{lease.release();}})();
