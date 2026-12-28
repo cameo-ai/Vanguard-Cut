@@ -310,7 +310,7 @@ test("Trim Edit crops linear retiming and restores full state through undo/redo"
   assert.equal(trimmed.durationFrames, 30);
   assert.deepEqual(trimmed.timeRemap, [
     { timelineFrame: 0, sourceFrame: 8, interpolation: "linear" },
-    { timelineFrame: 30, sourceFrame: 32 },
+    { timelineFrame: 30, sourceFrame: 32, interpolation: "linear" },
   ]);
   history.undo();
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0], before);
