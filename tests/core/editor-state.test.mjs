@@ -459,6 +459,23 @@ test("linking refuses an existing group id and clips with mismatched ranges", ()
   ] }), /already belongs/);
 });
 
+
+test("retiming command rejects curves beyond the clip source range atomically", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("bounded-retime", 0, 40) });
+  assert.throws(() => history.execute({
+    type: "set-clip-retiming", trackId: "video-track", clipId: "bounded-retime",
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 40, sourceFrame: 41 },
+    ],
+  }), /exceeds the clip source-out frame/);
+  const stored = history.state.project.sequences[0].tracks[0].clips.find(item => item.id === "bounded-retime");
+  assert.equal(stored.timeRemap, undefined);
+  assert.equal(history.state.revision, 1);
+});
+
 test("sets clip retiming as a reversible editor command", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
