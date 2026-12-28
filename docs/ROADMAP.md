@@ -27,7 +27,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add timeline multi-selection and explicit selected-clip link/unlink controls.
 - [x] Add atomic multi-selection Ripple Delete with one undo/redo entry and downstream linked-group propagation across tracks.
 - [x] Add atomic multi-selection movement with linked-companion propagation and exact Undo/Redo.
-- [ ] Add retiming commands.
+- [x] Add reversible retiming commands for video clips with validated curves and undo/redo.
 
 ## Stage 3 — Media library and project persistence
 
@@ -67,7 +67,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add a multi-source HTMLVideoElement decoder with per-source seek serialization, cancellation/timeout handling, and a bounded LRU frame cache.
 - [x] Bridge asynchronous browser frame resolution into the Canvas compositor; visible preview integration remains pending.
 - [x] Add a synchronized audio mixer and integrate the render plan into the visible preview.
-- [ ] Audio waveforms, markers and richer track controls.
+- [x] Render audio clip waveforms and overlay editable gain/pan automation in the timeline.\n- [ ] Add timeline markers and richer track controls.
 
 ## Stage 5 — Native platform engines
 
