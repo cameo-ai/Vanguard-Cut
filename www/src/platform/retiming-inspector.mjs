@@ -1,4 +1,4 @@
-import { splitClipTimeRemap } from "../core/time-remap.mjs";
+import { insertClipTimeRemapPoint } from "../core/time-remap.mjs";
 
 /**
  * Visual retiming inspector for the multi-track timeline.
@@ -186,28 +186,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
     if (bestSpan < 2) return;
     const left = points[bestIndex], right = points[bestIndex + 1];
     const timelineFrame = Math.floor((left.timelineFrame + right.timelineFrame) / 2);
-    const split = splitClipTimeRemap({ ...item.clip, timeRemap: points }, timelineFrame);
-    const leftEnd = split.left[split.left.length - 1];
-    const rightStart = split.right[0];
-    const join = {
-      ...leftEnd,
-      timelineFrame: leftEnd.timelineFrame,
-      sourceFrame: leftEnd.sourceFrame,
-      ...(leftEnd.inTangent ? { inTangent: leftEnd.inTangent } : {}),
-      ...(rightStart.outTangent ? {
-        outTangent: {
-          ...rightStart.outTangent,
-          timelineFrame: rightStart.outTangent.timelineFrame + timelineFrame,
-        },
-      } : {}),
-    };
-    const restoredRight = split.right.slice(1).map(point => ({
-      ...point,
-      timelineFrame: point.timelineFrame + timelineFrame,
-      ...(point.inTangent ? { inTangent: { ...point.inTangent, timelineFrame: point.inTangent.timelineFrame + timelineFrame } } : {}),
-      ...(point.outTangent ? { outTangent: { ...point.outTangent, timelineFrame: point.outTangent.timelineFrame + timelineFrame } } : {}),
-    }));
-    const updatedPoints = [...split.left.slice(0, -1), join, ...restoredRight];
+    const updatedPoints = insertClipTimeRemapPoint({ ...item.clip, timeRemap: points }, timelineFrame);
     activeSegment = bestIndex;
     commit(item, updatedPoints);
   });
