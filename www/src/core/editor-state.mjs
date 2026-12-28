@@ -49,6 +49,63 @@ export function applyEditorCommand(state, command) {
   let inverse;
 
   switch (command.type) {
+    case "add-track": {
+      const trackType = command.trackType;
+      if (!["video", "audio", "text", "graphics"].includes(trackType)) throw new TypeError("Unsupported track type.");
+      const trackId = requireId(command.trackId, "trackId");
+      if (sequence.tracks.some(item => item.id === trackId)) throw new RangeError("Track id already exists.");
+      const track = {
+        id: trackId,
+        name: String(command.name || trackType.toUpperCase()),
+        type: trackType,
+        enabled: true,
+        locked: false,
+        muted: false,
+        clips: [],
+      };
+      sequence.tracks.push(track);
+      inverse = { type: "delete-track", sequenceId: sequence.id, trackId };
+      break;
+    }
+    case "delete-track": {
+      const index = sequence.tracks.findIndex(item => item.id === command.trackId);
+      if (index < 0) throw new RangeError("Track does not exist.");
+      const removed = sequence.tracks[index];
+      if (removed.clips.length) throw new Error("Only empty tracks can be deleted.");
+      sequence.tracks.splice(index, 1);
+      inverse = { type: "restore-track", sequenceId: sequence.id, index, track: removed };
+      break;
+    }
+    case "restore-track": {
+      if (sequence.tracks.some(item => item.id === command.track.id)) throw new RangeError("Track id already exists.");
+      if (!Number.isSafeInteger(command.index) || command.index < 0 || command.index > sequence.tracks.length) {
+        throw new RangeError("Track restore index is invalid.");
+      }
+      sequence.tracks.splice(command.index, 0, clone(command.track));
+      inverse = { type: "delete-track", sequenceId: sequence.id, trackId: command.track.id };
+      break;
+    }
+    case "move-clip-to-track": {
+      const sourceTrack = findTrack(sequence, command.trackId);
+      const targetTrack = findTrack(sequence, command.targetTrackId);
+      assertEditableTrack(sourceTrack);
+      assertEditableTrack(targetTrack);
+      if (sourceTrack.id === targetTrack.id) throw new RangeError("Source and destination tracks must differ.");
+      const clipIndex = sourceTrack.clips.findIndex(item => item.id === command.clipId);
+      if (clipIndex < 0) throw new RangeError("Clip does not exist on the source track.");
+      if (sourceTrack.type !== targetTrack.type) throw new TypeError("Clip can only move between tracks of the same type.");
+      const [clip] = sourceTrack.clips.splice(clipIndex, 1);
+      const targetStart = command.timelineStartFrame == null ? clip.timelineStartFrame : assertFrame(command.timelineStartFrame, "timelineStartFrame");
+      const previousStart = clip.timelineStartFrame;
+      clip.timelineStartFrame = targetStart;
+      targetTrack.clips.push(clip);
+      targetTrack.clips.sort(compareClips);
+      inverse = {
+        type: "move-clip-to-track", sequenceId: sequence.id, trackId: targetTrack.id,
+        targetTrackId: sourceTrack.id, clipId: clip.id, timelineStartFrame: previousStart,
+      };
+      break;
+    }
     case "insert-clip": {
       assertEditableTrack(track);
       const clip = clone(command.clip);
