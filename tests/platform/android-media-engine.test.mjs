@@ -15,6 +15,14 @@ function fakePlugin() {
       };
     },
     async hashMedia({ uri }) { return { uri, sha256: 'a'.repeat(64), size: 1234 }; },
+    async openAudioDecoder({ trackIndex = 1 }) {
+      return { sessionId: 'session-1', trackIndex, mimeType: 'audio/mp4a-latm', sampleRate: 48000, channelCount: 2, durationUs: 2500000 };
+    },
+    async readAudioPcmChunk() {
+      return { dataBase64: 'AAAAAA==', presentationTimeUs: 100000, sampleRate: 48000, channelCount: 2, pcmEncoding: 2, eos: false, pending: false };
+    },
+    async seekAudioDecoder({ sessionId, timeUs }) { return { sessionId, timeUs, flushed: true }; },
+    async closeAudioDecoder({ sessionId }) { return { sessionId, closed: true }; },
     async pickMedia({ kind }) {
       return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };
     },
@@ -245,3 +253,27 @@ test('Android media engine rejects malformed audio sample-rate and channel capab
   await assert.rejects(invalidChannels.getCapabilities(), /channel capabilities/);
 });
 
+
+test('Android media engine opens, pulls bounded PCM blocks, seeks and closes audio decoder sessions', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  const session = await engine.openAudioDecoder('content://media/external/audio/42', { trackIndex: 1 });
+  assert.equal(session.sessionId, 'session-1');
+  assert.equal(session.sampleRate, 48000);
+  const block = await engine.readAudioPcmChunk(session.sessionId, { maxBytes: 4096 });
+  assert.equal(block.presentationTimeUs, 100000);
+  assert.equal(block.channelCount, 2);
+  assert.equal(block.eos, false);
+  assert.deepEqual(await engine.seekAudioDecoder(session.sessionId, 500000), { sessionId: 'session-1', timeUs: 500000, flushed: true });
+  assert.deepEqual(await engine.closeAudioDecoder(session.sessionId), { sessionId: 'session-1', closed: true });
+});
+
+test('Android audio decoder bridge rejects invalid URIs, ranges and malformed PCM blocks', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  await assert.rejects(engine.openAudioDecoder('https://example.com/audio.mp3'), /content:\/\/ or file:\/\//);
+  await assert.rejects(engine.openAudioDecoder('content://media/audio/1', { trackIndex: -1 }), /trackIndex/);
+  await assert.rejects(engine.readAudioPcmChunk('session-1', { maxBytes: 512 }), /maxBytes/);
+  const malformed = createAndroidMediaEngine({
+    plugin: { ...fakePlugin(), readAudioPcmChunk: async () => ({ dataBase64: 'AAAA', eos: false, pending: false }) },
+  });
+  await assert.rejects(malformed.readAudioPcmChunk('session-1'), /invalid PCM decoder block/);
+});
