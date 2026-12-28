@@ -86,6 +86,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [ ] Verify frame-seek accuracy and visual playback on Windows and Android with real media assets.
 - [ ] Implement pitch-preserving audio time-stretch/DSP and linked A/V retiming; current audio render plans expose remapped source positions but no time-stretch engine.
 - [x] Validate retiming source-in/source-out frame bounds and reject curves that exceed the original media range; cover invalid bounds and atomic command rejection with unit tests.
+- [x] Preserve linear and Bézier time-remap curves when splitting clips; subdivide Bézier segments with de Casteljau and verify source-frame continuity on both sides.
+- [ ] Validate retimed playback and frame seeking against real media on Windows and Android; implement pitch-preserving audio time-stretch and linked A/V retiming.
 - [ ] Verify frame-seek accuracy and visual playback on Windows and Android with real media assets; add end-to-end platform acceptance tests.
 
 
