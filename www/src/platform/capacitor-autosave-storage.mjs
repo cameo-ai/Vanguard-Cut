@@ -61,6 +61,42 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     return { revision: record.revision, path: relativePath };
   }
 
+  async function listProjects() {
+    let listing;
+    try { listing = await filesystem.readdir(options('projects')); }
+    catch (error) {
+      if (/does not exist|not found|ENOENT/i.test(String(error?.message || error))) return [];
+      throw error;
+    }
+    const projects = [];
+    for (const entry of listing.files || []) {
+      if (!/^[^/\\\\]+\\.vcut$/i.test(entry.name)) continue;
+      try {
+        const result = await filesystem.readFile(options('projects/' + entry.name));
+        const project = JSON.parse(result.data);
+        assertProjectId(project.id);
+        if (project.format !== 'vanguard-cut' || !Number.isSafeInteger(project.schemaVersion)) continue;
+        projects.push({
+          name: typeof project.name === 'string' && project.name ? project.name : entry.name,
+          path: 'projects/' + entry.name,
+          projectId: project.id,
+          updatedAt: project.updatedAt || null,
+          createdAt: project.createdAt || null,
+        });
+      } catch { /* Ignore corrupt, partial or incompatible project files. */ }
+    }
+    return projects.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  }
+
+  async function readProject(relativePath) {
+    const safePath = safeRelativePath(relativePath);
+    const result = await filesystem.readFile(options('projects/' + safePath.replace(/^projects\\//, '')));
+    const project = JSON.parse(result.data);
+    assertProjectId(project.id);
+    if (project.format !== 'vanguard-cut' || !Number.isSafeInteger(project.schemaVersion)) throw new Error('Unsupported project document.');
+    return { path: safePath, contents: result.data };
+  }
+
   async function listRecoverySnapshots(projectId) {
     assertProjectId(projectId);
     const folder = 'recovery/' + projectId;
@@ -80,5 +116,5 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     }
     return records.sort((a, b) => b.revision - a.revision);
   }
-  return Object.freeze({ writeRecoveryAtomic, writeProjectAtomic, listRecoverySnapshots });
+  return Object.freeze({ writeRecoveryAtomic, writeProjectAtomic, listRecoverySnapshots, listProjects, readProject });
 }
