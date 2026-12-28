@@ -152,3 +152,88 @@ test("rejects deleting non-empty tracks and moving clips across track types", ()
     type: "move-clip-to-track", trackId: "video-track", targetTrackId: "audio-2", clipId: "clip-1",
   }), /same type/);
 });
+
+
+test("ripple delete closes the gap on the target track and undo restores exact positions", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("before", 0, 20) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("remove", 20, 30) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("after", 50, 40) });
+  history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "remove" });
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.map(item => [item.id, item.timelineStartFrame]), [["before",0],["after",20]]);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.map(item => [item.id, item.timelineStartFrame]), [["before",0],["remove",20],["after",50]]);
+  history.redo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.map(item => [item.id, item.timelineStartFrame]), [["before",0],["after",20]]);
+});
+
+test("ripple delete removes linked A/V companions and ripples both tracks atomically", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked",10,20), linkedGroupId:"pair-1" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked",10,20), linkedGroupId:"pair-1" } });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("video-next",30,10) });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: clip("audio-next",30,10) });
+  history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "video-linked" });
+  const tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame,10);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame,10);
+  assert.equal(tracks.find(item => item.id === "video-track").clips.some(item=>item.id==="video-linked"),false);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips.some(item=>item.id==="audio-linked"),false);
+  history.undo();
+  assert.equal(tracks.find(item => item.id === "audio-track").clips.some(item=>item.id==="audio-linked"),true);
+});
+
+test("ripple delete refuses to modify linked locked or disabled tracks", () => {
+  const { state } = fixture();
+  const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  audio.locked = true;
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked",0,20), linkedGroupId:"pair" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked",0,20), linkedGroupId:"pair" } });
+  assert.throws(() => history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "video-linked" }), /locked/);
+  assert.equal(history.state.project.sequences[0].tracks.find(item=>item.id==="video-track").clips.length,1);
+});
+
+test("roll edit moves the cut while preserving the total occupied duration", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("left",0,50) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("right",50,50) });
+  history.execute({ type: "roll-edit", trackId: "video-track", leftClipId:"left", rightClipId:"right", deltaFrames:10 });
+  const clips=history.state.project.sequences[0].tracks[0].clips;
+  assert.deepEqual(clips.map(item=>[item.id,item.timelineStartFrame,item.durationFrames,item.sourceOutFrame,item.sourceInFrame]),[
+    ["left",0,60,60,0],["right",60,40,0,10]
+  ]);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.map(item=>[item.id,item.timelineStartFrame,item.durationFrames]),[["left",0,50],["right",50,50]]);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks[0].clips[1].timelineStartFrame,60);
+});
+
+test("roll edit shifts right-clip automation frames with the source trim", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("left",0,50) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("right",50,50), automationGain:[{frame:0,value:1},{frame:20,value:2},{frame:40,value:1}] } });
+  history.execute({ type: "roll-edit", trackId:"video-track", leftClipId:"left", rightClipId:"right", deltaFrames:10 });
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[1].automationGain,[{frame:10,value:2},{frame:30,value:1}]);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[1].automationGain,[{frame:0,value:1},{frame:20,value:2},{frame:40,value:1}]);
+});
+
+test("roll edit rejects non-adjacent clips, exhausted durations and locked tracks", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("left",0,50) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("right",50,50) });
+  assert.throws(()=>history.execute({type:"roll-edit",trackId:"video-track",leftClipId:"left",rightClipId:"right",deltaFrames:50}),/at least one frame/);
+  assert.throws(()=>history.execute({type:"roll-edit",trackId:"video-track",leftClipId:"right",rightClipId:"left",deltaFrames:1}),/adjacent/);
+  history.state.project.sequences[0].tracks[0].locked=true;
+  assert.throws(()=>history.execute({type:"roll-edit",trackId:"video-track",leftClipId:"left",rightClipId:"right",deltaFrames:1}),/locked/);
+});
