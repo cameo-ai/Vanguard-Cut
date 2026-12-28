@@ -90,3 +90,19 @@ decode failures are propagated to the caller for explicit preview error handling
 Core tests cover exact half-open clip activation, rational frame-rate math, source offsets,
 track ordering, disabled/muted filtering, sequence bounds, transport seeking, elapsed
 frame progression, end-of-sequence behavior, and scheduler cancellation.
+
+
+## Browser multipista audio mixer
+
+The browser adapter decodes imported File/Blob sources through the runtime media registry,
+caches AudioBuffers per session, and schedules concurrent clip sources with per-clip gain.
+Playback is unlocked by the user's Play gesture. Pause stops active sources; clip removal
+stops its source; discontinuous seeks restart from the evaluated source offset. Scheduling
+uses the AudioContext clock and a short lead, not sample-accurate A/V synchronization.
+
+Multiple audio files can be imported from the media panel and appended as sequential
+clips on the first audio track. Project documents store metadata and SHA-256 only.
+
+Limitations: embedded video audio is not extracted; there are no gain automation controls,
+waveforms, effects, fades or mixed-audio export. Native Windows/Android adapters and
+physical-device profiling remain future work. Codec support depends on the browser/device.

@@ -89,3 +89,41 @@ export function readBrowserVideoDuration(url, {
     video.load?.();
   });
 }
+
+/** Append an imported audio file as a distinct sequential clip on an audio track. */
+export function appendAudioMediaToProject(project, media, durationSeconds, {
+  sequenceId=project?.sequences?.[0]?.id,
+  idFactory=prefix=>prefix+"-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+}={}) {
+  if(!project||!Array.isArray(project.sequences)||!Array.isArray(project.media))throw new TypeError("A valid Vanguard-Cut project is required.");
+  if(!media||typeof media.id!=="string"||!media.id.trim())throw new TypeError("A media id is required.");
+  if(project.media.some(x=>x.id===media.id))throw new RangeError("Media id already exists.");
+  if(!Number.isFinite(durationSeconds)||durationSeconds<=0)throw new RangeError("Audio duration must be positive and finite.");
+  if(typeof media.sha256!=="string"||! /^[a-f0-9]{64}$/i.test(media.sha256))throw new TypeError("A valid SHA-256 digest is required.");
+  const next=typeof structuredClone==="function"?structuredClone(project):JSON.parse(JSON.stringify(project));
+  const sequence=next.sequences.find(x=>x.id===sequenceId);if(!sequence)throw new RangeError("Sequence does not exist.");
+  let track=sequence.tracks.find(x=>x.type==="audio");
+  if(!track){track={id:idFactory("track"),name:"A1",type:"audio",enabled:true,locked:false,muted:false,clips:[]};sequence.tracks.push(track);}
+  const durationFrames=secondsToFrames(durationSeconds,next.settings.frameRate,"ceil");
+  if(durationFrames<1)throw new RangeError("Audio is shorter than one timeline frame.");
+  const timelineStartFrame=track.clips.reduce((end,x)=>Math.max(end,x.timelineStartFrame+x.durationFrames),0);
+  next.media.push({id:media.id,name:String(media.name||"Audio"),mimeType:String(media.mimeType||"audio/*"),size:Number.isSafeInteger(media.size)?media.size:null,lastModified:Number.isFinite(media.lastModified)?media.lastModified:null,source:{kind:"external-file",path:null,sha256:media.sha256.toLowerCase(),needsRelink:false}});
+  const clipId=idFactory("clip");
+  track.clips.push({id:clipId,mediaId:media.id,timelineStartFrame,sourceInFrame:0,sourceOutFrame:durationFrames,durationFrames,gain:1,muted:false});
+  return {project:next,mediaId:media.id,clipId,trackId:track.id,durationFrames,timelineStartFrame};
+}
+
+/** Read audio duration metadata without retaining the temporary audio element. */
+export function readBrowserAudioDuration(url,{documentRef=globalThis.document,timeoutMs=15000}={}) {
+  if(typeof url!=="string"||!url)return Promise.reject(new TypeError("A media URL is required."));
+  if(!documentRef?.createElement)return Promise.reject(new TypeError("A browser document is required."));
+  const audio=documentRef.createElement("audio");audio.preload="metadata";
+  return new Promise((resolve,reject)=>{
+    let timer;
+    const cleanup=()=>{clearTimeout(timer);audio.removeEventListener("loadedmetadata",ready);audio.removeEventListener("error",fail);audio.removeAttribute("src");audio.load?.();};
+    const ready=()=>{const duration=audio.duration;cleanup();if(Number.isFinite(duration)&&duration>0)resolve(duration);else reject(new Error("Audio duration is unavailable."));};
+    const fail=()=>{cleanup();reject(new Error("The selected audio could not be read."));};
+    audio.addEventListener("loadedmetadata",ready,{once:true});audio.addEventListener("error",fail,{once:true});
+    timer=setTimeout(()=>{cleanup();reject(new Error("Timed out reading audio metadata."));},timeoutMs);audio.src=url;audio.load?.();
+  });
+}

@@ -53,6 +53,8 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
         audioLayers.push({
           ...base,
           gain: Number.isFinite(clip.gain) ? clip.gain : 1,
+          remainingDurationSeconds: framesToSeconds(clip.durationFrames - offsetFrames, rate),
+          clipDurationSeconds: framesToSeconds(clip.durationFrames, rate),
           source: clip.source ?? null,
         });
       }

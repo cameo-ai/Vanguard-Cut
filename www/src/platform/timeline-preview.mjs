@@ -2,7 +2,8 @@ import { TimelinePlaybackController } from "../core/timeline-playback-controller
 import { createBrowserFrameDecoder } from "./browser-frame-decoder.mjs";
 import { renderBrowserTimelinePlanToCanvas } from "./browser-timeline-renderer.mjs";
 import { calculateMediaSha256 } from "../core/media-integrity.mjs";
-import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
+import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaToProject, readBrowserAudioDuration } from "./timeline-media-import.mjs";
+import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
 
 const $ = id => document.getElementById(id);
 const frame = $("videoFrame");
@@ -15,6 +16,7 @@ frame?.insertBefore(canvas, $("emptyState") || null);
 
 let controller = null;
 let decoder = null;
+let audioMixer = null;
 let projectId = null;
 let latestPlan = null;
 let rendering = false;
@@ -75,6 +77,7 @@ function showLegacyFallback(error) {
 
 function queueRender(plan) {
   latestPlan = plan;
+  audioMixer?.update(plan);
   updateTransport(plan);
   if (rendering || !active || failed) return;
   rendering = true;
@@ -112,6 +115,8 @@ function disposeEngine() {
   activeAbort = null;
   decoder?.dispose();
   decoder = null;
+  audioMixer?.dispose();
+  audioMixer = null;
   latestPlan = null;
   rendering = false;
   failed = false;
@@ -141,6 +146,7 @@ function initialize(project) {
   try {
     if (!registry) return;
     decoder = createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 });
+    audioMixer = createBrowserAudioMixer({ registry, onError: error => { const toast=$("toast"); if(toast){toast.textContent="No se pudo reproducir una capa de audio: "+(error?.message||"formato no compatible");toast.classList.add("show");} } });
     projectId = project.id;
     controller = new TimelinePlaybackController({
       project, sequenceId: sequence.id,
@@ -157,6 +163,21 @@ function initialize(project) {
   }
 }
 
+
+async function importAdditionalAudio(files) {
+  const api=globalThis.vanguardAutosave,registry=api?.mediaRegistry;
+  if(!api||!registry){$("toast").textContent="El sistema de proyectos todavía se está iniciando.";$("toast").classList.add("show");return;}
+  let project=api.getProjectSnapshot();const imported=[],failures=[];
+  for(const file of files){let mediaId=null;try{
+    if(!file.type.startsWith("audio/"))throw new Error("No es un archivo de audio compatible.");
+    const sha256=await calculateMediaSha256(file);mediaId="media-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8));
+    const registered=registry.register(mediaId,file,{name:file.name,type:file.type,size:file.size,lastModified:file.lastModified,sha256});
+    const duration=await readBrowserAudioDuration(registered.url);
+    project=appendAudioMediaToProject(project,{id:mediaId,name:file.name,mimeType:file.type,size:file.size,lastModified:file.lastModified,sha256},duration).project;imported.push(mediaId);
+  }catch(error){if(mediaId){try{registry.remove(mediaId,{force:true});}catch{}}failures.push(file.name+": "+(error?.message||"error de importación"));}}
+  if(imported.length){api.setProjectSnapshot(project);document.dispatchEvent(new CustomEvent("vanguard:media-ready",{detail:{mediaIds:imported}}));}
+  const toast=$("toast");toast.textContent=imported.length?imported.length+" archivo(s) de audio añadido(s) a la línea de tiempo"+(failures.length?". "+failures.join(" · "):"."):"No se importó ningún audio. "+failures.join(" · ");toast.classList.add("show");
+}
 
 async function importAdditionalVideos(files) {
   const api = globalThis.vanguardAutosave;
@@ -208,6 +229,8 @@ async function importAdditionalVideos(files) {
 }
 
 $("addMultipleMediaBtn")?.addEventListener("click", () => $("multiMediaInput")?.click());
+$("addAudioMediaBtn")?.addEventListener("click", () => $("audioMediaInput")?.click());
+$("audioMediaInput")?.addEventListener("change",event=>{const files=Array.from(event.target.files||[]);if(files.length)importAdditionalAudio(files).catch(error=>{const toast=$("toast");toast.textContent=error?.message||"No se pudo importar el audio.";toast.classList.add("show");}).finally(()=>{event.target.value="";});});
 $("multiMediaInput")?.addEventListener("change", event => {
   const files = Array.from(event.target.files || []);
   if (files.length) importAdditionalVideos(files).catch(error => {
@@ -231,8 +254,8 @@ $("playBtn")?.addEventListener("click", event => {
   if (!active || failed || !controller) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  if (controller.isPlaying) controller.pause();
-  else controller.play();
+  if (controller.isPlaying) { controller.pause(); audioMixer?.pause(); }
+  else { void audioMixer?.play(); controller.play(); }
   $("playBtn").textContent = controller.isPlaying ? "Ⅱ" : "▶";
 }, true);
 

@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBrowserAudioMixer } from "../../www/src/platform/browser-audio-mixer.mjs";
+class FakeAudioContext {
+ constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];}
+ async resume(){this.state="running";} async close(){this.state="closed";}
+ async decodeAudioData(){return {duration:30};}
+ createBufferSource(){const s={stopped:false,connect(){},disconnect(){},start(...a){this.args=a;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
+ createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
+}
+const registry=()=>({acquire(){return {blob:{async arrayBuffer(){return new ArrayBuffer(8);}},release(){}};}});
+const plan=xs=>({audioLayers:xs.map((x,i)=>({clipId:x.id||"c"+i,mediaId:x.media||"m"+i,sourceTimeSeconds:x.time??2,remainingDurationSeconds:5,gain:x.gain??1}))});
+test("mixes concurrent clips and keeps sources across adjacent frame plans",async()=>{
+ let ctx;const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:class extends FakeAudioContext{constructor(){super();ctx=this;}}});
+ await mixer.play();mixer.update(plan([{id:"a",media:"m1"},{id:"b",media:"m2",gain:.4}]));await new Promise(r=>setTimeout(r,0));
+ assert.equal(mixer.stats().activeSources,2);const sources=[...ctx.sources];ctx.currentTime+=1/30;
+ mixer.update(plan([{id:"a",media:"m1",time:2+1/30},{id:"b",media:"m2",time:2+1/30,gain:.4}]));
+ assert.deepEqual(ctx.sources,sources);mixer.pause();assert.equal(mixer.stats().activeSources,0);assert.ok(sources.every(x=>x.stopped));await mixer.dispose();
+});
+test("restarts sources after seek discontinuity and stops clips removed from plan",async()=>{
+ let ctx;const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:class extends FakeAudioContext{constructor(){super();ctx=this;}},driftToleranceSeconds:.1});
+ await mixer.play();mixer.update(plan([{id:"a",media:"m1",time:1}]));await new Promise(r=>setTimeout(r,0));const first=ctx.sources[0];
+ mixer.update(plan([{id:"a",media:"m1",time:8}]));await new Promise(r=>setTimeout(r,0));assert.equal(first.stopped,true);
+ mixer.update(plan([]));assert.equal(mixer.stats().activeSources,0);await mixer.dispose();
+});
+test("validates mixer dependencies",()=>{assert.throws(()=>createBrowserAudioMixer({registry:{}}),/registry/);assert.throws(()=>createBrowserAudioMixer({registry:registry(),AudioContextCtor:null}),/Web Audio/);});
