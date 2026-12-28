@@ -186,7 +186,7 @@ export async function connectLegacyEditorAutosave({
       currentProjectPath = path;
     } else if (globalThis.Capacitor?.isNativePlatform?.() && storageAdapter?.writeProjectAtomic) {
       const safeName = (project.name || 'Proyecto').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'Proyecto';
-      currentProjectPath = 'projects/' + safeName + '.vcut';
+      currentProjectPath = 'projects/' + safeName + '-' + projectId + '.vcut';
       await storageAdapter.writeProjectAtomic({ projectId, revision: ++projectRevision, path: currentProjectPath, contents, savedAt: project.updatedAt });
     } else {
       const blob = new Blob([contents], { type: 'application/vnd.vanguard-cut+json' });
