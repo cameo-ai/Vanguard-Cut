@@ -584,7 +584,8 @@ test("failed undo and redo preserve their history entries for retry", () => {
   assert.equal(history.undoCount, undoCount);
   assert.equal(history.canUndo, true);
 
-  const second = new EditorHistory(createEditorState(createProject({ id: "redo-retry" })));
+  const secondFixture = fixture();
+  const second = new EditorHistory(secondFixture.state);
   second.execute({ type: "insert-clip", trackId: "video-track", clip: clip("redo-retry") });
   second.undo();
   const redoCount = second.redoCount;
