@@ -128,4 +128,56 @@ public class NativeAudioMixerOutputTest {
             assertTrue(expected.getMessage().contains("sample rate"));
         }
     }
+
+    @Test
+    public void timelineEnqueuePadsTrackGapsBeforeMixing() throws Exception {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 3, fake);
+        try {
+            assertEquals(1, output.enqueueFramesAt(0, 2L, new short[] {1000, 1000}, 0, 1));
+            assertEquals(3, output.enqueueSilenceUntil(1, 3L));
+            output.start();
+            assertTrue(fake.wroteBlock.await(2, TimeUnit.SECONDS));
+            assertArrayEquals(new short[] {0, 0, 0, 0, 1000, 1000}, fake.snapshot());
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
+    public void timelineEnqueueRejectsOverlappingOrOutOfOrderBlocks() {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 2, fake);
+        try {
+            assertEquals(2, output.enqueueFramesAt(0, 0L, new short[] {10, 10, 20, 20}, 0, 2));
+            try {
+                output.enqueueFramesAt(0, 1L, new short[] {30, 30}, 0, 1);
+                fail("Expected overlapping timeline data to be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("overlap"));
+            }
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
+    public void timelineResetMovesEveryProducerToTheSameAbsoluteFrame() {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 2, fake);
+        try {
+            output.resetTimeline(500L);
+            assertEquals(1, output.enqueueFramesAt(0, 500L, new short[] {100, 100}, 0, 1));
+            assertEquals(2, output.enqueueSilenceUntil(1, 502L));
+            try {
+                output.enqueueFramesAt(0, 499L, new short[] {200, 200}, 0, 1);
+                fail("Expected a block before the reset cursor to be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("overlap"));
+            }
+        } finally {
+            output.release();
+        }
+    }
+
 }
