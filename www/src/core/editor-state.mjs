@@ -321,6 +321,56 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "set-audio-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, ...previous };
       break;
     }
+    case "slip-clip": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      if (!Number.isSafeInteger(command.deltaFrames) || command.deltaFrames === 0) {
+        throw new RangeError("Slip Edit requires a non-zero integer source-frame delta.");
+      }
+      const group = clip.linkedGroupId
+        ? findLinkedClips(sequence, clip.linkedGroupId)
+        : [{ track, clip }];
+      const edits = [];
+      for (const item of group) {
+        assertEditableTrack(item.track);
+        const previous = captureTrimClipState(item.clip);
+        const next = shiftClipSourceState(item.clip, command.deltaFrames);
+        const candidate = { ...item.clip, ...next };
+        if (candidate.sourceInFrame < 0 || candidate.sourceOutFrame <= candidate.sourceInFrame) {
+          throw new RangeError("Slip Edit exceeds the available source range.");
+        }
+        const errors = validateClipTimeRemap(candidate);
+        if (errors.length) throw new RangeError(errors.join(" "));
+        edits.push({ trackId: item.track.id, clipId: item.clip.id, previous, next });
+      }
+      for (const edit of edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        restoreTrimClipState(findClipInTrack(owner, edit.clipId), edit.next);
+      }
+      inverse = {
+        type: "restore-clip-slip", sequenceId: sequence.id,
+        edits: edits.map(({ trackId, clipId, previous }) => ({ trackId, clipId, previous })),
+      };
+      break;
+    }
+    case "restore-clip-slip": {
+      if (!Array.isArray(command.edits) || command.edits.length < 1) {
+        throw new TypeError("Slip Edit restoration requires at least one clip.");
+      }
+      const current = [];
+      for (const edit of command.edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        assertEditableTrack(owner);
+        const clip = findClipInTrack(owner, edit.clipId);
+        current.push({ trackId: owner.id, clipId: clip.id, previous: captureTrimClipState(clip) });
+      }
+      for (const edit of command.edits) {
+        const owner = findTrack(sequence, edit.trackId);
+        restoreTrimClipState(findClipInTrack(owner, edit.clipId), edit.previous);
+      }
+      inverse = { type: "restore-clip-slip", sequenceId: sequence.id, edits: current };
+      break;
+    }
     case "trim-clip": {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);
@@ -849,7 +899,103 @@ function findRetimingOffsetForSourceFrame(clip, sourceFrame) {
   }
   return low;
 }
+function shiftClipSourceState(clip, deltaFrames) {
+  const next = captureTrimClipState(clip);
+  next.sourceInFrame = (clip.sourceInFrame ?? 0) + deltaFrames;
+  next.sourceOutFrame = (clip.sourceOutFrame ?? ((clip.sourceInFrame ?? 0) + clip.durationFrames)) + deltaFrames;
+  if (Array.isArray(next.timeRemap)) {
+    next.timeRemap = next.timeRemap.map(point => ({
+      ...point,
+      sourceFrame: point.sourceFrame + deltaFrames,
+      ...(point.inTangent ? { inTangent: { ...point.inTangent, sourceFrame: point.inTangent.sourceFrame + deltaFrames } } : {}),
+      ...(point.outTangent ? { outTangent: { ...point.outTangent, sourceFrame: point.outTangent.sourceFrame + deltaFrames } } : {}),
+    }));
+  }
+  return next;
+}
+
 function captureTrimClipState(clip) {
+  return {
+    timelineStartFrame: clip.timelineStartFrame,
+    durationFrames: clip.durationFrames,
+    sourceInFrame: clip.sourceInFrame,
+    sourceOutFrame: clip.sourceOutFrame,
+    timeRemap: clone(clip.timeRemap ?? null),
+  };
+}
+function restoreTrimClipState(clip, snapshot) {
+  for (const key of ["timelineStartFrame", "durationFrames", "sourceInFrame", "sourceOutFrame", "timeRemap"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = clone(snapshot[key]);
+  }
+}
+
+function captureRollClipState(clip) {
+  return {
+    timelineStartFrame: clip.timelineStartFrame,
+    durationFrames: clip.durationFrames,
+    sourceInFrame: clip.sourceInFrame,
+    sourceOutFrame: clip.sourceOutFrame,
+    timeRemap: clone(clip.timeRemap ?? null),
+    automationGain: clone(clip.automationGain ?? null),
+    automationPan: clone(clip.automationPan ?? null),
+  };
+}
+function restoreRollClipState(clip, snapshot) {
+  for (const key of ["timelineStartFrame", "durationFrames", "sourceInFrame", "sourceOutFrame"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = snapshot[key];
+  }
+  for (const key of ["timeRemap", "automationGain", "automationPan"]) {
+    if (snapshot[key] == null) delete clip[key];
+    else clip[key] = clone(snapshot[key]);
+  }
+}
+
+function shiftAutomationForRoll(points, delta, durationFrames) {
+  return points
+    .filter(point => point.frame >= delta)
+    .map(point => {
+      const shifted = { ...clone(point), frame: point.frame - delta };
+      for (const key of ["inTangent", "outTangent"]) {
+        if (shifted[key]) shifted[key] = {
+          ...shifted[key],
+          frame: Math.max(0, Math.min(durationFrames, shifted[key].frame - delta)),
+        };
+      }
+      return shifted;
+    });
+}
+function assertClip(clip) {
+  if (!clip || typeof clip !== "object") throw new TypeError("Clip must be an object.");
+  requireId(clip.id, "clip.id");
+  assertFrame(clip.timelineStartFrame, "timelineStartFrame");
+  assertFrame(clip.durationFrames, "durationFrames");
+  if (clip.durationFrames < 1) throw new RangeError("Clip duration must be at least one frame.");
+  if (clip.sourceInFrame != null) assertFrame(clip.sourceInFrame, "sourceInFrame");
+  if (clip.sourceOutFrame != null) {
+    assertFrame(clip.sourceOutFrame, "sourceOutFrame");
+    if (clip.sourceInFrame != null && clip.sourceOutFrame <= clip.sourceInFrame) {
+      throw new RangeError("Clip source range must be positive.");
+    }
+  }
+}
+function assertFrame(value, label) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(label + " must be a non-negative safe integer.");
+  return value;
+}
+function requireId(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " is required.");
+  return value;
+}
+function compareClips(a, b) {
+  return a.timelineStartFrame - b.timelineStartFrame || a.id.localeCompare(b.id);
+}
+function clone(value) {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value));
+}
+
   return {
     timelineStartFrame: clip.timelineStartFrame,
     durationFrames: clip.durationFrames,
