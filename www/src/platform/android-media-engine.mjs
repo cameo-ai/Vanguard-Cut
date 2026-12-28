@@ -14,7 +14,11 @@ export function createAndroidMediaEngine({
     typeof plugin.inspectMedia === "function" &&
     typeof plugin.decodeVideoFrame === "function" &&
     typeof plugin.pickMedia === "function" &&
-    typeof plugin.hashMedia === "function"
+    typeof plugin.hashMedia === "function" &&
+    typeof plugin.openAudioDecoder === "function" &&
+    typeof plugin.readAudioPcmChunk === "function" &&
+    typeof plugin.seekAudioDecoder === "function" &&
+    typeof plugin.closeAudioDecoder === "function"
   );
 
   function requirePlugin() {
@@ -149,5 +153,59 @@ export function createAndroidMediaEngine({
     return Object.freeze({ ...result });
   }
 
-  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia, hashMedia });
+  async function openAudioDecoder(uri, { trackIndex } = {}) {
+    if (typeof uri !== "string" || !MEDIA_URI_PATTERN.test(uri)) throw new TypeError("Audio decoding requires a content:// or file:// URI.");
+    if (trackIndex !== undefined && (!Number.isSafeInteger(trackIndex) || trackIndex < 0)) throw new RangeError("trackIndex must be a non-negative safe integer.");
+    requirePlugin();
+    const result = await plugin.openAudioDecoder({ uri, ...(trackIndex === undefined ? {} : { trackIndex }) });
+    if (!result || typeof result.sessionId !== "string" || !result.sessionId ||
+        !Number.isSafeInteger(result.trackIndex) || result.trackIndex < 0 ||
+        typeof result.mimeType !== "string" || !result.mimeType.startsWith("audio/") ||
+        !Number.isSafeInteger(result.sampleRate) || result.sampleRate < 0 ||
+        !Number.isSafeInteger(result.channelCount) || result.channelCount < 0 ||
+        !Number.isFinite(result.durationUs) || result.durationUs < 0) {
+      throw new Error("The Android media engine returned invalid audio decoder session metadata.");
+    }
+    return Object.freeze({ ...result });
+  }
+
+  async function readAudioPcmChunk(sessionId, { maxBytes = 65536 } = {}) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1024 || maxBytes > 262144) throw new RangeError("maxBytes must be an integer between 1024 and 262144.");
+    requirePlugin();
+    const result = await plugin.readAudioPcmChunk({ sessionId, maxBytes });
+    if (!result || typeof result.dataBase64 !== "string" ||
+        result.dataBase64.length > Math.ceil(maxBytes * 4 / 3) + 8 ||
+        typeof result.eos !== "boolean" || typeof result.pending !== "boolean" ||
+        (result.dataBase64.length > 0 &&
+          (!Number.isFinite(result.presentationTimeUs) || result.presentationTimeUs < 0 ||
+           !Number.isSafeInteger(result.sampleRate) || result.sampleRate < 1 ||
+           !Number.isSafeInteger(result.channelCount) || result.channelCount < 1 ||
+           !Number.isSafeInteger(result.pcmEncoding))) {
+      throw new Error("The Android media engine returned an invalid PCM decoder block.");
+    }
+    return Object.freeze({ ...result });
+  }
+
+  async function seekAudioDecoder(sessionId, timeUs) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    if (!Number.isSafeInteger(timeUs) || timeUs < 0) throw new RangeError("timeUs must be a non-negative safe integer.");
+    requirePlugin();
+    const result = await plugin.seekAudioDecoder({ sessionId, timeUs });
+    if (!result || result.sessionId !== sessionId || result.timeUs !== timeUs || result.flushed !== true) throw new Error("The Android media engine returned an invalid audio decoder seek result.");
+    return Object.freeze({ ...result });
+  }
+
+  async function closeAudioDecoder(sessionId) {
+    if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
+    requirePlugin();
+    const result = await plugin.closeAudioDecoder({ sessionId });
+    if (!result || result.sessionId !== sessionId || result.closed !== true) throw new Error("The Android media engine returned an invalid audio decoder close result.");
+    return Object.freeze({ ...result });
+  }
+
+  return Object.freeze({
+    isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia, hashMedia,
+    openAudioDecoder, readAudioPcmChunk, seekAudioDecoder, closeAudioDecoder,
+  });
 }
