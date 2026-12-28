@@ -148,8 +148,23 @@ function render() {
     const label = document.createElement("div");
     label.className = "vcut-track-label" + (selectedTrackId === track.id ? " selected" : "");
     label.textContent = track.name;
-    label.title = track.type + (track.locked ? " · bloqueada" : "");
+    label.title = track.type + (track.locked ? " · bloqueada" : "") + " · Arrastra para reordenar";
+    label.draggable = true;
     label.addEventListener("click", () => { selectedTrackId = track.id; updateAudioTrackInspector(); render(); });
+    label.addEventListener("dragstart", event => {
+      event.dataTransfer.setData("application/x-vanguard-track", track.id);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    label.addEventListener("dragover", event => {
+      if (event.dataTransfer.types.includes("application/x-vanguard-track")) event.preventDefault();
+    });
+    label.addEventListener("drop", event => {
+      const draggedTrackId = event.dataTransfer.getData("application/x-vanguard-track");
+      if (!draggedTrackId || draggedTrackId === track.id) return;
+      event.preventDefault();
+      const toIndex = sequence.tracks.findIndex(item => item.id === track.id);
+      execute({ type: "reorder-track", trackId: draggedTrackId, toIndex });
+    });
     labelsHost.append(label);
 
     const lane = document.createElement("div");
