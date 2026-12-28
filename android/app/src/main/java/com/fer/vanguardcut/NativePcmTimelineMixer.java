@@ -15,6 +15,7 @@ public final class NativePcmTimelineMixer {
     private final int[] channelCounts;
     private final float[] gains;
     private final float[] pans;
+    private final int maxBlockFrames;
 
     public NativePcmTimelineMixer(NativePcmRingBuffer[] sources, float[] gains, float[] pans, int maxBlockFrames) {
         if (sources == null || gains == null || pans == null ||
@@ -25,6 +26,7 @@ public final class NativePcmTimelineMixer {
             throw new IllegalArgumentException("Maximum block size must be a positive, bounded frame count.");
         }
         this.sources = sources.clone();
+        this.maxBlockFrames = maxBlockFrames;
         this.scratch = new short[sources.length][maxBlockFrames * 2];
         this.channelCounts = new int[sources.length];
         Arrays.fill(this.channelCounts, 2);
@@ -77,7 +79,7 @@ public final class NativePcmTimelineMixer {
     }
 
     private int scratchCapacityFrames() {
-        return scratch.length == 0 ? 0 : scratch[0].length / 2;
+        return maxBlockFrames;
     }
 
     private static void validateMix(float gain, float pan) {
