@@ -208,12 +208,12 @@ function selectedAudioClip() {
   return track?.type==="audio"&&clip?{track,clip}:null;
 }
 function updateAudioInspector() {
-  const panel=$("audioClipControls"),item=selectedAudioClip();if(!panel)return;panel.hidden=!item;if(!item)return;
+  const panel=$("audioClipControls"),item=selectedAudioClip();if(!panel)return;panel.hidden=!item;$("audioAutomationControls").hidden=!item;if(!item)return;
   audioInspectorUpdating=true;const clip=item.clip;
   $("audioGain").value=Math.round((Number.isFinite(clip.gain)?clip.gain:1)*100);$("audioGainOut").textContent=$("audioGain").value+"%";
   $("audioFadeIn").value=Number(clip.fadeInSeconds)||0;$("audioFadeInOut").textContent=(Number(clip.fadeInSeconds)||0).toFixed(1)+" s";
   $("audioFadeOut").value=Number(clip.fadeOutSeconds)||0;$("audioFadeOutOut").textContent=(Number(clip.fadeOutSeconds)||0).toFixed(1)+" s";
-  audioInspectorUpdating=false;
+  audioInspectorUpdating=false;updateAudioAutomationInspector();
 }
 function selectedAudioTrack() {
   if (!history || !selectedTrackId) return null;
@@ -227,6 +227,35 @@ function updateAudioTrackInspector() {
   $("audioTrackPan").value=Math.round((Number.isFinite(track.pan)?track.pan:0)*100);const pan=Number($("audioTrackPan").value);$("audioTrackPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";
 }
 function commitAudioTrackSettings(patch) { const track=selectedAudioTrack();if(!track||track.locked||track.enabled===false)return;execute({type:"set-audio-track",trackId:track.id,...patch}); }
+function currentAudioClipOffset(item) {
+  const frame = Number.isSafeInteger(globalThis.vanguardTimelineFrame) ? globalThis.vanguardTimelineFrame : Math.round((video?.currentTime || 0) * frameRate());
+  return Math.max(0, Math.min(item.clip.durationFrames, frame - item.clip.timelineStartFrame));
+}
+function automationValue(points, frame, fallback) {
+  if (!points?.length || frame < points[0].frame) return fallback;
+  for (let i=1;i<points.length;i++) if(frame<=points[i].frame) { const a=points[i-1],b=points[i],t=(frame-a.frame)/(b.frame-a.frame);return a.value+(b.value-a.value)*t; }
+  return points[points.length-1].value;
+}
+function updateAudioAutomationInspector() {
+  const item=selectedAudioClip();if(!item)return;
+  const frame=currentAudioClipOffset(item),gainPoints=item.clip.automationGain||[],panPoints=item.clip.automationPan||[];
+  $("audioAutomationGain").value=Math.round(automationValue(gainPoints,frame,1)*100);$("audioAutomationGainOut").textContent=$("audioAutomationGain").value+"%";
+  $("audioAutomationPan").value=Math.round(automationValue(panPoints,frame,0)*100);
+  const pan=Number($("audioAutomationPan").value);$("audioAutomationPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";
+  $("audioAutomationPosition").textContent="Fotograma "+frame+" · "+gainPoints.length+" puntos de volumen · "+panPoints.length+" de panorama";
+}
+function setAutomationKeyframe() {
+  const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
+  const frame=currentAudioClipOffset(item),gain=[...(item.clip.automationGain||[])],pan=[...(item.clip.automationPan||[])];
+  const upsert=(points,value)=>{const index=points.findIndex(point=>point.frame===frame);if(index>=0)points[index]={frame,value};else points.push({frame,value});points.sort((a,b)=>a.frame-b.frame);return points;};
+  execute({type:"set-audio-automation",trackId:item.track.id,clipId:item.clip.id,automationGain:upsert(gain,Number($("audioAutomationGain").value)/100),automationPan:upsert(pan,Number($("audioAutomationPan").value)/100)});
+}
+function removeAutomationKeyframe() {
+  const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
+  const frame=currentAudioClipOffset(item),gain=(item.clip.automationGain||[]).filter(point=>point.frame!==frame),pan=(item.clip.automationPan||[]).filter(point=>point.frame!==frame);
+  if(gain.length===(item.clip.automationGain||[]).length&&pan.length===(item.clip.automationPan||[]).length)return;
+  execute({type:"set-audio-automation",trackId:item.track.id,clipId:item.clip.id,automationGain:gain,automationPan:pan});
+}
 function commitAudioSettings() {
   if(audioInspectorUpdating||!history)return;const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
   execute({type:"set-audio-clip",trackId:item.track.id,clipId:item.clip.id,gain:Number($("audioGain").value)/100,fadeInSeconds:Number($("audioFadeIn").value),fadeOutSeconds:Number($("audioFadeOut").value)});
@@ -294,6 +323,11 @@ $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
  const suffix=id==="audioGain"?"%":" s",output=id==="audioGain"?$("audioGainOut"):id==="audioFadeIn"?$("audioFadeInOut"):$("audioFadeOutOut");
  if(output)output.textContent=(id==="audioGain"?$(id).value:Number($(id).value).toFixed(1))+suffix;commitAudioSettings();
 }));
+$("audioAutomationGain")?.addEventListener("input",()=>{$("audioAutomationGainOut").textContent=$("audioAutomationGain").value+"%";});
+$("audioAutomationPan")?.addEventListener("input",()=>{const p=Number($("audioAutomationPan").value);$("audioAutomationPanOut").textContent=p===0?"Centro":p<0?"Izquierda "+Math.abs(p)+"%":"Derecha "+p+"%";});
+$("addAudioKeyframe")?.addEventListener("click",setAutomationKeyframe);
+$("removeAudioKeyframe")?.addEventListener("click",removeAutomationKeyframe);
+document.addEventListener("vanguard:timeline-frame",()=>{if(selectedAudioClip())updateAudioAutomationInspector();});
 $("audioTrackMute")?.addEventListener("click",()=>{const t=selectedAudioTrack();if(t)commitAudioTrackSettings({muted:t.muted!==true});});
 $("audioTrackSolo")?.addEventListener("click",()=>{const t=selectedAudioTrack();if(t)commitAudioTrackSettings({solo:t.solo!==true});});
 $("audioTrackGain")?.addEventListener("input",()=>{$("audioTrackGainOut").textContent=$("audioTrackGain").value+"%";commitAudioTrackSettings({gain:Number($("audioTrackGain").value)/100});});

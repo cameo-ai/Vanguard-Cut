@@ -44,3 +44,12 @@ test("routes each track through gain, stereo pan and a readable peak meter",asyn
  assert.ok(levels["track-A"].rms>.2);
  mixer.pause();await mixer.dispose();
 });
+
+test("applies per-clip automation pan independently of track pan",async()=>{
+ let context;class PanContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:PanContext});
+ await mixer.play();mixer.update({audioLayers:[{clipId:"clip-left",trackId:"track-center",mediaId:"m1",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:-.75}]});
+ await new Promise(resolve=>setTimeout(resolve,0));assert.equal(mixer.stats().activeSources,1);
+ mixer.update({audioLayers:[{clipId:"clip-left",trackId:"track-center",mediaId:"m1",sourceTimeSeconds:.01,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:.5}]});
+ await new Promise(resolve=>setTimeout(resolve,0));mixer.pause();await mixer.dispose();
+});

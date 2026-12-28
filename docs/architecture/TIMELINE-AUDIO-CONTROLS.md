@@ -1,16 +1,22 @@
-# Audio waveforms, clip controls and track mixer
+# Audio waveforms, clip controls, track mixer and automation
 
 Audio clips render cached peak waveforms derived lazily from decoded AudioBuffers.
 Clip controls provide linear gain (0–400%) and fade-in/fade-out durations (0–10 s).
 These properties are stored on the clip, edited through undoable history commands and
 evaluated as a linear gain envelope on each timeline frame.
 
-Audio tracks add independent mute and solo states, track gain (0–400%) and stereo
-panorama (-100% left to +100% right). Track controls are reversible editor commands.
-Solo isolates the soloed audio tracks; mute always takes precedence. The browser
-mixer routes each clip through its track gain and optional stereo panner, then an
-AnalyserNode for live peak/RMS metering. Browsers without stereo panning or analyser
-support retain the gain-only playback path.
+Audio tracks provide independent mute/solo, gain (0–400%) and stereo pan
+(-100% to +100%). The browser mixer routes each clip through clip gain and optional
+clip panning, then through track gain/pan and an AnalyserNode for peak/RMS metering.
 
-This remains an initial browser implementation. It does not provide sample-accurate
-A/V synchronization, automation curves, audio effects or mixed-audio export.
+Per-clip automation stores independent volume and panorama keyframes as
+{ frame, value } pairs, where frame is relative to the clip start. Gain keyframes
+are multipliers applied to the clip's base gain; pan keyframes control the clip's
+stereo position independently of track panorama. Keyframes are sorted, unique,
+range-validated and undoable. The render plan interpolates linearly at each
+timeline frame, and the browser mixer applies the resulting values through
+AudioParam smoothing. Projects validate automation when parsed or serialized.
+
+This first automation pass is frame-based and clip-level. It does not yet provide
+track automation lanes, Bézier curves, sample-accurate automation, audio effects,
+mixed-audio export or sample-accurate A/V synchronization.

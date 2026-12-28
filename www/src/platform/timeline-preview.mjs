@@ -77,6 +77,8 @@ function showLegacyFallback(error) {
 
 function queueRender(plan) {
   latestPlan = plan;
+  globalThis.vanguardTimelineFrame = plan.frame;
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-frame", { detail: { frame: plan.frame, timeSeconds: plan.timeSeconds } }));
   audioMixer?.update(plan);
   if (audioMixer) document.dispatchEvent(new CustomEvent("vanguard:audio-meter", { detail: { levels: audioMixer.getLevels() } }));
   updateTransport(plan);
