@@ -45,6 +45,32 @@ The initial document envelope contains:
 The initial model is deliberately small. Later schema additions must be backward-aware
 and must not invent defaults that alter the meaning of an older project.
 
+## Project storage formats
+
+Vanguard-Cut will support both complementary project formats:
+
+- **`.vcut` — working project:** a single versioned JSON document. It stores the edit
+  model, settings, effects and references to source media; it does not copy or embed
+  the original video/audio/image files. This keeps routine saves small and fast. A
+  project may reference media by stable asset ID plus a path/URI and optional metadata.
+  Missing media must be reported and relinkable; it must never be silently dropped.
+- **`.vcutpkg` — portable project package:** a ZIP-based container with a manifest,
+  the same versioned project document and the media/resources explicitly included by
+  the user. It is intended for transfer, backup and handoff to another machine/device.
+  The package must preserve relative paths, asset IDs and checksums so imported media
+  can be verified and relinked deterministically.
+
+Both formats share the same project schema and editing semantics. Packaging is a
+transport/persistence layer, not a second editor model. Exporting a package must never
+modify the source project or source media. Import must validate the manifest, schema,
+archive paths, file sizes and checksums before extraction. Absolute paths and path
+traversal entries must be rejected. Large media must be streamed; do not load an
+entire package or source video into memory.
+
+The package manifest and exact archive layout are specified in
+`docs/architecture/PROJECT-FORMATS.md`. Implementations are planned for a later
+persistence stage; the current foundation does not yet read or write either format.
+
 ## Preserve migration sequence
 
 1. Record current behavior and keep the original entry points intact.
@@ -67,4 +93,5 @@ Not implemented in this phase:
 - UI integration, timeline editing, playback engine or native rendering.
 - FFmpeg, Media3, MediaCodec, native plugins or IPC.
 - Project file dialogs, autosave, undo/redo or media relinking.
+- Reading/writing `.vcut` or `.vcutpkg` files, archive creation or extraction.
 - Any visual redesign of the current editor.
