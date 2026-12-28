@@ -165,3 +165,19 @@ test("releases per-track processing nodes when tracks leave the playback plan",a
  assert.equal(trackAnalyser.disconnected,true);
  await mixer.dispose();
 });
+
+
+test("disconnects per-track processing nodes when the mixer is disposed",async()=>{
+ let context;class DisposeContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:DisposeContext});
+ await mixer.play();
+ mixer.update({audioLayers:[{clipId:"dispose-clip",trackId:"dispose-track",mediaId:"m-dispose",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0}]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const trackGain=context.gains[0],trackPanner=context.panners[0],trackAnalyser=context.analysers[0];
+ assert.equal(mixer.stats().trackNodes,1);
+ await mixer.dispose();
+ assert.equal(trackGain.disconnected,true);
+ assert.equal(trackPanner.disconnected,true);
+ assert.equal(trackAnalyser.disconnected,true);
+ assert.equal(mixer.stats().trackNodes,0);
+});
