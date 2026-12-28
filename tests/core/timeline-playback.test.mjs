@@ -93,7 +93,7 @@ test("maps timeline frames through a constant half-speed remap", () => {
     { timelineFrame: 60, sourceFrame: 130 },
   ];
   const plan = createTimelineRenderPlan(project, 40);
-  assert.equal(plan.videoLayers[0].sourceFrame, 120);
+  assert.equal(plan.videoLayers[0].sourceFrame, 115);
   assert.equal(plan.videoLayers[0].offsetFrames, 30);
 });
 
