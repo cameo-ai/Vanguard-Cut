@@ -8,7 +8,6 @@ import android.util.Base64;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodec;
 import android.media.AudioFormat;
-import android.os.Bundle;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -114,6 +113,9 @@ public class VanguardMediaEnginePlugin extends Plugin {
                             throw new IllegalStateException("Decoded PCM block exceeds the requested transfer limit.");
                         }
                         ByteBuffer output = codec.getOutputBuffer(outputIndex);
+                        if (info.size > 0 && output == null) {
+                            throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
+                        }
                         byte[] bytes = new byte[info.size];
                         if (output != null && info.size > 0) {
                             output.position(info.offset);
@@ -468,11 +470,13 @@ public class VanguardMediaEnginePlugin extends Plugin {
             return;
         }
         AudioDecoderSession session = audioDecoderSessions.remove(sessionId);
-        if (session != null) session.release();
-        JSObject result = new JSObject();
-        result.put("sessionId", sessionId);
-        result.put("closed", true);
-        call.resolve(result);
+        getBridge().execute(() -> {
+            if (session != null) session.release();
+            JSObject result = new JSObject();
+            result.put("sessionId", sessionId);
+            result.put("closed", true);
+            call.resolve(result);
+        });
     }
 
     @PluginMethod
