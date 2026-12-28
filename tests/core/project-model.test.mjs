@@ -43,3 +43,15 @@ test("does not serialize invalid project data", () => {
 test("rejects unknown track types", () => {
   assert.throws(() => createTrack("effect", "FX"), /Unsupported track type/);
 });
+
+
+test("rejects malformed optional media SHA-256 identities", () => {
+  const project = createProject({ id: "invalid-media-hash" });
+  project.media.push({
+    id: "media-1", name: "source.mp4", mimeType: "video/mp4",
+    source: { kind: "external-file", sha256: "not-a-sha256" },
+  });
+  const result = validateProject(project);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("invalid SHA-256")));
+});
