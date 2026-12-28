@@ -26,6 +26,9 @@ import android.provider.OpenableColumns;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
 @CapacitorPlugin(name = "VanguardMediaEngine")
@@ -104,6 +107,48 @@ public class VanguardMediaEnginePlugin extends Plugin {
         if (size != null && size >= 0L) selected.put("size", size);
         selected.put("persistedReadPermission", true);
         call.resolve(selected);
+    }
+
+
+    @PluginMethod
+    public void hashMedia(PluginCall call) {
+        String source = call.getString("uri");
+        if (source == null || source.trim().isEmpty()) {
+            call.reject("A content:// or file:// media URI is required.");
+            return;
+        }
+        Uri uri = Uri.parse(source);
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme))) {
+            call.reject("Only app-accessible content:// and file:// media URIs are supported.");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                long byteCount = 0L;
+                byte[] buffer = new byte[1024 * 1024];
+                try (InputStream input = "content".equalsIgnoreCase(scheme)
+                    ? getContext().getContentResolver().openInputStream(uri)
+                    : new java.io.FileInputStream(uri.getPath())) {
+                    if (input == null) throw new IOException("The selected media source could not be opened.");
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        digest.update(buffer, 0, read);
+                        byteCount += read;
+                    }
+                }
+                StringBuilder hex = new StringBuilder(64);
+                for (byte value : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+                JSObject result = new JSObject();
+                result.put("uri", source);
+                result.put("sha256", hex.toString());
+                result.put("size", byteCount);
+                call.resolve(result);
+            } catch (IOException | NoSuchAlgorithmException | RuntimeException error) {
+                call.reject("Android could not calculate the media SHA-256 digest: " + error.getMessage(), error);
+            }
+        });
     }
 
     @PluginMethod
