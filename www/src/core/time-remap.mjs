@@ -54,7 +54,7 @@ export function validateClipTimeRemap(clip) {
   for (const point of points) {
     if (!point || !Number.isSafeInteger(point.timelineFrame) || point.timelineFrame < 0 ||
         point.timelineFrame > clip.durationFrames || point.timelineFrame <= previousTimeline ||
-        !Number.isFinite(point.sourceFrame) || point.sourceFrame < 0 || point.sourceFrame <= previousSource) {
+        !Number.isFinite(point.sourceFrame) || point.sourceFrame < 0 || point.sourceFrame < previousSource) {
       errors.push("timeRemap points must have increasing timeline and source frames within the clip.");
       break;
     }
