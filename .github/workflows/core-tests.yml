@@ -16,3 +16,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Check browser module syntax
+        run: |
+          node --check www/app.js
+          node --check www/src/platform/legacy-editor-autosave.mjs
+          node --check www/src/platform/timeline-workspace.mjs
+          node --check www/src/core/editor-state.mjs
