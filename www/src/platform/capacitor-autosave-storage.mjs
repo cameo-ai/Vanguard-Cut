@@ -9,6 +9,17 @@ function assertRecord(record) {
   assertProjectId(record.projectId);
   if (project.id !== record.projectId) throw new Error('Project identity mismatch.');
 }
+function isMissingFileError(error) {
+  const details = [
+    error?.message,
+    error?.code,
+    error?.errorMessage,
+    error?.cause?.message,
+    error,
+  ].filter(value => value !== undefined && value !== null).join(' ');
+  return /does not exist|not found|ENOENT|OS-PLUG-FILE-0008/i.test(details);
+}
+
 function safeRelativePath(value) {
   if (typeof value !== 'string' || !value || value.startsWith('/') || value.includes('\\') ||
       value.split('/').some(part => !/^[a-zA-Z0-9._-]+$/.test(part) || part === '.' || part === '..')) throw new TypeError('Android project path must be a safe relative path.');
@@ -50,7 +61,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
       await filesystem.readFile(fileOptions);
       return true;
     } catch (error) {
-      if (/does not exist|not found|ENOENT|OS-PLUG-FILE-0008/i.test(String(error?.message || error?.code || error))) return false;
+      if (isMissingFileError(error)) return false;
       throw error;
     }
   }
@@ -114,7 +125,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     // Session revisions restart at every launch, while stored generations must keep increasing.
     let existing = [];
     try { existing = (await filesystem.readdir(options(folder))).files || []; }
-    catch (error) { if (!/does not exist|not found|ENOENT/i.test(String(error?.message || error))) throw error; }
+    catch (error) { if (!isMissingFileError(error)) throw error; }
     const highest = Math.max(0, ...existing.map(file => file.name).filter(name => /^\d{16}\.json$/.test(name)).map(name => Number(name.slice(0, 16))));
     const generation = Math.max(record.revision, highest + 1);
     const filename = String(generation).padStart(16, '0') + '.json';
@@ -145,7 +156,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
       let listing;
       try { listing = await filesystem.readdir(options(folder)); }
       catch (error) {
-        if (/does not exist|not found|ENOENT/i.test(String(error?.message || error))) return;
+        if (isMissingFileError(error)) return;
         throw error;
       }
       for (const entry of listing.files || []) {
@@ -155,7 +166,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
       }
       try { listing = await filesystem.readdir(options(folder)); }
       catch (error) {
-        if (/does not exist|not found|ENOENT/i.test(String(error?.message || error))) return;
+        if (isMissingFileError(error)) return;
         throw error;
       }
       for (const entry of listing.files || []) {
@@ -207,7 +218,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     const folder = 'recovery/' + projectId;
     let listing;
     try { listing = await filesystem.readdir(options(folder)); }
-    catch (error) { if (/does not exist|not found|ENOENT/i.test(String(error?.message || error))) return []; throw error; }
+    catch (error) { if (isMissingFileError(error)) return []; throw error; }
     const records = [];
     for (const file of listing.files || []) {
       if (!/^\d{16}\.json$/.test(file.name)) continue;
