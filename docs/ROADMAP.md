@@ -89,6 +89,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Make the timeline engine frame authoritative for split and magnetic snapping; use the legacy video clock only as a fallback.
 - [ ] Implement pitch-preserving audio time-stretch/DSP and linked A/V retiming; current audio render plans expose remapped source positions but no time-stretch engine.
 - [x] Implement retiming-aware Trim and Slip core commands: Trim crops linear/Bézier curves at frame-quantized source boundaries and restores full state through undo/redo; Slip shifts source bounds, curve points and Bézier handles while preserving timeline placement and linked A/V alignment.
+- [x] Expose Trim and Slip handles on selected timeline clips; inward edge drags dispatch retiming-aware Trim commands and the center Slip handle shifts source content without moving the clip.
 - [x] Validate retiming source-in/source-out frame bounds and reject curves that exceed the original media range; cover invalid bounds and atomic command rejection with unit tests.
 - [x] Preserve linear and Bézier time-remap curves when splitting clips; subdivide Bézier segments with de Casteljau and verify source-frame continuity on both sides.
 - [ ] Validate retimed playback and frame seeking against real media on Windows and Android; implement pitch-preserving audio time-stretch and linked A/V retiming.
