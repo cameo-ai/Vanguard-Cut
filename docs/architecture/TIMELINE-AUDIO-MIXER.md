@@ -43,3 +43,12 @@ The single-track AudioTrack session now requests Android media audio focus befor
 ## Native PCM16 mixing primitive (DSP groundwork)
 
 `NativePcmMixer` is an allocation-free Java mixing primitive that combines interleaved mono/stereo PCM16 source blocks into stereo output, with per-source gain, mono equal-power pan, stereo balance, and saturating accumulation. It is covered by Android JVM unit tests and is now included in the Android workflow. This is a DSP building block only: decoder sessions still output to their own AudioTrack, and the primitive is not yet connected to a shared multi-track scheduler or output ring buffer.
+
+
+## Bounded native PCM queue and lifecycle cleanup
+
+`NativePcmRingBuffer` adds a fixed-capacity, stereo PCM16 queue for the upcoming multi-track scheduler. Producers receive partial-write counts instead of causing unbounded allocation; consumers drain available frames, and both sides can wait with a timeout for readable/writable capacity. The queue supports wraparound, clear, and close notifications. It is deliberately a primitive at this stage: decoder sessions do not yet feed it, and no shared AudioTrack mixer is claimed.
+
+The Android media plugin now releases all open decoder sessions from its destruction lifecycle callback. Session release is idempotent, and released sessions reject further decode, seek, or playback-start operations. This prevents MediaCodec, MediaExtractor, AudioTrack, and audio-focus resources from being left behind when the plugin is destroyed.
+
+The Android JVM suite now includes ring-buffer bounds, wraparound, offsets, backpressure, clear, and close behavior. The next integration milestone is to connect each timeline decoder to one bounded queue and have one output worker mix the active queues into a single AudioTrack, with per-track timeline timestamps and explicit underrun/overrun policy.
