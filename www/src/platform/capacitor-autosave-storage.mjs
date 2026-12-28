@@ -94,7 +94,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     const result = await filesystem.readFile(options('projects/' + projectName));
     const project = JSON.parse(result.data);
     assertProjectId(project.id);
-    if (project.format !== 'vanguard-cut' || !Number.isSafeInteger(project.schemaVersion)) throw new Error('Unsupported project document.');
+    if (project.format !== 'vanguard-cut' || project.schemaVersion !== 1) throw new Error('Unsupported project document.');
     return { path: safePath, contents: result.data };
   }
 
