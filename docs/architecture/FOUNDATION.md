@@ -29,18 +29,18 @@ Audio sample positions remain a separate high-resolution domain and must not be 
 to video frames during mixing or synchronization.
 
 The first implementation exposes pure conversion helpers in
-`www/src/core/timebase.mjs`. It is not yet connected to the legacy editor.
+www/src/core/timebase.mjs. It is not yet connected to the legacy editor.
 
 ## Project document v1
 
 The initial document envelope contains:
 
-- `format` and `schemaVersion` for format identification and migrations.
-- Stable project `id`, `name`, `createdAt` and `updatedAt` metadata.
-- `settings` for canvas dimensions, rational frame rate and audio format.
-- `media` for imported asset records and external references.
-- `sequences` containing tracks and future clip records.
-- `markers` for timeline annotations.
+- format and schemaVersion for format identification and migrations.
+- Stable project id, name, createdAt and updatedAt metadata.
+- settings for canvas dimensions, rational frame rate and audio format.
+- media for imported asset records and external references.
+- sequences containing tracks and future clip records.
+- markers for timeline annotations.
 
 The initial model is deliberately small. Later schema additions must be backward-aware
 and must not invent defaults that alter the meaning of an older project.
@@ -49,12 +49,12 @@ and must not invent defaults that alter the meaning of an older project.
 
 Vanguard-Cut will support both complementary project formats:
 
-- **`.vcut` — working project:** a single versioned JSON document. It stores the edit
+- **.vcut — working project:** a single versioned JSON document. It stores the edit
   model, settings, effects and references to source media; it does not copy or embed
   the original video/audio/image files. This keeps routine saves small and fast. A
   project may reference media by stable asset ID plus a path/URI and optional metadata.
   Missing media must be reported and relinkable; it must never be silently dropped.
-- **`.vcutpkg` — portable project package:** a ZIP-based container with a manifest,
+- **.vcutpkg — portable project package:** a ZIP-based container with a manifest,
   the same versioned project document and the media/resources explicitly included by
   the user. It is intended for transfer, backup and handoff to another machine/device.
   The package must preserve relative paths, asset IDs and checksums so imported media
@@ -68,8 +68,22 @@ traversal entries must be rejected. Large media must be streamed; do not load an
 entire package or source video into memory.
 
 The package manifest and exact archive layout are specified in
-`docs/architecture/PROJECT-FORMATS.md`. Implementations are planned for a later
+docs/architecture/PROJECT-FORMATS.md. Implementations are planned for a later
 persistence stage; the current foundation does not yet read or write either format.
+
+## Autosave and crash recovery
+
+The approved behavior is intelligent autosave: debounce meaningful edits by 1.5 seconds,
+create a durable safety checkpoint at least every 30 seconds while dirty, and request
+best-effort flushes on app background/close and project switches. A versioned recovery
+snapshot and bounded journal must remain separate from the user's primary project.
+Writes must be validated and atomic (or use a two-generation commit protocol), and
+startup must offer recovery when a newer valid checkpoint exists rather than silently
+overwriting the saved project.
+
+The complete policy, crash-safe protocol, retention rules and acceptance tests are
+specified in docs/architecture/AUTOSAVE-RECOVERY.md. This is an architecture
+decision only: autosave and recovery are not implemented or connected to the UI yet.
 
 ## Preserve migration sequence
 
@@ -93,5 +107,5 @@ Not implemented in this phase:
 - UI integration, timeline editing, playback engine or native rendering.
 - FFmpeg, Media3, MediaCodec, native plugins or IPC.
 - Project file dialogs, autosave, undo/redo or media relinking.
-- Reading/writing `.vcut` or `.vcutpkg` files, archive creation or extraction.
+- Reading/writing .vcut or .vcutpkg files, archive creation or extraction.
 - Any visual redesign of the current editor.

@@ -7,7 +7,7 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 ## Stage 0 — Preserve and protect
 
 - Freeze the current baseline commit and record existing workflows.
-- Keep `main` stable; work through feature branches and reviewed pull requests.
+- Keep main stable; work through feature branches and reviewed pull requests.
 - Establish behavior-parity checks before migrating existing functionality.
 
 ## Stage 1 — Platform-neutral foundation
@@ -26,8 +26,11 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 ## Stage 3 — Media library and project persistence
 
 - Multi-file import, metadata extraction, thumbnails and media relinking.
-- Versioned `.vcut` project files and portable `.vcutpkg` packaging.
-- Autosave and crash-recovery checkpoints.
+- Versioned .vcut project files and portable .vcutpkg packaging.
+- Implement intelligent autosave: 1.5-second debounce after meaningful edits,
+  durable safety checkpoint at least every 30 seconds while dirty, lifecycle flushes,
+  and recovery offers after unexpected termination.
+- Add atomic/transactional persistence, bounded recovery generations and corruption tests.
 
 ## Stage 4 — Multi-track timeline and preview
 
