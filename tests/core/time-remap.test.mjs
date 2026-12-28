@@ -191,7 +191,7 @@ test("extending a Bézier curve start preserves its original mapping at shifted 
     { timelineFrame: 30, sourceFrame: 40,
       inTangent: { timelineFrame: 22, sourceFrame: 35 } },
   ]);
-  const extended = { ...original, durationFrames: 40, sourceInFrame: 6,
+  const extended = { ...original, durationFrames: 40, sourceInFrame: 6, sourceOutFrame: 40,
     timeRemap: extendClipTimeRemapStart(original, 10) };
   assert.deepEqual(validateClipTimeRemap(extended), []);
   for (let frame = 0; frame <= 30; frame++) {
