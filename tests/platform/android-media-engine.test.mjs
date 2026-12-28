@@ -10,8 +10,8 @@ function fakePlugin() {
         apiLevel: 36,
         videoDecoders: [{ name: 'test.decoder', mimeType: 'video/avc', hardwareAccelerated: true }],
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
-        audioDecoders: [{ name: 'test.audio.decoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false }],
-        audioEncoders: [{ name: 'test.audio.encoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false }],
+        audioDecoders: [{ name: 'test.audio.decoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false, supportedSampleRates: [44100, 48000], maxInputChannelCount: 2 }],
+        audioEncoders: [{ name: 'test.audio.encoder', mimeType: 'audio/mp4a-latm', hardwareAccelerated: false, supportedSampleRates: [48000], maxInputChannelCount: 2 }],
       };
     },
     async hashMedia({ uri }) { return { uri, sha256: 'a'.repeat(64), size: 1234 }; },
@@ -46,6 +46,8 @@ test('Android media engine exposes validated native codec capabilities', async (
   assert.equal(capabilities.videoDecoders[0].mimeType, 'video/avc');
   assert.equal(capabilities.audioDecoders[0].mimeType, 'audio/mp4a-latm');
   assert.equal(capabilities.audioEncoders[0].mimeType, 'audio/mp4a-latm');
+  assert.deepEqual(capabilities.audioDecoders[0].supportedSampleRates, [44100, 48000]);
+  assert.equal(capabilities.audioDecoders[0].maxInputChannelCount, 2);
 });
 
 test('Android media engine inspects content and file URIs into track metadata', async () => {
@@ -218,3 +220,28 @@ test('Android media engine rejects malformed codec names and API levels', async 
   });
   await assert.rejects(malformedApi.getCapabilities(), /invalid capability report/);
 });
+
+test('Android media engine rejects malformed audio sample-rate and channel capabilities', async () => {
+  const invalidRates = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        ...await fakePlugin().getCapabilities(),
+        audioDecoders: [{ name: 'bad.decoder', mimeType: 'audio/aac', supportedSampleRates: [48000, 0] }],
+      }),
+    },
+  });
+  await assert.rejects(invalidRates.getCapabilities(), /sample-rate capabilities/);
+
+  const invalidChannels = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        ...await fakePlugin().getCapabilities(),
+        audioDecoders: [{ name: 'bad.decoder', mimeType: 'audio/aac', maxInputChannelCount: 0 }],
+      }),
+    },
+  });
+  await assert.rejects(invalidChannels.getCapabilities(), /channel capabilities/);
+});
+
