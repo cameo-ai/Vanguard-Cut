@@ -13,7 +13,8 @@ export function createAndroidMediaEngine({
     typeof plugin.getCapabilities === "function" &&
     typeof plugin.inspectMedia === "function" &&
     typeof plugin.decodeVideoFrame === "function" &&
-    typeof plugin.pickMedia === "function"
+    typeof plugin.pickMedia === "function" &&
+    typeof plugin.hashMedia === "function"
   );
 
   function requirePlugin() {
@@ -86,6 +87,21 @@ export function createAndroidMediaEngine({
   }
 
 
+
+  async function hashMedia(uri) {
+    if (typeof uri !== "string" || !MEDIA_URI_PATTERN.test(uri)) {
+      throw new TypeError("Media hashing requires a content:// or file:// URI.");
+    }
+    requirePlugin();
+    const result = await plugin.hashMedia({ uri });
+    if (!result || result.uri !== uri || typeof result.sha256 !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(result.sha256) ||
+        !Number.isSafeInteger(result.size) || result.size < 0) {
+      throw new Error("The Android media engine returned invalid SHA-256 metadata.");
+    }
+    return Object.freeze({ sha256: result.sha256.toLowerCase(), size: result.size });
+  }
+
   async function pickMedia({ kind = "video" } = {}) {
     if (kind !== "video" && kind !== "audio") {
       throw new TypeError("Media kind must be video or audio.");
@@ -106,5 +122,5 @@ export function createAndroidMediaEngine({
     return Object.freeze({ ...result });
   }
 
-  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia });
+  return Object.freeze({ isAvailable, getCapabilities, inspectMedia, decodeVideoFrame, pickMedia, hashMedia });
 }
