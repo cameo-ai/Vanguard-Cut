@@ -246,6 +246,24 @@ function updateAudioAutomationInspector() {
   $("audioAutomationPan").value=Math.round(automationValue(panPoints,frame,0)*100);
   const pan=Number($("audioAutomationPan").value);$("audioAutomationPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";
   $("audioAutomationPosition").textContent="Fotograma "+frame+" · "+gainPoints.length+" puntos de volumen · "+panPoints.length+" de panorama";
+  const segments=[gainPoints,panPoints].map(points=>points.findIndex((point,index)=>point.frame===frame&&index<points.length-1)).filter(index=>index>=0);
+  const bezierButton=$("toggleAudioBezier");
+  if(bezierButton){
+    const activePoints=[gainPoints,panPoints].filter(points=>points.some((point,index)=>point.frame===frame&&index<points.length-1));
+    const allBezier=activePoints.length>0&&activePoints.every(points=>points.find((point,index)=>point.frame===frame&&index<points.length-1)?.interpolation==="bezier");
+    bezierButton.disabled=segments.length===0||item.track.locked||item.track.enabled===false;
+    bezierButton.textContent=allBezier?"Usar interpolación lineal":"Activar curva Bézier";
+  }
+}
+function toggleAudioBezier() {
+  const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
+  const frame=currentAudioClipOffset(item),gain=[...(item.clip.automationGain||[])],pan=[...(item.clip.automationPan||[])];
+  const arrays=[gain,pan].filter(points=>points.some((point,index)=>point.frame===frame&&index<points.length-1));
+  if(!arrays.length)return;
+  const allBezier=arrays.every(points=>points.find((point,index)=>point.frame===frame&&index<points.length-1)?.interpolation==="bezier");
+  const interpolation=allBezier?"linear":"bezier";
+  for(const points of arrays){const index=points.findIndex((point,i)=>point.frame===frame&&i<points.length-1);points[index]={...points[index],interpolation};}
+  execute({type:"set-audio-automation",trackId:item.track.id,clipId:item.clip.id,automationGain:gain,automationPan:pan});
 }
 function setAutomationKeyframe() {
   const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
@@ -329,6 +347,7 @@ $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
 $("audioAutomationGain")?.addEventListener("input",()=>{$("audioAutomationGainOut").textContent=$("audioAutomationGain").value+"%";});
 $("audioAutomationPan")?.addEventListener("input",()=>{const p=Number($("audioAutomationPan").value);$("audioAutomationPanOut").textContent=p===0?"Centro":p<0?"Izquierda "+Math.abs(p)+"%":"Derecha "+p+"%";});
 $("addAudioKeyframe")?.addEventListener("click",setAutomationKeyframe);
+$("toggleAudioBezier")?.addEventListener("click",toggleAudioBezier);
 $("removeAudioKeyframe")?.addEventListener("click",removeAutomationKeyframe);
 document.addEventListener("vanguard:timeline-frame",()=>{if(selectedAudioClip())updateAudioAutomationInspector();});
 $("audioTrackMute")?.addEventListener("click",()=>{const t=selectedAudioTrack();if(t)commitAudioTrackSettings({muted:t.muted!==true});});
