@@ -311,6 +311,41 @@ test("Trim Edit rejects retimed clips without changing the clip", () => {
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0], before);
 });
 
+test("Roll Edit keeps source ranges valid at frozen retiming boundaries", () => {
+  const first = fixture();
+  const rightHistory = new EditorHistory(first.state);
+  rightHistory.execute({ type: "insert-clip", trackId: "video-track", clip: clip("left", 0, 50) });
+  rightHistory.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("right", 50, 50), sourceInFrame: 0, sourceOutFrame: 50,
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 50, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 50 },
+    ],
+  } });
+  rightHistory.execute({ type: "roll-edit", trackId: "video-track", leftClipId: "left", rightClipId: "right", deltaFrames: 10 });
+  const right = rightHistory.state.project.sequences[0].tracks[0].clips.find(item => item.id === "right");
+  assert.equal(right.sourceInFrame, 49);
+  assert.equal(right.sourceOutFrame, 50);
+  assert.equal(right.timeRemap[0].sourceFrame, 50);
+
+  const second = fixture();
+  const leftHistory = new EditorHistory(second.state);
+  leftHistory.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("left", 0, 50), sourceInFrame: 0, sourceOutFrame: 50,
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 0 },
+    ],
+  } });
+  leftHistory.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("right", 50, 50), sourceInFrame: 10, sourceOutFrame: 60,
+  } });
+  leftHistory.execute({ type: "roll-edit", trackId: "video-track", leftClipId: "left", rightClipId: "right", deltaFrames: -10 });
+  const left = leftHistory.state.project.sequences[0].tracks[0].clips.find(item => item.id === "left");
+  assert.equal(left.sourceOutFrame, 1);
+  assert.equal(left.timeRemap.at(-1).sourceFrame, 0);
+});
+
 test("Roll Edit synchronizes retimed video and normal audio linked companions", () => {
   const { state } = fixture();
   const sequence = state.project.sequences[0];
