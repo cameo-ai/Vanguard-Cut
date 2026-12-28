@@ -136,7 +136,7 @@ export function validateProject(project) {
               }
               for (const key of ["inTangent", "outTangent"]) {
                 const tangent = point[key];
-                if (tangent != null && (!tangent || !Number.isFinite(tangent.frame) || tangent.frame < 0 || tangent.frame > clip.durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max)) {
+                if (tangent != null && (!tangent || !Number.isSafeInteger(tangent.frame) || tangent.frame < 0 || tangent.frame > clip.durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max)) {
                   errors.push(`Audio clip ${sequenceIndex}:${trackIndex}:${clipIndex} has invalid ${property} Bézier tangent.`); break;
                 }
               }
