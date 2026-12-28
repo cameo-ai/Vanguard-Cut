@@ -78,6 +78,7 @@ function showLegacyFallback(error) {
 function queueRender(plan) {
   latestPlan = plan;
   audioMixer?.update(plan);
+  if (audioMixer) document.dispatchEvent(new CustomEvent("vanguard:audio-meter", { detail: { levels: audioMixer.getLevels() } }));
   updateTransport(plan);
   if (rendering || !active || failed) return;
   rendering = true;

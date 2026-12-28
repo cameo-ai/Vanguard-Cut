@@ -61,6 +61,9 @@ export function createTrack(type, name, id = createId()) {
     enabled: true,
     locked: false,
     muted: false,
+    solo: false,
+    gain: 1,
+    pan: 0,
     clips: [],
   };
 }

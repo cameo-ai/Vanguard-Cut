@@ -61,6 +61,9 @@ export function applyEditorCommand(state, command) {
         enabled: true,
         locked: false,
         muted: false,
+        solo: false,
+        gain: 1,
+        pan: 0,
         clips: [],
       };
       sequence.tracks.push(track);
@@ -124,6 +127,18 @@ export function applyEditorCommand(state, command) {
       clip.timelineStartFrame = timelineStartFrame;
       track.clips.sort(compareClips);
       inverse = { ...command, timelineStartFrame: previous };
+      break;
+    }
+    case "set-audio-track": {
+      assertEditableTrack(track);
+      if (track.type !== "audio") throw new TypeError("Track settings require an audio track.");
+      const previous = { muted: track.muted === true, solo: track.solo === true, gain: Number.isFinite(track.gain) ? track.gain : 1, pan: Number.isFinite(track.pan) ? track.pan : 0 };
+      const next = { muted: command.muted == null ? previous.muted : command.muted, solo: command.solo == null ? previous.solo : command.solo, gain: command.gain == null ? previous.gain : command.gain, pan: command.pan == null ? previous.pan : command.pan };
+      if (typeof next.muted !== "boolean" || typeof next.solo !== "boolean") throw new TypeError("Track mute and solo must be boolean.");
+      if (!Number.isFinite(next.gain) || next.gain < 0 || next.gain > 4) throw new RangeError("Track gain must be between 0 and 4.");
+      if (!Number.isFinite(next.pan) || next.pan < -1 || next.pan > 1) throw new RangeError("Track pan must be between -1 and 1.");
+      Object.assign(track, next);
+      inverse = { type: "set-audio-track", sequenceId: sequence.id, trackId: track.id, ...previous };
       break;
     }
     case "set-audio-clip": {

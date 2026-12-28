@@ -8,6 +8,7 @@ const fpsFallback = 30;
 
 let history = null;
 let selected = null;
+let selectedTrackId = null;
 let zoom = 100;
 let nextTrackNumber = 2;
 let audioInspectorUpdating = false;
@@ -80,6 +81,7 @@ function initialize(project) {
     history = new EditorHistory(createEditorState(project), { limit: 100 });
     initializedProjectId = project.id;
     selected = null;
+    selectedTrackId = project.sequences[0]?.tracks.find(track => track.type === "audio")?.id || null;
     nextTrackNumber = 2;
     render();
     document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
@@ -115,9 +117,10 @@ function render() {
 
   sequence.tracks.forEach(track => {
     const label = document.createElement("div");
-    label.className = "vcut-track-label";
+    label.className = "vcut-track-label" + (selectedTrackId === track.id ? " selected" : "");
     label.textContent = track.name;
     label.title = track.type + (track.locked ? " · bloqueada" : "");
+    label.addEventListener("click", () => { selectedTrackId = track.id; updateAudioTrackInspector(); render(); });
     labelsHost.append(label);
 
     const lane = document.createElement("div");
@@ -125,6 +128,7 @@ function render() {
     lane.dataset.trackId = track.id;
     lane.dataset.trackType = track.type;
     lane.style.width = width + "px";
+    if (track.type === "audio") { const meter=document.createElement("div");meter.className="vcut-track-meter";meter.dataset.trackMeter=track.id;const fill=document.createElement("span");meter.append(fill);lane.append(meter); }
     lane.addEventListener("dragover", event => {
       if (!track.locked && track.enabled !== false) event.preventDefault();
     });
@@ -194,6 +198,7 @@ function render() {
   tracksHost.append(playhead);
   updateHistoryButtons();
   updateAudioInspector();
+  updateAudioTrackInspector();
 }
 function selectedAudioClip() {
   if(!history||!selected)return null;
@@ -209,6 +214,18 @@ function updateAudioInspector() {
   $("audioFadeOut").value=Number(clip.fadeOutSeconds)||0;$("audioFadeOutOut").textContent=(Number(clip.fadeOutSeconds)||0).toFixed(1)+" s";
   audioInspectorUpdating=false;
 }
+function selectedAudioTrack() {
+  if (!history || !selectedTrackId) return null;
+  return activeSequence(history.state).tracks.find(track => track.id === selectedTrackId && track.type === "audio") || null;
+}
+function updateAudioTrackInspector() {
+  const panel=$("audioTrackControls"),track=selectedAudioTrack();if(!panel)return;panel.hidden=!track;if(!track)return;
+  $("audioTrackName").textContent=track.name;$("audioTrackMute").textContent=track.muted===true?"Activar":"Mute";$("audioTrackMute").classList.toggle("active",track.muted===true);
+  $("audioTrackSolo").textContent=track.solo===true?"Solo activo":"Solo";$("audioTrackSolo").classList.toggle("active",track.solo===true);
+  $("audioTrackGain").value=Math.round((Number.isFinite(track.gain)?track.gain:1)*100);$("audioTrackGainOut").textContent=$("audioTrackGain").value+"%";
+  $("audioTrackPan").value=Math.round((Number.isFinite(track.pan)?track.pan:0)*100);const pan=Number($("audioTrackPan").value);$("audioTrackPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";
+}
+function commitAudioTrackSettings(patch) { const track=selectedAudioTrack();if(!track||track.locked||track.enabled===false)return;execute({type:"set-audio-track",trackId:track.id,...patch}); }
 function commitAudioSettings() {
   if(audioInspectorUpdating||!history)return;const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
   execute({type:"set-audio-clip",trackId:item.track.id,clipId:item.clip.id,gain:Number($("audioGain").value)/100,fadeInSeconds:Number($("audioFadeIn").value),fadeOutSeconds:Number($("audioFadeOut").value)});
@@ -276,6 +293,11 @@ $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
  const suffix=id==="audioGain"?"%":" s",output=id==="audioGain"?$("audioGainOut"):id==="audioFadeIn"?$("audioFadeInOut"):$("audioFadeOutOut");
  if(output)output.textContent=(id==="audioGain"?$(id).value:Number($(id).value).toFixed(1))+suffix;commitAudioSettings();
 }));
+$("audioTrackMute")?.addEventListener("click",()=>{const t=selectedAudioTrack();if(t)commitAudioTrackSettings({muted:t.muted!==true});});
+$("audioTrackSolo")?.addEventListener("click",()=>{const t=selectedAudioTrack();if(t)commitAudioTrackSettings({solo:t.solo!==true});});
+$("audioTrackGain")?.addEventListener("input",()=>{$("audioTrackGainOut").textContent=$("audioTrackGain").value+"%";commitAudioTrackSettings({gain:Number($("audioTrackGain").value)/100});});
+$("audioTrackPan")?.addEventListener("input",()=>{const pan=Number($("audioTrackPan").value);$("audioTrackPanOut").textContent=pan===0?"Centro":pan<0?"Izquierda "+Math.abs(pan)+"%":"Derecha "+pan+"%";commitAudioTrackSettings({pan:pan/100});});
+document.addEventListener("vanguard:audio-meter",event=>{const levels=event.detail?.levels||{};for(const [id,level] of Object.entries(levels)){const meter=tracksHost?.querySelector('[data-track-meter="'+id+'"] span');if(meter)meter.style.width=(Math.max(0,Math.min(1,level.peak))*100)+"%";}});
 $("zoomOut")?.addEventListener("click", () => setZoom(zoom - 25));
 video?.addEventListener("timeupdate", () => {
   const playhead = tracksHost?.querySelector(".vcut-playhead");

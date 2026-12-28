@@ -20,6 +20,8 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
   const videoLayers = [];
   const textLayers = [];
   const audioLayers = [];
+  const audioTracks = sequence.tracks.filter(track => track.type === "audio");
+  const hasSoloAudioTrack = audioTracks.some(track => track.solo === true);
 
   sequence.tracks.forEach((track, trackIndex) => {
     if (track.enabled === false) return;
@@ -49,10 +51,12 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
           content: String(clip.content ?? ""),
           style: clone(clip.style ?? {}),
         });
-      } else if (track.type === "audio" && track.muted !== true && clip.muted !== true) {
+      } else if (track.type === "audio" && track.muted !== true && clip.muted !== true && (!hasSoloAudioTrack || track.solo === true)) {
         audioLayers.push({
           ...base,
           gain: audioEnvelopeGain(clip, offsetFrames, rate),
+          trackGain: Number.isFinite(track.gain) ? Math.max(0, Math.min(4, track.gain)) : 1,
+          pan: Number.isFinite(track.pan) ? Math.max(-1, Math.min(1, track.pan)) : 0,
           remainingDurationSeconds: framesToSeconds(clip.durationFrames - offsetFrames, rate),
           clipDurationSeconds: framesToSeconds(clip.durationFrames, rate),
           source: clip.source ?? null,
