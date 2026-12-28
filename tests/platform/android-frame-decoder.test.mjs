@@ -90,7 +90,7 @@ test("rejects use after disposal and releases cached frame references", async ()
 
 test("requires a native engine, media lookup map and bounded options", () => {
   assert.throws(() => createAndroidFrameDecoder({ mediaById: new Map() }), /engine/);
-  assert.throws(() => createAndroidFrameDecoder({ engine: {}, mediaById: [] }), /map/);
+  assert.throws(() => createAndroidFrameDecoder({ engine: { decodeVideoFrame() {} }, mediaById: [] }), /map/);
   assert.throws(() => createAndroidFrameDecoder({
     engine: { decodeVideoFrame() {} }, mediaById: new Map(), maxCachedFrames: -1,
   }), /maxCachedFrames/);
