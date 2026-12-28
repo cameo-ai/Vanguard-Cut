@@ -20,3 +20,16 @@
 .timeline-actions{flex-wrap:wrap}
 .timeline-actions button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:650px){.timeline-actions{max-width:75%;justify-content:flex-end}.timeline-actions .secondary{display:inline-flex;font-size:9px;padding:6px 7px}.timeline-actions .icon-btn{min-width:26px;padding:5px}}
+
+
+/* Preview multipista progresivo: Canvas encima del reproductor legacy */
+#videoFrame.vcut-multipista-active #video,
+#videoFrame.vcut-multipista-active #titleOverlay { display:none!important; }
+#videoFrame .vcut-multipista-canvas {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  background:#080b11;
+}
+#videoFrame .vcut-multipista-canvas[hidden] { display:none!important; }

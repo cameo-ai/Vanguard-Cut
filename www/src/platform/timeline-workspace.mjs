@@ -61,6 +61,7 @@ function execute(command) {
       ? selected : null;
     render();
     syncAutosave();
+    document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
   } catch (error) {
     notify(error.message || "No se pudo aplicar la operación.");
   }
@@ -79,6 +80,7 @@ function initialize(project) {
     selected = null;
     nextTrackNumber = 2;
     render();
+    document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
   } catch (error) {
     notify("No se pudo inicializar la línea de tiempo: " + error.message);
   }
@@ -192,6 +194,7 @@ function splitSelected() {
     history.execute({ type: "split-clip", trackId: item.track.id, clipId: item.clip.id, splitFrame: frame, newClipId: makeId("clip") });
     render();
     syncAutosave();
+    document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
   } catch (error) {
     notify(error.message || "Coloca el cabezal dentro del clip para dividirlo.");
   }
@@ -202,6 +205,7 @@ function undo() {
   selected = null;
   render();
   syncAutosave();
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
 }
 function redo() {
   if (!history?.canRedo) return;
@@ -209,6 +213,7 @@ function redo() {
   selected = null;
   render();
   syncAutosave();
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
 }
 function setZoom(next) {
   zoom = Math.max(25, Math.min(300, next));

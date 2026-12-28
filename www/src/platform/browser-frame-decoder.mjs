@@ -111,7 +111,7 @@ export function createBrowserFrameDecoder({
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const target = Math.max(0, duration > 0 ? Math.min(duration, layer.sourceTimeSeconds) : layer.sourceTimeSeconds);
     if (!Number.isFinite(target)) throw new TypeError("A finite source time is required.");
-    if (Math.abs((video.currentTime || 0) - target) > 0.0005 || video.readyState < 2) {
+    if (Math.abs((video.currentTime || 0) - target) > 0.0005) {
       const seeked = waitFor(video, "seeked", signal);
       video.currentTime = target;
       await seeked;

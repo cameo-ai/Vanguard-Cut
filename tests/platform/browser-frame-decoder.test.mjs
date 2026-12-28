@@ -20,10 +20,10 @@ function harness({ width = 16, height = 9, duration = 20 } = {}) {
           addEventListener(name, fn) { listeners.set(name, fn); },
           removeEventListener(name) { listeners.delete(name); },
           emit(name) { listeners.get(name)?.(); },
-          load() { queueMicrotask(() => this.emit("loadedmetadata")); },
+          load() { queueMicrotask(() => { this.emit("loadedmetadata"); this.emit("loadeddata"); }); },
           pause() { this.paused = true; },
           removeAttribute() {},
-          set currentTime(value) { this._time = value; this.readyState = 2; queueMicrotask(() => this.emit("seeked")); },
+          set currentTime(value) { this._time = value; this.readyState = 2; queueMicrotask(() => { this.emit("seeked"); this.emit("loadeddata"); }); },
           get currentTime() { return this._time || 0; },
         };
         videos.push(video);
