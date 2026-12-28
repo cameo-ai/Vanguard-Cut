@@ -179,3 +179,42 @@ test('Android media engine rejects incomplete audio codec capability reports', a
   });
   await assert.rejects(engine.getCapabilities(), /invalid capability report/);
 });
+
+test('Android media engine rejects codec descriptors assigned to the wrong media category', async () => {
+  const engine = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        platform: 'android', apiLevel: 36,
+        videoDecoders: [{ name: 'bad.audio.decoder', mimeType: 'audio/mp4a-latm' }],
+        videoEncoders: [], audioDecoders: [], audioEncoders: [],
+      }),
+    },
+  });
+  await assert.rejects(engine.getCapabilities(), /invalid videoDecoders codec descriptor/);
+});
+
+test('Android media engine rejects malformed codec names and API levels', async () => {
+  const malformedCodec = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        platform: 'android', apiLevel: 36,
+        videoDecoders: [{ name: '', mimeType: 'video/avc' }],
+        videoEncoders: [], audioDecoders: [], audioEncoders: [],
+      }),
+    },
+  });
+  await assert.rejects(malformedCodec.getCapabilities(), /invalid videoDecoders codec descriptor/);
+
+  const malformedApi = createAndroidMediaEngine({
+    plugin: {
+      ...fakePlugin(),
+      getCapabilities: async () => ({
+        platform: 'android', apiLevel: 0,
+        videoDecoders: [], videoEncoders: [], audioDecoders: [], audioEncoders: [],
+      }),
+    },
+  });
+  await assert.rejects(malformedApi.getCapabilities(), /invalid capability report/);
+});
