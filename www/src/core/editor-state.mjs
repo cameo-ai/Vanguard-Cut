@@ -324,6 +324,7 @@ export function applyEditorCommand(state, command) {
     case "trim-clip": {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);
+      if (clip.timeRemap != null) throw new Error("Trim Edit is not yet supported for clips with retiming curves.");
       const sourceInFrame = command.sourceInFrame == null ? clip.sourceInFrame : assertFrame(command.sourceInFrame, "sourceInFrame");
       const sourceOutFrame = command.sourceOutFrame == null ? clip.sourceOutFrame : assertFrame(command.sourceOutFrame, "sourceOutFrame");
       if (sourceInFrame == null || sourceOutFrame == null || sourceOutFrame <= sourceInFrame) {
