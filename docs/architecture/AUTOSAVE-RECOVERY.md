@@ -1,6 +1,6 @@
 # Vanguard-Cut autosave and crash recovery
 
-Status: approved behavior. The platform-neutral coordinator, Windows Electron and Android Capacitor storage adapters, and lifecycle flush hooks are implemented. Editor-state integration and the recovery UI remain pending.
+Status: approved behavior. The platform-neutral coordinator and Electron desktop storage/IPC close-flush path are implemented on the development branch. A Capacitor Filesystem adapter and generic lifecycle hooks are present but still require contract tests and Android device validation. Editor-state integration and the recovery UI remain pending.
 
 ## Goals
 
@@ -90,7 +90,7 @@ Report storage-full, permission-revoked and I/O errors visibly without discardin
 
 `www/src/core/autosave-coordinator.mjs` provides a platform-neutral coordinator with configurable scheduling, debounced saves, dirty safety checkpoints, serialized revision writes, retryable dirty state after failures, and recovery candidate validation. The injected storage adapter is responsible for durable atomic writes. The core does not import Electron, Capacitor, filesystem or browser storage APIs.
 
-The adapters live in `www/src/platform/desktop-autosave-storage.mjs` and `www/src/platform/capacitor-autosave-storage.mjs`. Lifecycle hooks live in `www/src/platform/autosave-lifecycle.mjs`. The adapters implement recovery enumeration and bounded retention. The current implementation is intentionally not connected to mutations in the legacy editor; it must not be activated until a valid versioned project snapshot is assembled.
+The renderer adapters live in `www/src/platform/desktop-autosave-storage.mjs` and `www/src/platform/capacitor-autosave-storage.mjs`; generic lifecycle hooks live in `www/src/platform/autosave-lifecycle.mjs`. Electron main-process persistence is implemented in `electron/autosave-storage.cjs` and is exposed through validated IPC handlers in `electron/main.js` and the isolated preload bridge. The Capacitor adapter still needs the same adapter contract suite and on-device validation. The current implementation is intentionally not connected to mutations in the legacy editor; it must not be activated until a valid versioned project snapshot is assembled.
 
 ## Required tests
 
