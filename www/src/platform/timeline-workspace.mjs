@@ -1,0 +1,249 @@
+import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
+
+const $ = id => document.getElementById(id);
+const video = $("video");
+const tracksHost = $("timelineTracks");
+const labelsHost = $("trackLabels");
+const fpsFallback = 30;
+
+let history = null;
+let selected = null;
+let zoom = 100;
+let nextTrackNumber = 2;
+let initializedProjectId = null;
+
+function makeId(prefix) {
+  return prefix + "-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+}
+function currentProject() {
+  return globalThis.vanguardAutosave?.getProjectSnapshot?.() || null;
+}
+function fpsOf(project) {
+  const rate = project?.settings?.frameRate;
+  return rate?.numerator && rate?.denominator ? rate.numerator / rate.denominator : fpsFallback;
+}
+function activeSequence(state) {
+  return state.project.sequences.find(item => item.id === state.activeSequenceId) || state.project.sequences[0];
+}
+function allClips(state) {
+  return activeSequence(state).tracks.flatMap(track => track.clips.map(clip => ({ track, clip })));
+}
+function mediaName(project, clip) {
+  return project.media.find(media => media.id === clip.mediaId)?.name || clip.content || "Clip";
+}
+function frameRate() {
+  return history ? fpsOf(history.state.project) : fpsFallback;
+}
+function pxPerSecond() {
+  return 70 * zoom / 100;
+}
+function timelineDurationSeconds() {
+  if (!history) return 10;
+  return Math.max(10, ...allClips(history.state).map(({ clip }) => (clip.timelineStartFrame + clip.durationFrames) / frameRate()));
+}
+function syncAutosave() {
+  const api = globalThis.vanguardAutosave;
+  if (api?.setProjectSnapshot && history) api.setProjectSnapshot(history.state.project);
+}
+function updateHistoryButtons() {
+  $("undoEdit").disabled = !history?.canUndo;
+  $("redoEdit").disabled = !history?.canRedo;
+  $("splitAtPlayhead").disabled = !selected;
+}
+function execute(command) {
+  if (!history) return;
+  try {
+    history.execute(command);
+    selected = selected && allClips(history.state).some(item => item.clip.id === selected.clipId)
+      ? selected : null;
+    render();
+    syncAutosave();
+  } catch (error) {
+    notify(error.message || "No se pudo aplicar la operación.");
+  }
+}
+function notify(message) {
+  const toast = $("toast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add("show");
+}
+function initialize(project) {
+  if (!project || !Array.isArray(project.sequences) || !project.sequences.length) return;
+  try {
+    history = new EditorHistory(createEditorState(project), { limit: 100 });
+    initializedProjectId = project.id;
+    selected = null;
+    nextTrackNumber = 2;
+    render();
+  } catch (error) {
+    notify("No se pudo inicializar la línea de tiempo: " + error.message);
+  }
+}
+function render() {
+  if (!history || !tracksHost || !labelsHost) return;
+  const state = history.state;
+  const sequence = activeSequence(state);
+  const fps = frameRate();
+  const width = Math.max(600, timelineDurationSeconds() * pxPerSecond() + 100);
+  tracksHost.style.overflowX = "auto";
+  tracksHost.style.overflowY = "hidden";
+  tracksHost.querySelectorAll(".vcut-track-lane, .vcut-playhead, .vcut-ruler-marker").forEach(node => node.remove());
+  labelsHost.querySelectorAll(".vcut-track-label").forEach(node => node.remove());
+
+  const ruler = $("ruler");
+  ruler.style.width = width + "px";
+  ruler.replaceChildren();
+  const seconds = Math.ceil(timelineDurationSeconds());
+  const step = zoom >= 150 ? 1 : zoom >= 75 ? 5 : 10;
+  for (let second = 0; second <= seconds; second += step) {
+    const mark = document.createElement("span");
+    mark.textContent = String(Math.floor(second / 60)).padStart(2, "0") + ":" + String(second % 60).padStart(2, "0");
+    mark.style.position = "absolute";
+    mark.style.left = (second * pxPerSecond()) + "px";
+    ruler.append(mark);
+  }
+  ruler.style.position = "relative";
+  ruler.style.minWidth = width + "px";
+
+  sequence.tracks.forEach(track => {
+    const label = document.createElement("div");
+    label.className = "vcut-track-label";
+    label.textContent = track.name;
+    label.title = track.type + (track.locked ? " · bloqueada" : "");
+    labelsHost.append(label);
+
+    const lane = document.createElement("div");
+    lane.className = "vcut-track-lane";
+    lane.dataset.trackId = track.id;
+    lane.dataset.trackType = track.type;
+    lane.style.width = width + "px";
+    lane.addEventListener("dragover", event => {
+      if (!track.locked && track.enabled !== false) event.preventDefault();
+    });
+    lane.addEventListener("drop", event => {
+      event.preventDefault();
+      let payload;
+      try { payload = JSON.parse(event.dataTransfer.getData("application/x-vanguard-clip")); } catch { return; }
+      if (!payload?.clipId || !payload?.trackId) return;
+      const startSeconds = Math.max(0, (event.clientX - lane.getBoundingClientRect().left + tracksHost.scrollLeft) / pxPerSecond());
+      const timelineStartFrame = Math.round(startSeconds * fps);
+      if (payload.trackId === track.id) {
+        execute({ type: "move-clip", trackId: track.id, clipId: payload.clipId, timelineStartFrame });
+      } else {
+        execute({ type: "move-clip-to-track", trackId: payload.trackId, targetTrackId: track.id, clipId: payload.clipId, timelineStartFrame });
+      }
+    });
+
+    track.clips.forEach(clip => {
+      const block = document.createElement("button");
+      block.type = "button";
+      block.className = "vcut-clip" + (selected?.clipId === clip.id ? " selected" : "");
+      block.draggable = !track.locked && track.enabled !== false;
+      block.dataset.clipId = clip.id;
+      block.style.left = (clip.timelineStartFrame / fps * pxPerSecond()) + "px";
+      block.style.width = Math.max(24, clip.durationFrames / fps * pxPerSecond()) + "px";
+      block.textContent = mediaName(state.project, clip);
+      block.title = mediaName(state.project, clip) + " · " + (clip.durationFrames / fps).toFixed(2) + " s";
+      block.addEventListener("click", event => {
+        event.stopPropagation();
+        selected = { trackId: track.id, clipId: clip.id };
+        render();
+      });
+      block.addEventListener("dblclick", () => {
+        if (video && video.duration) video.currentTime = clip.timelineStartFrame / fps;
+      });
+      block.addEventListener("dragstart", event => {
+        event.dataTransfer.setData("application/x-vanguard-clip", JSON.stringify({ trackId: track.id, clipId: clip.id }));
+        event.dataTransfer.effectAllowed = "move";
+      });
+      lane.append(block);
+    });
+    tracksHost.append(lane);
+  });
+
+  const playhead = document.createElement("div");
+  playhead.className = "vcut-playhead";
+  playhead.style.left = ((video?.currentTime || 0) * pxPerSecond()) + "px";
+  tracksHost.append(playhead);
+  updateHistoryButtons();
+}
+function addTrack(type) {
+  if (!history) return;
+  const sequence = activeSequence(history.state);
+  const sameType = sequence.tracks.filter(track => track.type === type).length;
+  const prefix = type === "video" ? "V" : type === "audio" ? "A" : type === "text" ? "T" : "G";
+  const trackId = makeId("track");
+  execute({ type: "add-track", trackType: type, trackId, name: prefix + (sameType + 1) });
+}
+function splitSelected() {
+  if (!history || !selected) return;
+  const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
+  if (!item) return;
+  const frame = Math.round((video?.currentTime || 0) * frameRate());
+  try {
+    history.execute({ type: "split-clip", trackId: item.track.id, clipId: item.clip.id, splitFrame: frame, newClipId: makeId("clip") });
+    render();
+    syncAutosave();
+  } catch (error) {
+    notify(error.message || "Coloca el cabezal dentro del clip para dividirlo.");
+  }
+}
+function undo() {
+  if (!history?.canUndo) return;
+  history.undo();
+  selected = null;
+  render();
+  syncAutosave();
+}
+function redo() {
+  if (!history?.canRedo) return;
+  history.redo();
+  selected = null;
+  render();
+  syncAutosave();
+}
+function setZoom(next) {
+  zoom = Math.max(25, Math.min(300, next));
+  $("zoomLabel").textContent = zoom + "%";
+  render();
+}
+function initializeFromAutosave() {
+  const project = currentProject();
+  if (project) initialize(project);
+}
+
+$("addVideoTrack")?.addEventListener("click", () => addTrack("video"));
+$("addAudioTrack")?.addEventListener("click", () => addTrack("audio"));
+$("addTextTrack")?.addEventListener("click", () => addTrack("text"));
+$("splitAtPlayhead")?.addEventListener("click", splitSelected);
+$("undoEdit")?.addEventListener("click", undo);
+$("redoEdit")?.addEventListener("click", redo);
+$("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
+$("zoomOut")?.addEventListener("click", () => setZoom(zoom - 25));
+video?.addEventListener("timeupdate", () => {
+  const playhead = tracksHost?.querySelector(".vcut-playhead");
+  if (playhead) playhead.style.left = ((video.currentTime || 0) * pxPerSecond()) + "px";
+});
+document.addEventListener("keydown", event => {
+  const target = event.target;
+  if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+    event.preventDefault();
+    event.shiftKey ? redo() : undo();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+    event.preventDefault();
+    redo();
+  } else if ((event.key === "Delete" || event.key === "Backspace") && selected && history) {
+    event.preventDefault();
+    execute({ type: "delete-clip", trackId: selected.trackId, clipId: selected.clipId });
+    selected = null;
+    render();
+  }
+});
+
+document.addEventListener("vanguard:autosave-ready", initializeFromAutosave);
+document.addEventListener("vanguard:media-ready", initializeFromAutosave);
+document.addEventListener("vanguard:project-loaded", event => initialize(event.detail?.project || currentProject()));
+if (globalThis.vanguardAutosave) initializeFromAutosave();
+if (video?.readyState >= 1) initializeFromAutosave();
