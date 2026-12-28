@@ -21,6 +21,7 @@ jobs:
           node --check www/app.js
           node --check www/src/platform/legacy-editor-autosave.mjs
           node --check www/src/platform/timeline-workspace.mjs
+          node --check www/src/platform/retiming-inspector.mjs
           node --check www/src/core/editor-state.mjs
           node --check www/src/core/timeline-snapping.mjs
           node --check www/src/core/editor-state.mjs
