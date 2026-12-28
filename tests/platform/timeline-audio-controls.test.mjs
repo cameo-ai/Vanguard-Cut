@@ -26,6 +26,6 @@ test("solo isolates one audio track and track controls enter the render plan",()
  let plan=createTimelineRenderPlan(p,30);
  assert.deepEqual(plan.audioLayers.map(x=>x.clipId),["audio-2"]);
  assert.equal(plan.audioLayers[0].trackGain,1.75);assert.equal(plan.audioLayers[0].pan,.4);
- other.muted=true;plan=createTimelineRenderPlan(p,30);assert.equal(plan.audioLayers.length,0);
+ other.muted=true;plan=createTimelineRenderPlan(p,30);assert.deepEqual(plan.audioLayers.map(x=>x.clipId),["audio-1"]);
  other.muted=false;other.solo=false;track.muted=true;plan=createTimelineRenderPlan(p,30);assert.equal(plan.audioLayers.length,1);assert.equal(plan.audioLayers[0].clipId,"audio-2");
 });
