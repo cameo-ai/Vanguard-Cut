@@ -458,3 +458,23 @@ test("linking refuses an existing group id and clips with mismatched ranges", ()
     { trackId: "video-track", clipId: "v1" }, { trackId: "audio-track", clipId: "a1" },
   ] }), /already belongs/);
 });
+
+test("sets clip retiming as a reversible editor command", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("retime-me") });
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 100, sourceFrame: 50 },
+  ];
+  history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "retime-me", timeRemap: curve });
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0].timeRemap, curve);
+  history.undo();
+  assert.equal("timeRemap" in history.state.project.sequences[0].tracks[0].clips[0], false);
+  history.redo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0].timeRemap, curve);
+  assert.throws(() => history.execute({
+    type: "set-clip-retiming", trackId: "video-track", clipId: "retime-me",
+    timeRemap: [{ timelineFrame: 0, sourceFrame: 0 }, { timelineFrame: 99, sourceFrame: 50 }],
+  }), /start at frame 0 and end at the clip duration/);
+});
