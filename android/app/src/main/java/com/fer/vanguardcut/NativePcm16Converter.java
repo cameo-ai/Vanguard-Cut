@@ -78,9 +78,9 @@ public final class NativePcm16Converter {
             ((source.get(offset + 2) & 0xff) << 16) |
             ((source.get(offset + 3) & 0xff) << 24);
         float value = Float.intBitsToFloat(bits);
-        if (Float.isNaN(value)) value = 0f;
-        else if (value >= 1f) value = 1f;
-        else if (value <= -1f) value = -1f;
-        return (short) Math.round(value * 32767f);
+        if (Float.isNaN(value)) return 0;
+        if (value >= 1f) return Short.MAX_VALUE;
+        if (value <= -1f) return Short.MIN_VALUE;
+        return (short) Math.round(value * (value < 0f ? 32768f : 32767f));
     }
 }
