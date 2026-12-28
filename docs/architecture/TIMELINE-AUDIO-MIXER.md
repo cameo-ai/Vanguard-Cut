@@ -38,3 +38,8 @@ This is a single-track output milestone only. It does not yet provide audio focu
 
 
 The single-track AudioTrack session now requests Android media audio focus before starting. Transient focus loss pauses the output and resumes only when focus returns (unless the user had independently paused); duck notifications lower output volume, and permanent focus loss interrupts the session. Focus is abandoned when playback completes, stops, or the session is released. Focus behavior still needs validation against real calls, navigation prompts, Bluetooth routing, and OEM-specific audio policies.
+
+
+## Native PCM16 mixing primitive (DSP groundwork)
+
+`NativePcmMixer` is an allocation-free Java mixing primitive that combines interleaved mono/stereo PCM16 source blocks into stereo output, with per-source gain, mono equal-power pan, stereo balance, and saturating accumulation. It is covered by Android JVM unit tests and is now included in the Android workflow. This is a DSP building block only: decoder sessions still output to their own AudioTrack, and the primitive is not yet connected to a shared multi-track scheduler or output ring buffer.
