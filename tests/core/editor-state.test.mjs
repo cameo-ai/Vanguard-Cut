@@ -179,12 +179,13 @@ test("ripple delete removes linked A/V companions and ripples both tracks atomic
   history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("video-next",30,10) });
   history.execute({ type: "insert-clip", trackId: "audio-track", clip: clip("audio-next",30,10) });
   history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "video-linked" });
-  const tracks = history.state.project.sequences[0].tracks;
+  let tracks = history.state.project.sequences[0].tracks;
   assert.equal(tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame,10);
   assert.equal(tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame,10);
   assert.equal(tracks.find(item => item.id === "video-track").clips.some(item=>item.id==="video-linked"),false);
   assert.equal(tracks.find(item => item.id === "audio-track").clips.some(item=>item.id==="audio-linked"),false);
   history.undo();
+  tracks = history.state.project.sequences[0].tracks;
   assert.equal(tracks.find(item => item.id === "audio-track").clips.some(item=>item.id==="audio-linked"),true);
 });
 
@@ -192,10 +193,10 @@ test("ripple delete refuses to modify linked locked or disabled tracks", () => {
   const { state } = fixture();
   const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
   audio.id = "audio-track";
-  audio.locked = true;
   const history = new EditorHistory(state);
   history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-linked",0,20), linkedGroupId:"pair" } });
   history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-linked",0,20), linkedGroupId:"pair" } });
+  audio.locked = true;
   assert.throws(() => history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "video-linked" }), /locked/);
   assert.equal(history.state.project.sequences[0].tracks.find(item=>item.id==="video-track").clips.length,1);
 });
@@ -208,7 +209,7 @@ test("roll edit moves the cut while preserving the total occupied duration", () 
   history.execute({ type: "roll-edit", trackId: "video-track", leftClipId:"left", rightClipId:"right", deltaFrames:10 });
   const clips=history.state.project.sequences[0].tracks[0].clips;
   assert.deepEqual(clips.map(item=>[item.id,item.timelineStartFrame,item.durationFrames,item.sourceOutFrame,item.sourceInFrame]),[
-    ["left",0,60,60,0],["right",60,40,0,10]
+    ["left",0,60,60,0],["right",60,40,50,10]
   ]);
   history.undo();
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips.map(item=>[item.id,item.timelineStartFrame,item.durationFrames]),[["left",0,50],["right",50,50]]);
