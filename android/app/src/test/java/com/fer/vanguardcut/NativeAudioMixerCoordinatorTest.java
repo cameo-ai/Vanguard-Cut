@@ -14,7 +14,7 @@ import static org.junit.Assert.*;
 
 public class NativeAudioMixerCoordinatorTest {
     private static final class FakePcmOutput implements NativeAudioMixerOutput.PcmOutput {
-        final CountDownLatch wrote = new CountDownLatch(2);
+        final CountDownLatch wrote = new CountDownLatch(1);
         final List<Short> samples = new ArrayList<>();
 
         @Override public void play() {}
