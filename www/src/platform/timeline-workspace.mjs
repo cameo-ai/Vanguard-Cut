@@ -236,10 +236,13 @@ function render() {
         const ref = { trackId: track.id, clipId: clip.id };
         if (event.shiftKey) {
           const index = selectedClips.findIndex(item => item.clipId === clip.id);
-          if (index >= 0) selectedClips.splice(index, 1);
-          else selectedClips.push(ref);
-          if (selected?.clipId === clip.id && index >= 0) selected = selectedClips[selectedClips.length - 1] || null;
-          else selected = ref;
+          if (index >= 0) {
+            selectedClips.splice(index, 1);
+            if (selected?.clipId === clip.id) selected = selectedClips[selectedClips.length - 1] || null;
+          } else {
+            selectedClips.push(ref);
+            selected = ref;
+          }
         } else {
           selected = ref;
           selectedClips = [ref];
@@ -459,6 +462,7 @@ function redo() {
   if (!history?.canRedo) return;
   history.redo();
   selected = null;
+  selectedClips = [];
   render();
   syncAutosave();
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
