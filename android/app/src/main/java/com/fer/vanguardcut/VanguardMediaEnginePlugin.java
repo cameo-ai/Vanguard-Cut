@@ -6,6 +6,13 @@ import android.content.Intent;
 import android.media.MediaMetadataRetriever;
 import android.util.Base64;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodec;
+import android.media.AudioFormat;
+import android.os.Bundle;
+import java.nio.ByteBuffer;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -33,6 +40,124 @@ import java.util.Locale;
 
 @CapacitorPlugin(name = "VanguardMediaEngine")
 public class VanguardMediaEnginePlugin extends Plugin {
+
+    private final Map<String, AudioDecoderSession> audioDecoderSessions = new ConcurrentHashMap<>();
+
+    private static final class AudioDecoderSession {
+        final MediaExtractor extractor;
+        final MediaCodec codec;
+        final String mimeType;
+        final int trackIndex;
+        int sampleRate;
+        int channelCount;
+        int pcmEncoding = AudioFormat.ENCODING_PCM_16BIT;
+        boolean inputEos;
+        boolean outputEos;
+
+        AudioDecoderSession(MediaExtractor extractor, MediaCodec codec, String mimeType,
+                            int trackIndex, int sampleRate, int channelCount) {
+            this.extractor = extractor;
+            this.codec = codec;
+            this.mimeType = mimeType;
+            this.trackIndex = trackIndex;
+            this.sampleRate = sampleRate;
+            this.channelCount = channelCount;
+        }
+
+        synchronized JSObject readChunk(int maxBytes) {
+            JSObject result = new JSObject();
+            if (outputEos) {
+                result.put("dataBase64", "");
+                result.put("eos", true);
+                result.put("pending", false);
+                return result;
+            }
+
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            for (int attempt = 0; attempt < 4; attempt++) {
+                if (!inputEos) {
+                    int inputIndex = codec.dequeueInputBuffer(10000);
+                    if (inputIndex >= 0) {
+                        ByteBuffer input = codec.getInputBuffer(inputIndex);
+                        if (input == null) throw new IllegalStateException("Decoder input buffer is unavailable.");
+                        input.clear();
+                        int sampleSize = extractor.readSampleData(input, 0);
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputEos = true;
+                        } else {
+                            long presentationTimeUs = extractor.getSampleTime();
+                            codec.queueInputBuffer(inputIndex, 0, sampleSize, Math.max(0L, presentationTimeUs), 0);
+                            extractor.advance();
+                        }
+                    }
+                }
+
+                int outputIndex = codec.dequeueOutputBuffer(info, 10000);
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat outputFormat = codec.getOutputFormat();
+                    if (outputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRate = outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    }
+                    if (outputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        channelCount = outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        pcmEncoding = outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING);
+                    }
+                    continue;
+                }
+                if (outputIndex >= 0) {
+                    try {
+                        ByteBuffer output = codec.getOutputBuffer(outputIndex);
+                        byte[] bytes = new byte[info.size];
+                        if (output != null && info.size > 0) {
+                            if (info.size > maxBytes) {
+                                throw new IllegalStateException("Decoded PCM block exceeds the requested transfer limit.");
+                            }
+                            output.position(info.offset);
+                            output.limit(info.offset + info.size);
+                            output.get(bytes);
+                        }
+                        outputEos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                        result.put("dataBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                        result.put("presentationTimeUs", info.presentationTimeUs);
+                        result.put("sampleRate", sampleRate);
+                        result.put("channelCount", channelCount);
+                        result.put("pcmEncoding", pcmEncoding);
+                        result.put("eos", outputEos);
+                        result.put("pending", false);
+                        return result;
+                    } finally {
+                        codec.releaseOutputBuffer(outputIndex, false);
+                    }
+                }
+                if (outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break;
+            }
+
+            result.put("dataBase64", "");
+            result.put("eos", outputEos);
+            result.put("pending", !outputEos);
+            result.put("sampleRate", sampleRate);
+            result.put("channelCount", channelCount);
+            result.put("pcmEncoding", pcmEncoding);
+            return result;
+        }
+
+        synchronized void seekTo(long timeUs) {
+            extractor.seekTo(timeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            codec.flush();
+            inputEos = false;
+            outputEos = false;
+        }
+
+        synchronized void release() {
+            try { codec.stop(); } catch (RuntimeException ignored) {}
+            try { codec.release(); } catch (RuntimeException ignored) {}
+            try { extractor.release(); } catch (RuntimeException ignored) {}
+        }
+    }
 
     @PluginMethod
     public void pickMedia(PluginCall call) {
@@ -204,6 +329,149 @@ public class VanguardMediaEnginePlugin extends Plugin {
         result.put("videoEncoders", videoEncoders);
         result.put("audioDecoders", audioDecoders);
         result.put("audioEncoders", audioEncoders);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openAudioDecoder(PluginCall call) {
+        String source = call.getString("uri");
+        Integer requestedTrack = call.getInt("trackIndex");
+        if (source == null || source.trim().isEmpty()) {
+            call.reject("A content:// or file:// audio URI is required.");
+            return;
+        }
+        Uri uri = Uri.parse(source);
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme))) {
+            call.reject("Only app-accessible content:// and file:// media URIs are supported.");
+            return;
+        }
+        getBridge().execute(() -> {
+            MediaExtractor extractor = new MediaExtractor();
+            MediaCodec codec = null;
+            try {
+                if ("content".equalsIgnoreCase(scheme)) {
+                    extractor.setDataSource(getContext(), uri, null);
+                } else {
+                    String path = uri.getPath();
+                    if (path == null || path.isEmpty()) throw new IOException("The file URI does not contain a path.");
+                    extractor.setDataSource(path);
+                }
+                int selectedTrack = -1;
+                MediaFormat selectedFormat = null;
+                for (int i = 0; i < extractor.getTrackCount(); i++) {
+                    MediaFormat format = extractor.getTrackFormat(i);
+                    String mime = format.containsKey(MediaFormat.KEY_MIME) ? format.getString(MediaFormat.KEY_MIME) : "";
+                    if (mime != null && mime.startsWith("audio/") &&
+                        (requestedTrack == null || requestedTrack == i)) {
+                        selectedTrack = i;
+                        selectedFormat = format;
+                        break;
+                    }
+                }
+                if (selectedTrack < 0 || selectedFormat == null) {
+                    throw new IllegalArgumentException("The selected source does not contain the requested audio track.");
+                }
+                String mime = selectedFormat.getString(MediaFormat.KEY_MIME);
+                int sampleRate = selectedFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? selectedFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 0;
+                int channelCount = selectedFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                    ? selectedFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 0;
+                extractor.selectTrack(selectedTrack);
+                codec = MediaCodec.createDecoderByType(mime);
+                codec.configure(selectedFormat, null, null, 0);
+                codec.start();
+                AudioDecoderSession session = new AudioDecoderSession(
+                    extractor, codec, mime, selectedTrack, sampleRate, channelCount
+                );
+                String sessionId = UUID.randomUUID().toString();
+                audioDecoderSessions.put(sessionId, session);
+                JSObject result = new JSObject();
+                result.put("sessionId", sessionId);
+                result.put("trackIndex", selectedTrack);
+                result.put("mimeType", mime);
+                result.put("sampleRate", sampleRate);
+                result.put("channelCount", channelCount);
+                result.put("durationUs", selectedFormat.containsKey(MediaFormat.KEY_DURATION)
+                    ? selectedFormat.getLong(MediaFormat.KEY_DURATION) : 0L);
+                call.resolve(result);
+                codec = null;
+                extractor = null;
+            } catch (Exception error) {
+                call.reject("Android could not open the audio decoder session: " + error.getMessage(), error);
+            } finally {
+                if (codec != null) {
+                    try { codec.release(); } catch (RuntimeException ignored) {}
+                }
+                if (extractor != null) {
+                    try { extractor.release(); } catch (RuntimeException ignored) {}
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void readAudioPcmChunk(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        Integer requestedMaxBytes = call.getInt("maxBytes");
+        int maxBytes = requestedMaxBytes == null ? 65536 : requestedMaxBytes;
+        if (sessionId == null || sessionId.trim().isEmpty() || maxBytes < 1024 || maxBytes > 262144) {
+            call.reject("A valid decoder session ID and maxBytes between 1024 and 262144 are required.");
+            return;
+        }
+        AudioDecoderSession session = audioDecoderSessions.get(sessionId);
+        if (session == null) {
+            call.reject("The Android audio decoder session does not exist or has been closed.");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                call.resolve(session.readChunk(maxBytes));
+            } catch (Exception error) {
+                call.reject("Android audio decoding failed: " + error.getMessage(), error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void seekAudioDecoder(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        Long timeUs = call.getLong("timeUs");
+        if (sessionId == null || sessionId.trim().isEmpty() || timeUs == null || timeUs < 0L) {
+            call.reject("A decoder session ID and non-negative timeUs are required.");
+            return;
+        }
+        AudioDecoderSession session = audioDecoderSessions.get(sessionId);
+        if (session == null) {
+            call.reject("The Android audio decoder session does not exist or has been closed.");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                session.seekTo(timeUs);
+                JSObject result = new JSObject();
+                result.put("sessionId", sessionId);
+                result.put("timeUs", timeUs);
+                result.put("flushed", true);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Android audio decoder seek failed: " + error.getMessage(), error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void closeAudioDecoder(PluginCall call) {
+        String sessionId = call.getString("sessionId");
+        if (sessionId == null || sessionId.trim().isEmpty()) {
+            call.reject("A decoder session ID is required.");
+            return;
+        }
+        AudioDecoderSession session = audioDecoderSessions.remove(sessionId);
+        if (session != null) session.release();
+        JSObject result = new JSObject();
+        result.put("sessionId", sessionId);
+        result.put("closed", true);
         call.resolve(result);
     }
 
