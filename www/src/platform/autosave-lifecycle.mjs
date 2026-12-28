@@ -20,9 +20,14 @@ export function bindAutosaveLifecycle({
   const onPageHide = () => { void flush('page-hide'); };
   const onBeforeUnload = () => { void flush('before-unload'); };
   const onDesktopClose = async () => {
-    try { await coordinator.flush({ reason: 'desktop-window-close' }); }
-    catch (error) { try { onError(error, 'desktop-window-close'); } catch {} }
-    finally { desktopBridge?.confirmFlushComplete?.(); }
+    try {
+      await coordinator.flush({ reason: 'desktop-window-close' });
+      desktopBridge?.confirmFlushComplete?.();
+    } catch (error) {
+      try { onError(error, 'desktop-window-close'); } catch {}
+      // Do not acknowledge a failed flush. Electron retains its bounded
+      // shutdown timeout as the final escape hatch if persistence cannot recover.
+    }
   };
   documentRef?.addEventListener?.('visibilitychange', onVisibility);
   windowRef?.addEventListener?.('pagehide', onPageHide);
