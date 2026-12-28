@@ -34,7 +34,8 @@ public final class NativeAudioMixerOutput {
             throw new IllegalArgumentException("Output sample rate must be between 8 and 192 kHz.");
         }
         if (trackCount < 1 || trackCount > 64 || queueCapacityFrames <= 0 ||
-            blockFrames <= 0 || blockFrames > queueCapacityFrames) {
+            queueCapacityFrames > NativePcmRingBuffer.MAX_CAPACITY_FRAMES ||
+            blockFrames <= 0 || blockFrames > 8192 || blockFrames > queueCapacityFrames) {
             throw new IllegalArgumentException("Track count, queue capacity, or block size is invalid.");
         }
         if (output == null) throw new IllegalArgumentException("PCM output must not be null.");
