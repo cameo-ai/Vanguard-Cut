@@ -52,7 +52,9 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [ ] Track deletion/reordering UI, snapping, ripple/roll edits, markers and richer track controls.
 - [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
 - [x] Add a Canvas 2D compositor adapter for ordered video layers, basic color filters and text overlays (decoder injection remains external).
-- [ ] Connect a multi-source browser/native decoder and frame cache to the compositor.
+- [x] Add a browser media registry for runtime File/Blob sources and object URL lifecycle (project files retain metadata/hash only).
+- [x] Add a multi-source HTMLVideoElement decoder with per-source seek serialization, cancellation/timeout handling, and a bounded LRU frame cache.
+- [x] Bridge asynchronous browser frame resolution into the Canvas compositor; visible preview integration remains pending.
 - [ ] Add a synchronized audio mixer and integrate the render plan into the visible preview.
 - [ ] Audio waveforms, snapping, ripple/roll edits, markers and richer track controls.
 
