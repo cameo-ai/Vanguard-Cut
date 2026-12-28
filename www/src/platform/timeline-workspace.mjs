@@ -268,7 +268,7 @@ function toggleAudioBezier() {
 function setAutomationKeyframe() {
   const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
   const frame=currentAudioClipOffset(item),gain=[...(item.clip.automationGain||[])],pan=[...(item.clip.automationPan||[])];
-  const upsert=(points,value)=>{const index=points.findIndex(point=>point.frame===frame);if(index>=0)points[index]={frame,value};else points.push({frame,value});points.sort((a,b)=>a.frame-b.frame);return points;};
+  const upsert=(points,value)=>{const index=points.findIndex(point=>point.frame===frame);if(index>=0)points[index]={...points[index],frame,value};else points.push({frame,value});points.sort((a,b)=>a.frame-b.frame);return points;};
   execute({type:"set-audio-automation",trackId:item.track.id,clipId:item.clip.id,automationGain:upsert(gain,Number($("audioAutomationGain").value)/100),automationPan:upsert(pan,Number($("audioAutomationPan").value)/100)});
 }
 function removeAutomationKeyframe() {
