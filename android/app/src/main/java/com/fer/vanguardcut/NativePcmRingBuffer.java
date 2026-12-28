@@ -6,6 +6,7 @@ package com.fer.vanguardcut;
  * must apply backpressure and retry rather than growing the queue.
  */
 public final class NativePcmRingBuffer {
+    public static final int MAX_CAPACITY_FRAMES = 131072;
     private final short[] samples;
     private final int capacityFrames;
     private int readFrame;
@@ -14,7 +15,7 @@ public final class NativePcmRingBuffer {
     private boolean closed;
 
     public NativePcmRingBuffer(int capacityFrames) {
-        if (capacityFrames <= 0 || capacityFrames > Integer.MAX_VALUE / 2) {
+        if (capacityFrames <= 0 || capacityFrames > MAX_CAPACITY_FRAMES) {
             throw new IllegalArgumentException("Ring buffer capacity must be a positive, bounded frame count.");
         }
         this.capacityFrames = capacityFrames;
