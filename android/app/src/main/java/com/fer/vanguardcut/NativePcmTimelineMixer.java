@@ -22,7 +22,7 @@ public final class NativePcmTimelineMixer {
             sources.length != gains.length || sources.length != pans.length) {
             throw new IllegalArgumentException("Each timeline source requires a queue, gain, and pan value.");
         }
-        if (maxBlockFrames <= 0 || maxBlockFrames > Integer.MAX_VALUE / 2) {
+        if (sources.length > 64 || maxBlockFrames <= 0 || maxBlockFrames > 8192) {
             throw new IllegalArgumentException("Maximum block size must be a positive, bounded frame count.");
         }
         this.sources = sources.clone();
