@@ -5,7 +5,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   if (!Number.isFinite(startLeadSeconds) || startLeadSeconds < 0) throw new RangeError("startLeadSeconds must be non-negative.");
   if (!Number.isFinite(driftToleranceSeconds) || driftToleranceSeconds <= 0) throw new RangeError("driftToleranceSeconds must be positive.");
   let context=null, playing=false, disposed=false, latestPlan=null;
-  const buffers=new Map(), active=new Map(), starting=new Set();
+  const buffers=new Map(), active=new Map(), starting=new Set(), waveforms=new Map();
   function assertActive(){if(disposed)throw new Error("Audio mixer has been disposed.");}
   function ctx(){assertActive();if(!context)context=new AudioContextCtor();return context;}
   async function decode(id){
@@ -36,9 +36,19 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     }
     for(const [id,layer] of wanted)if(!active.has(id)&&!starting.has(id))void start(layer);
   }
+  async function getWaveform(mediaId,bars=96) {
+    assertActive();
+    if(!Number.isSafeInteger(bars)||bars<8||bars>512)throw new RangeError("Waveform bars must be between 8 and 512.");
+    const key=mediaId+":"+bars;if(waveforms.has(key))return waveforms.get(key);
+    const task=(async()=>{const buffer=await decode(mediaId);if(!buffer)return null;const peaks=new Array(bars).fill(0),channels=buffer.numberOfChannels||1,length=buffer.length||0;
+      for(let i=0;i<bars;i++){const from=Math.floor(i*length/bars),to=Math.max(from+1,Math.floor((i+1)*length/bars));let peak=0;
+        for(let c=0;c<channels;c++){const data=buffer.getChannelData(c);for(let j=from;j<Math.min(to,length);j++)peak=Math.max(peak,Math.abs(data[j]||0));}
+        peaks[i]=Math.round(Math.min(1,peak)*1000)/1000;}return peaks;})();
+    waveforms.set(key,task);try{return await task;}catch(error){waveforms.delete(key);throw error;}
+  }
   async function play(){assertActive();playing=true;await ctx().resume();reconcile();}
   function pause(){if(disposed)return;playing=false;stopAll();}
   function update(plan){assertActive();latestPlan=plan;reconcile();}
-  async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
-  return {play,pause,update,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,playing,contextState:context?.state||"uninitialized"}),dispose};
+  async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
+  return {play,pause,update,getWaveform,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,playing,contextState:context?.state||"uninitialized"}),dispose};
 }

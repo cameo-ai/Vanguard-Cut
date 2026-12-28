@@ -116,6 +116,7 @@ function disposeEngine() {
   decoder?.dispose();
   decoder = null;
   audioMixer?.dispose();
+  if (globalThis.vanguardAudioMixer === audioMixer) delete globalThis.vanguardAudioMixer;
   audioMixer = null;
   latestPlan = null;
   rendering = false;
@@ -147,6 +148,7 @@ function initialize(project) {
     if (!registry) return;
     decoder = createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 });
     audioMixer = createBrowserAudioMixer({ registry, onError: error => { const toast=$("toast"); if(toast){toast.textContent="No se pudo reproducir una capa de audio: "+(error?.message||"formato no compatible");toast.classList.add("show");} } });
+    globalThis.vanguardAudioMixer = audioMixer;
     projectId = project.id;
     controller = new TimelinePlaybackController({
       project, sequenceId: sequence.id,

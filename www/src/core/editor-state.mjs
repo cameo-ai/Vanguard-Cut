@@ -126,6 +126,20 @@ export function applyEditorCommand(state, command) {
       inverse = { ...command, timelineStartFrame: previous };
       break;
     }
+    case "set-audio-clip": {
+      assertEditableTrack(track);
+      if (track.type !== "audio") throw new TypeError("Audio settings require an audio track.");
+      const clip = findClipInTrack(track, command.clipId);
+      const previous = { gain: clip.gain ?? 1, fadeInSeconds: clip.fadeInSeconds ?? 0, fadeOutSeconds: clip.fadeOutSeconds ?? 0 };
+      const gain = command.gain == null ? previous.gain : command.gain;
+      const fadeInSeconds = command.fadeInSeconds == null ? previous.fadeInSeconds : command.fadeInSeconds;
+      const fadeOutSeconds = command.fadeOutSeconds == null ? previous.fadeOutSeconds : command.fadeOutSeconds;
+      if (!Number.isFinite(gain) || gain < 0 || gain > 4) throw new RangeError("Audio gain must be between 0 and 4.");
+      if (!Number.isFinite(fadeInSeconds) || fadeInSeconds < 0 || !Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) throw new RangeError("Audio fades must be non-negative finite numbers.");
+      clip.gain = gain; clip.fadeInSeconds = fadeInSeconds; clip.fadeOutSeconds = fadeOutSeconds;
+      inverse = { type: "set-audio-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, ...previous };
+      break;
+    }
     case "trim-clip": {
       assertEditableTrack(track);
       const clip = findClipInTrack(track, command.clipId);

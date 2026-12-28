@@ -33,3 +33,13 @@
   background:#080b11;
 }
 #videoFrame .vcut-multipista-canvas[hidden] { display:none!important; }
+
+.vcut-clip.vcut-audio-clip{background:#176c50;border-color:#29956e;padding:2px 5px;display:block}
+.vcut-audio-waveform{position:absolute;left:4px;bottom:1px;width:calc(100% - 8px);height:26px;opacity:.92;pointer-events:none}
+.audio-clip-controls{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:16px;padding:13px 15px;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.audio-controls-heading{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+.audio-controls-heading span{font-size:10px;color:var(--muted)}
+.audio-clip-controls label{font-size:10px;color:var(--muted)}
+.audio-clip-controls output{float:right;color:var(--text)}
+.audio-clip-controls input{display:block;margin-top:8px}
+@media(max-width:650px){.audio-clip-controls{grid-template-columns:1fr;gap:12px}}

@@ -52,7 +52,7 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
       } else if (track.type === "audio" && track.muted !== true && clip.muted !== true) {
         audioLayers.push({
           ...base,
-          gain: Number.isFinite(clip.gain) ? clip.gain : 1,
+          gain: audioEnvelopeGain(clip, offsetFrames, rate),
           remainingDurationSeconds: framesToSeconds(clip.durationFrames - offsetFrames, rate),
           clipDurationSeconds: framesToSeconds(clip.durationFrames, rate),
           source: clip.source ?? null,
@@ -92,6 +92,14 @@ export function getSequenceFrameBounds(project, sequenceId = project?.sequences?
   return { startFrame: 0, endFrame };
 }
 
+function audioEnvelopeGain(clip, offsetFrames, rate) {
+  const base = Number.isFinite(clip.gain) ? Math.max(0, Math.min(4, clip.gain)) : 1;
+  const elapsed = framesToSeconds(offsetFrames, rate), duration = framesToSeconds(clip.durationFrames, rate);
+  const fadeIn = Math.max(0, Number(clip.fadeInSeconds) || 0), fadeOut = Math.max(0, Number(clip.fadeOutSeconds) || 0);
+  const inGain = fadeIn > 0 ? Math.min(1, elapsed / fadeIn) : 1;
+  const outGain = fadeOut > 0 ? Math.min(1, Math.max(0, duration - elapsed) / fadeOut) : 1;
+  return base * Math.min(inGain, outGain);
+}
 function assertProject(project) {
   if (!project || !project.settings?.frameRate || !Array.isArray(project.sequences)) {
     throw new TypeError("A project with a frame rate and sequences is required.");

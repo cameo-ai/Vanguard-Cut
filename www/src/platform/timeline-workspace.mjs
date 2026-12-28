@@ -10,6 +10,8 @@ let history = null;
 let selected = null;
 let zoom = 100;
 let nextTrackNumber = 2;
+let audioInspectorUpdating = false;
+const waveformJobs = new Set();
 let initializedProjectId = null;
 
 function makeId(prefix) {
@@ -154,6 +156,7 @@ function render() {
         event.stopPropagation();
         selected = { trackId: track.id, clipId: clip.id };
         render();
+        updateAudioInspector();
       });
       block.addEventListener("dblclick", () => {
         if (video && video.duration) video.currentTime = clip.timelineStartFrame / fps;
@@ -162,6 +165,24 @@ function render() {
         event.dataTransfer.setData("application/x-vanguard-clip", JSON.stringify({ trackId: track.id, clipId: clip.id }));
         event.dataTransfer.effectAllowed = "move";
       });
+      if (track.type === "audio") {
+        block.classList.add("vcut-audio-clip");
+        const waveform = document.createElement("canvas");
+        waveform.className = "vcut-audio-waveform";
+        waveform.width = Math.max(24, Math.round(clip.durationFrames / fps * pxPerSecond()));
+        waveform.height = 28; waveform.setAttribute("aria-hidden", "true"); block.append(waveform);
+        const mixer = globalThis.vanguardAudioMixer, jobKey = clip.id + ":" + (clip.mediaId || "");
+        if (mixer?.getWaveform && !waveformJobs.has(jobKey)) {
+          waveformJobs.add(jobKey);
+          mixer.getWaveform(clip.mediaId, 96).then(peaks => {
+            if (!peaks) return;
+            const ctx = waveform.getContext("2d"), mid = waveform.height / 2;
+            ctx.fillStyle = "rgba(224,255,242,.82)";
+            const gap = 1, barWidth = Math.max(1, waveform.width / peaks.length - gap);
+            peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(waveform.height-4));ctx.fillRect(index*(waveform.width/peaks.length),mid-h/2,barWidth,h);});
+          }).catch(()=>{}).finally(()=>waveformJobs.delete(jobKey));
+        }
+      }
       lane.append(block);
     });
     tracksHost.append(lane);
@@ -172,6 +193,25 @@ function render() {
   playhead.style.left = ((video?.currentTime || 0) * pxPerSecond()) + "px";
   tracksHost.append(playhead);
   updateHistoryButtons();
+  updateAudioInspector();
+}
+function selectedAudioClip() {
+  if(!history||!selected)return null;
+  const track=activeSequence(history.state).tracks.find(x=>x.id===selected.trackId);
+  const clip=track?.clips.find(x=>x.id===selected.clipId);
+  return track?.type==="audio"&&clip?{track,clip}:null;
+}
+function updateAudioInspector() {
+  const panel=$("audioClipControls"),item=selectedAudioClip();if(!panel)return;panel.hidden=!item;if(!item)return;
+  audioInspectorUpdating=true;const clip=item.clip;
+  $("audioGain").value=Math.round((Number.isFinite(clip.gain)?clip.gain:1)*100);$("audioGainOut").textContent=$("audioGain").value+"%";
+  $("audioFadeIn").value=Number(clip.fadeInSeconds)||0;$("audioFadeInOut").textContent=(Number(clip.fadeInSeconds)||0).toFixed(1)+" s";
+  $("audioFadeOut").value=Number(clip.fadeOutSeconds)||0;$("audioFadeOutOut").textContent=(Number(clip.fadeOutSeconds)||0).toFixed(1)+" s";
+  audioInspectorUpdating=false;
+}
+function commitAudioSettings() {
+  if(audioInspectorUpdating||!history)return;const item=selectedAudioClip();if(!item||item.track.locked||item.track.enabled===false)return;
+  execute({type:"set-audio-clip",trackId:item.track.id,clipId:item.clip.id,gain:Number($("audioGain").value)/100,fadeInSeconds:Number($("audioFadeIn").value),fadeOutSeconds:Number($("audioFadeOut").value)});
 }
 function addTrack(type) {
   if (!history) return;
@@ -232,6 +272,10 @@ $("splitAtPlayhead")?.addEventListener("click", splitSelected);
 $("undoEdit")?.addEventListener("click", undo);
 $("redoEdit")?.addEventListener("click", redo);
 $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
+["audioGain","audioFadeIn","audioFadeOut"].forEach(id=>$(id)?.addEventListener("input",()=>{
+ const suffix=id==="audioGain"?"%":" s",output=id==="audioGain"?$("audioGainOut"):id==="audioFadeIn"?$("audioFadeInOut"):$("audioFadeOutOut");
+ if(output)output.textContent=(id==="audioGain"?$(id).value:Number($(id).value).toFixed(1))+suffix;commitAudioSettings();
+}));
 $("zoomOut")?.addEventListener("click", () => setZoom(zoom - 25));
 video?.addEventListener("timeupdate", () => {
   const playhead = tracksHost?.querySelector(".vcut-playhead");
