@@ -36,7 +36,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add initial .vcut Save As/Open workflows for Electron, Android app-private storage, and browser download fallback.
 - [x] Add Android recent-project browser for app-private `.vcut` files, with validated open.
 - [x] Add startup recovery preview with explicit restore or keep-current-session choice.
-- [ ] Add media relinking UI and a safe keep-both workflow for recovery candidates.
+- [x] Add explicit video relinking control when a project is opened; persist the relink state in the project snapshot.
+- [ ] Add a safe keep-both workflow for recovery candidates.
 - [ ] Complete shared adapter contract tests and verify on Windows and Android devices.
 
 ## Stage 4 — Multi-track timeline and preview
