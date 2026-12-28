@@ -344,7 +344,9 @@ export function applyEditorCommand(state, command) {
         clip.timelineStartFrame += startOffset;
         clip.durationFrames = endOffset - startOffset;
         clip.sourceInFrame = sourceInFrame;
-        clip.sourceOutFrame = sourceOutFrame;
+        // Timeline trims are frame-quantized; keep the source bound inclusive of
+        // the retained endpoint when a variable-speed curve crosses between frames.
+        clip.sourceOutFrame = Math.max(sourceOutFrame, Math.ceil(evaluateClipSourceFrame(clip, endOffset)));
         clip.timeRemap = points;
         const errors = validateClipTimeRemap(clip);
         if (errors.length) throw new RangeError(errors.join(" "));
