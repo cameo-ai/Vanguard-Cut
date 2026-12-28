@@ -91,6 +91,30 @@ public class NativeAudioMixerCoordinatorTest {
     }
 
     @Test
+    public void mapsMediaCodecPresentationTimestampIntoSharedTimelineFrames() throws Exception {
+        FakePcmOutput fake = new FakePcmOutput();
+        NativeAudioMixerCoordinator coordinator = new NativeAudioMixerCoordinator(
+            48000, 1, 4, 2, fake
+        );
+        short[] scratch = new short[2];
+        try {
+            ByteBuffer pcm = ByteBuffer.wrap(new byte[] {0x34, 0x12});
+            assertEquals(1, coordinator.enqueueDecodedPcmAtTimestamp(
+                0, 1_000_021L, 1_000_000L, 0L,
+                pcm, 0, 2, 48000, 1, AudioFormat.ENCODING_PCM_16BIT,
+                scratch, 0, 1
+            ));
+
+            coordinator.start();
+            assertTrue("timestamp-aligned PCM was not written", fake.wrote.await(2, TimeUnit.SECONDS));
+            assertArrayEquals("one frame of timeline silence must precede the decoded frame",
+                new short[] {0, 0, 0x1234, 0x1234}, fake.snapshot());
+        } finally {
+            coordinator.release();
+        }
+    }
+
+    @Test
     public void rejectsSampleRateMismatchUntilResamplingIsAvailable() {
         FakePcmOutput fake = new FakePcmOutput();
         NativeAudioMixerCoordinator coordinator = new NativeAudioMixerCoordinator(
