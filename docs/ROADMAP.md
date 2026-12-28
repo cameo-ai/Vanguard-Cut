@@ -50,7 +50,9 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add-track controls, zoom, playhead-based split for source-ranged clips, keyboard delete and Undo/Redo.
 - [x] Persist timeline command results through the versioned project autosave path.
 - [ ] Track deletion/reordering UI, snapping, ripple/roll edits, markers and richer track controls.
-- [ ] Frame-accurate preview scheduling, audio waveforms and compositing.
+- [x] Platform-neutral frame evaluator and rational playback clock with injected scheduler.
+- [ ] Connect a browser/native renderer for multi-source video decoding, audio mixing and compositing.
+- [ ] Audio waveforms, snapping, ripple/roll edits, markers and richer track controls.
 
 ## Stage 5 — Native platform engines
 
