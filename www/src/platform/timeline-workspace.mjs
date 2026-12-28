@@ -49,6 +49,9 @@ function updateHistoryButtons() {
   $("undoEdit").disabled = !history?.canUndo;
   $("redoEdit").disabled = !history?.canRedo;
   $("splitAtPlayhead").disabled = !selected;
+  $("addVideoTrack").disabled = !history;
+  $("addAudioTrack").disabled = !history;
+  $("addTextTrack").disabled = !history;
 }
 function execute(command) {
   if (!history) return;
@@ -126,7 +129,7 @@ function render() {
       let payload;
       try { payload = JSON.parse(event.dataTransfer.getData("application/x-vanguard-clip")); } catch { return; }
       if (!payload?.clipId || !payload?.trackId) return;
-      const startSeconds = Math.max(0, (event.clientX - lane.getBoundingClientRect().left + tracksHost.scrollLeft) / pxPerSecond());
+      const startSeconds = Math.max(0, (event.clientX - lane.getBoundingClientRect().left) / pxPerSecond());
       const timelineStartFrame = Math.round(startSeconds * fps);
       if (payload.trackId === track.id) {
         execute({ type: "move-clip", trackId: track.id, clipId: payload.clipId, timelineStartFrame });
