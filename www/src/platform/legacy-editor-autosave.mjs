@@ -240,12 +240,44 @@ export async function connectLegacyEditorAutosave({
       const relinkButton = element('relinkMediaBtn');
       if (relinkButton) relinkButton.hidden = true;
       onStatus(expected && matches ? 'Identidad del vídeo verificada · guardando' : expected ? 'Vídeo reemplazado · nueva identidad guardada' : 'Vídeo importado · huella SHA-256 guardada');
-      if (projectOverride?.media?.[0]) {
-        projectOverride.media[0].name = currentMedia.name;
-        projectOverride.media[0].mimeType = currentMedia.type || 'video/*';
-        projectOverride.media[0].size = currentMedia.size;
-        projectOverride.media[0].lastModified = currentMedia.lastModified;
-        projectOverride.media[0].source = { ...projectOverride.media[0].source, sha256, needsRelink: false };
+      if (projectOverride) {
+        let mediaRecord = projectOverride.media[0];
+        if (!mediaRecord) {
+          mediaRecord = {
+            id: 'media-' + projectOverride.id,
+            name: currentMedia.name,
+            mimeType: currentMedia.type || 'video/*',
+            size: currentMedia.size,
+            lastModified: currentMedia.lastModified,
+            source: { kind: 'external-file', path: null, sha256, needsRelink: false },
+          };
+          projectOverride.media.push(mediaRecord);
+        } else {
+          mediaRecord.name = currentMedia.name;
+          mediaRecord.mimeType = currentMedia.type || 'video/*';
+          mediaRecord.size = currentMedia.size;
+          mediaRecord.lastModified = currentMedia.lastModified;
+          mediaRecord.source = { ...mediaRecord.source, sha256, needsRelink: false };
+        }
+        const fps = projectOverride.settings.frameRate.numerator / projectOverride.settings.frameRate.denominator;
+        const durationFrames = Math.max(0, Math.ceil((Number(element('video')?.duration) || loadedDuration) * fps));
+        const tracks = projectOverride.sequences[0]?.tracks || [];
+        const videoTrack = tracks.find(track => track.type === 'video');
+        const audioTrack = tracks.find(track => track.type === 'audio');
+        if (videoTrack && durationFrames > 0 && !videoTrack.clips.length) {
+          videoTrack.clips.push({
+            id: 'clip-video-' + projectOverride.id, mediaId: mediaRecord.id,
+            timelineStartFrame: 0, sourceInFrame: 0, sourceOutFrame: durationFrames,
+            durationFrames, effects: [{ type: 'color-adjustment', filter: 'none', brightness: 100, contrast: 100, saturation: 100 }],
+          });
+        }
+        if (audioTrack && durationFrames > 0 && !audioTrack.clips.length && !element('video')?.muted) {
+          audioTrack.clips.push({
+            id: 'clip-audio-' + projectOverride.id, mediaId: mediaRecord.id,
+            timelineStartFrame: 0, sourceInFrame: 0, sourceOutFrame: durationFrames,
+            durationFrames, source: 'embedded-video-audio',
+          });
+        }
       }
       markDirty();
       documentRef.dispatchEvent(new CustomEvent('vanguard:media-ready'));
