@@ -53,3 +53,21 @@ test("applies per-clip automation pan independently of track pan",async()=>{
  mixer.update({audioLayers:[{clipId:"clip-left",trackId:"track-center",mediaId:"m1",sourceTimeSeconds:.01,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:.5}]});
  await new Promise(resolve=>setTimeout(resolve,0));assert.equal(context.panners[0].pan.value,.5);mixer.pause();await mixer.dispose();
 });
+
+test("exposes an audio-master clock aligned with the scheduled source start",async()=>{
+ let context;class ClockContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:ClockContext,startLeadSeconds:.025});
+ await mixer.play();
+ assert.equal(mixer.getClockTimeMs(),25);
+ mixer.update(plan([{id:"clocked",media:"m-clock",time:0}]));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const source=context.sources[0];
+ assert.deepEqual(source.args,[.025,0,5]);
+ context.currentTime=.1;
+ assert.equal(mixer.getClockTimeMs(),125);
+ mixer.update(plan([{id:"clocked",media:"m-clock",time:.1}]));
+ assert.equal(context.sources.length,1);
+ assert.equal(source.stopped,false);
+ mixer.pause();
+ await mixer.dispose();
+});
