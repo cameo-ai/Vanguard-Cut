@@ -121,9 +121,9 @@ The existing single-clip editor now loads `www/src/platform/legacy-editor-autosa
 
 - The active project ID is retained in localStorage so recovery generations remain discoverable after a reload on the same browser profile.
 - Media is represented as an external source with `needsRelink: true`; the browser's temporary File/Blob URL is never serialized as a durable path.
-- The current integration writes recovery snapshots only. A user-facing Save As flow for `.vcut`, a relink workflow, and recovery preview/restore UI are still pending.
-- The current legacy UI is a single-clip editor. This integration does not claim to persist a professional multitrack timeline or features that the UI does not yet expose.
+- The first `.vcut` workflow is now present: Save As writes through the Electron native dialog/storage bridge on Windows, through app-private Capacitor Filesystem storage on Android, and downloads a `.vcut` document in browser fallback mode. Open accepts a selected `.vcut` file and validates it before applying supported settings to the legacy editor. A full media relink picker, in-app recent-project browser for Android-private files, and recovery preview/restore UI remain pending.
+- The current legacy UI is a single-clip editor. This integration persists only the supported single-clip state and does not claim to persist a professional multitrack timeline or features that the UI does not yet expose.
 - Recovery candidates are deliberately not loaded automatically; the editor must not silently replace a user's current session.
 - If browser localStorage is unavailable, the project ID is session-only and recovery discovery across restarts cannot be guaranteed.
 
-The new snapshot tests verify trim-to-frame conversion, effects/text metadata, empty projects, and muted audio. CI is required to pass before this integration is considered validated. Device-level Android and packaged Electron smoke tests remain outstanding.
+The snapshot tests verify trim-to-frame conversion, effects/text metadata, empty projects, and muted audio. The desktop adapter tests cover durable project writes and recovery generations. GitHub Actions validation for the latest project-open/save changes is still pending confirmation. Device-level Android and packaged Electron smoke tests remain outstanding.
