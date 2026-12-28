@@ -1,6 +1,6 @@
 # Browser multipista audio mixer
 
-The Web Audio adapter schedules concurrent timeline audio clips with per-clip gain and a cached AudioBuffer per imported source. Playback unlocks on the Play gesture. It keeps sources across adjacent frame plans, restarts on timeline seeks (including seeks smaller than the drift tolerance), and stops on pause.
+The Web Audio adapter schedules concurrent timeline audio clips with per-clip gain and a cached AudioBuffer per imported source. Playback unlocks on the Play gesture. A generation guard prevents a delayed AudioContext resume from restarting playback after a newer pause request. It keeps sources across adjacent frame plans, restarts on timeline seeks (including seeks smaller than the drift tolerance), and stops on pause.
 
 When the multipista preview is playing, `AudioContext.currentTime` is the master playback clock for the timeline controller. The mixer exposes a clock offset by its source scheduling lead so the controller's timeline anchor matches the scheduled audio start. Audio sources retain the unscheduled context-time anchor separately from their future `source.start()` time, avoiding a systematic scheduling-lead error during drift checks.
 
