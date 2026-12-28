@@ -63,6 +63,27 @@ public final class NativeAudioMixerCoordinator {
         );
     }
 
+    /**
+     * Timestamp-based variant for MediaCodec output. sourceStartTimeUs is the
+     * clip's source-in timestamp and timelineStartFrame is the clip's timeline
+     * placement. The returned count is still the number of input frames accepted.
+     */
+    public int enqueueDecodedPcmAtTimestamp(int trackIndex, long presentationTimeUs,
+                                            long sourceStartTimeUs, long timelineStartFrame,
+                                            ByteBuffer decodedPcm, int offsetBytes, int sizeBytes,
+                                            int sourceSampleRate, int channelCount, int pcmEncoding,
+                                            short[] conversionBuffer, int conversionOffsetFrames,
+                                            int maxFrames) {
+        long outputFrame = NativeAudioTimelineClock.frameForPresentationTimeUs(
+            presentationTimeUs, sourceStartTimeUs, timelineStartFrame, outputSampleRate
+        );
+        return enqueueDecodedPcm(
+            trackIndex, outputFrame, decodedPcm, offsetBytes, sizeBytes,
+            sourceSampleRate, channelCount, pcmEncoding,
+            conversionBuffer, conversionOffsetFrames, maxFrames
+        );
+    }
+
     /** Keeps a track aligned while its clip is silent or has not started. */
     public int enqueueSilenceUntil(int trackIndex, long timelineEndFrame) {
         return mixerOutput.enqueueSilenceUntil(trackIndex, timelineEndFrame);
