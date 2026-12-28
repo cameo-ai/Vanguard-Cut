@@ -16,3 +16,5 @@ The Android bridge now reports separate native audio decoder/encoder and video d
 
 
 The timeline render plan now includes `playbackRate` (source frames per timeline frame) for every active layer. Linear, frozen and Bézier curves expose deterministic instantaneous rates. The browser mixer still schedules decoded buffers at their native rate; it does not yet consume this field. Pitch-preserving time-stretch and variable-rate source scheduling remain a separate DSP step, so audio retiming is not advertised as playback-ready yet.
+
+The bridge validates that every reported codec has a non-empty native name and a MIME type matching its category (`video/*` or `audio/*`), and rejects malformed API-level metadata before callers can use the inventory. This prevents a partially populated or misclassified device report from being mistaken for a usable decoder/encoder. The inventory still does not prove that a particular file can be decoded or encoded; actual session configuration and format negotiation must be tested when the native pipeline is implemented.
