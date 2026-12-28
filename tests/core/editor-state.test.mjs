@@ -238,3 +238,67 @@ test("roll edit rejects non-adjacent clips, exhausted durations and locked track
   history.state.project.sequences[0].tracks[0].locked=true;
   assert.throws(()=>history.execute({type:"roll-edit",trackId:"video-track",leftClipId:"left",rightClipId:"right",deltaFrames:1}),/locked/);
 });
+
+
+test("reorders tracks and restores the exact order through undo and redo", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  const sequence = history.state.project.sequences[0];
+  const before = sequence.tracks.map(track => track.id);
+  history.execute({ type: "reorder-track", trackId: before[0], toIndex: 2 });
+  assert.deepEqual(history.state.project.sequences[0].tracks.map(track => track.id), [before[1], before[2], before[0]]);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks.map(track => track.id), before);
+  history.redo();
+  assert.deepEqual(history.state.project.sequences[0].tracks.map(track => track.id), [before[1], before[2], before[0]]);
+});
+
+test("links and unlinks aligned audio/video clips with reversible group metadata", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(track => track.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("video", 20, 40) });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: clip("audio", 20, 40) });
+  history.execute({ type: "link-clips", linkedGroupId: "av-pair", clips: [
+    { trackId: "video-track", clipId: "video" }, { trackId: "audio-track", clipId: "audio" },
+  ] });
+  assert.equal(history.state.project.sequences[0].tracks[0].clips[0].linkedGroupId, "av-pair");
+  history.undo();
+  assert.equal(history.state.project.sequences[0].tracks[0].clips[0].linkedGroupId, undefined);
+  history.redo();
+  history.execute({ type: "unlink-clips", linkedGroupId: "av-pair" });
+  assert.equal(history.state.project.sequences[0].tracks[1].clips[0].linkedGroupId, undefined);
+  history.undo();
+  assert.equal(history.state.project.sequences[0].tracks[1].clips[0].linkedGroupId, "av-pair");
+});
+
+test("moving a linked clip synchronizes every companion and undo restores all positions", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(track => track.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video", 10, 30), linkedGroupId: "sync" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio", 10, 30), linkedGroupId: "sync" } });
+  history.execute({ type: "move-clip", trackId: "video-track", clipId: "video", timelineStartFrame: 75 });
+  assert.equal(history.state.project.sequences[0].tracks[0].clips[0].timelineStartFrame, 75);
+  assert.equal(history.state.project.sequences[0].tracks[1].clips[0].timelineStartFrame, 75);
+  history.undo();
+  assert.equal(history.state.project.sequences[0].tracks[0].clips[0].timelineStartFrame, 10);
+  assert.equal(history.state.project.sequences[0].tracks[1].clips[0].timelineStartFrame, 10);
+});
+
+test("linked moves fail atomically when any companion track is locked", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(track => track.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video", 10, 30), linkedGroupId: "sync" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio", 10, 30), linkedGroupId: "sync" } });
+  history.state.project.sequences[0].tracks.find(track => track.id === "audio-track").locked = true;
+  assert.throws(() => history.execute({ type: "move-clip", trackId: "video-track", clipId: "video", timelineStartFrame: 80 }), /locked/);
+  assert.equal(history.state.project.sequences[0].tracks.find(track => track.id === "video-track").clips[0].timelineStartFrame, 10);
+});
