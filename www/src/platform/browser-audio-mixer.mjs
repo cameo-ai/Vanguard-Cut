@@ -30,17 +30,40 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     return chain;
   }
   async function start(layer){
-    if(!playing||starting.has(layer.clipId)||active.has(layer.clipId))return;starting.add(layer.clipId);
-    try{const buffer=await decode(layer.mediaId);if(!buffer||!playing)return;const current=desired().get(layer.clipId);if(!current||current.mediaId!==layer.mediaId)return;
-      const audio=ctx(),offset=Math.max(0,current.sourceTimeSeconds||0);if(offset>=buffer.duration)return;
+    if(!playing||starting.has(layer.clipId)||active.has(layer.clipId))return;
+    starting.add(layer.clipId);
+    const generation=playGeneration;
+    let retry=false;
+    try{
+      const buffer=await decode(layer.mediaId);
+      if(!buffer||!playing||disposed)return;
+      if(generation!==playGeneration){retry=playing;return;}
+      const current=desired().get(layer.clipId);
+      if(!current||current.mediaId!==layer.mediaId){retry=Boolean(current&&playing);return;}
+      const audio=ctx();
+      if(audio.state!=="running"){retry=playing;return;}
+      const offset=Math.max(0,current.sourceTimeSeconds||0);
+      if(offset>=buffer.duration)return;
       const remain=Number.isFinite(current.remainingDurationSeconds)?Math.max(0,current.remainingDurationSeconds):buffer.duration-offset;
-      const duration=Math.min(buffer.duration-offset,remain);if(duration<=0)return;
-      const source=audio.createBufferSource(),gain=audio.createGain(),clipPanner=audio.createStereoPanner?.()||null,chain=trackChain(current);source.buffer=buffer;
+      const duration=Math.min(buffer.duration-offset,remain);
+      if(duration<=0)return;
+      const source=audio.createBufferSource(),gain=audio.createGain(),clipPanner=audio.createStereoPanner?.()||null,chain=trackChain(current);
+      source.buffer=buffer;
       gain.gain.value=Math.max(0,Math.min(4,Number.isFinite(current.gain)?current.gain:1));
-      source.connect(gain);if(clipPanner){clipPanner.pan.value=Math.max(-1,Math.min(1,Number.isFinite(current.clipPan)?current.clipPan:0));gain.connect(clipPanner);clipPanner.connect(chain.gain);}else gain.connect(chain.gain);
-      const startedAt=audio.currentTime,when=startedAt+startLeadSeconds;source.start(when,offset,duration);
+      source.connect(gain);
+      if(clipPanner){
+        clipPanner.pan.value=Math.max(-1,Math.min(1,Number.isFinite(current.clipPan)?current.clipPan:0));
+        gain.connect(clipPanner);
+        clipPanner.connect(chain.gain);
+      }else gain.connect(chain.gain);
+      const startedAt=audio.currentTime,when=startedAt+startLeadSeconds;
+      source.start(when,offset,duration);
       active.set(current.clipId,{source,gain,clipPanner,mediaId:current.mediaId,trackId:current.trackId,startOffset:offset,startedAt});
-    }catch(error){try{onError(error,layer);}catch{}}finally{starting.delete(layer.clipId);}
+    }catch(error){try{onError(error,layer);}catch{}}
+    finally{
+      starting.delete(layer.clipId);
+      if(retry&&playing&&!disposed)queueMicrotask(reconcile);
+    }
   }
   function reconcile(){if(!playing||!context||context.state!=="running")return;const wanted=desired();
     for(const [id,entry] of active){const layer=wanted.get(id);if(!layer||layer.mediaId!==entry.mediaId){stop(entry);active.delete(id);continue;}
