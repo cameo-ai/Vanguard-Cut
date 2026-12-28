@@ -1,6 +1,7 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
 import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
+import { resolvePlayheadFrame } from "../core/timeline-playback.mjs";
 import { createRetimingInspector } from "./retiming-inspector.mjs";
 
 const $ = id => document.getElementById(id);
@@ -42,6 +43,10 @@ function mediaName(project, clip) {
 }
 function frameRate() {
   return history ? fpsOf(history.state.project) : fpsFallback;
+}
+function currentPlayheadFrame() {
+  if (!history) return Math.round((video?.currentTime || 0) * fpsFallback);
+  return resolvePlayheadFrame(globalThis.vanguardTimelineFrame, video?.currentTime || 0, history.state.project);
 }
 function pxPerSecond() {
   return 70 * zoom / 100;
@@ -93,7 +98,7 @@ function resolveDropFrame(desiredFrame, movingClipId, bypass = false) {
     desiredFrame,
     pixelsPerFrame: pxPerSecond() / frameRate(),
     thresholdPx: snapThresholdPx,
-    playheadFrame: Math.max(0, Math.round((video?.currentTime || 0) * frameRate())),
+    playheadFrame: currentPlayheadFrame(),
     clips: allClips(state).map(({ clip }) => clip),
     markers: state.project.markers || [],
     excludeClipId: movingClipId,
@@ -483,7 +488,7 @@ function splitSelected() {
     notify("El corte de clips de texto se habilitará en una próxima iteración.");
     return;
   }
-  const frame = Math.round((video?.currentTime || 0) * frameRate());
+  const frame = currentPlayheadFrame();
   try {
     history.execute({ type: "split-clip", trackId: item.track.id, clipId: item.clip.id, splitFrame: frame, newClipId: makeId("clip") });
     render();
