@@ -6,8 +6,9 @@ import java.util.Arrays;
  * Reusable, allocation-free per-block mixer for timeline-aligned stereo PCM queues.
  *
  * Every source queue represents the same output timeline cursor. Producers must
- * insert silence for gaps so that a short read from one source means an underrun,
- * not a different timeline position. Missing frames are zero-filled for this block.
+ * insert silence for gaps and continue supplying frames for inactive clips.
+ * Mixing waits for the shortest queue so one producer can never advance the
+ * shared timeline cursor farther than another producer.
  */
 public final class NativePcmTimelineMixer {
     private final NativePcmRingBuffer[] sources;
@@ -39,9 +40,9 @@ public final class NativePcmTimelineMixer {
     }
 
     /**
-     * Mixes up to maxBlockFrames from every timeline-aligned source.
-     * Returns maxBlockFrames if any source supplied audio, otherwise returns 0
-     * and writes silence. No arrays or objects are allocated by this method.
+     * Mixes only frames already available from every timeline source. Returns
+     * zero without consuming any queue if one source has no aligned frames.
+     * Producers must enqueue silence for timeline gaps and inactive sources.
      */
     public synchronized int mixNext(short[] outputStereo, int maxBlockFrames) {
         if (outputStereo == null || maxBlockFrames < 0 ||
@@ -49,20 +50,32 @@ public final class NativePcmTimelineMixer {
             outputStereo.length < maxBlockFrames * 2L) {
             throw new IllegalArgumentException("Output buffer or block size is invalid.");
         }
-        if (maxBlockFrames == 0) return 0;
-
-        boolean hasAudio = false;
-        for (int i = 0; i < sources.length; i++) {
-            int read = sources[i].readFrames(scratch[i], 0, maxBlockFrames);
-            hasAudio |= read > 0;
-            Arrays.fill(scratch[i], read * 2, maxBlockFrames * 2, (short) 0);
-        }
-        if (!hasAudio) {
-            Arrays.fill(outputStereo, 0, maxBlockFrames * 2, (short) 0);
+        if (maxBlockFrames == 0 || sources.length == 0) {
+            if (maxBlockFrames > 0) Arrays.fill(outputStereo, 0, maxBlockFrames * 2, (short) 0);
             return 0;
         }
-        NativePcmMixer.mixPcm16(scratch, channelCounts, gains, pans, outputStereo, maxBlockFrames);
-        return maxBlockFrames;
+
+        int alignedFrames = maxBlockFrames;
+        for (NativePcmRingBuffer source : sources) {
+            alignedFrames = Math.min(alignedFrames, source.availableFrames());
+            if (alignedFrames == 0) {
+                Arrays.fill(outputStereo, 0, maxBlockFrames * 2, (short) 0);
+                return 0;
+            }
+        }
+
+        for (int i = 0; i < sources.length; i++) {
+            int read = sources[i].readFrames(scratch[i], 0, alignedFrames);
+            if (read != alignedFrames) {
+                throw new IllegalStateException("A timeline source changed while an aligned PCM block was being consumed.");
+            }
+            Arrays.fill(scratch[i], alignedFrames * 2, maxBlockFrames * 2, (short) 0);
+        }
+        NativePcmMixer.mixPcm16(scratch, channelCounts, gains, pans, outputStereo, alignedFrames);
+        if (alignedFrames < maxBlockFrames) {
+            Arrays.fill(outputStereo, alignedFrames * 2, maxBlockFrames * 2, (short) 0);
+        }
+        return alignedFrames;
     }
 
     public synchronized void setTrackMix(int sourceIndex, float gain, float pan) {
