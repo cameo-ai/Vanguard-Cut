@@ -67,14 +67,14 @@ test('Android media engine reports unavailable platforms without a registered na
 
 test('Android media engine rejects invalid native capability and metadata payloads', async () => {
   const invalidCapabilities = createAndroidMediaEngine({
-    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}) },
+    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}), decodeVideoFrame: async () => ({}) },
   });
   await assert.rejects(invalidCapabilities.getCapabilities(), /invalid capability report/);
 
   const invalidMetadata = createAndroidMediaEngine({
     plugin: {
       getCapabilities: async () => ({ platform: 'android', videoDecoders: [], videoEncoders: [] }),
-      inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] }),
+      inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] }),\n      decodeVideoFrame: async () => ({}),
     },
   });
   await assert.rejects(invalidMetadata.inspectMedia('file:///storage/video.mp4'), /invalid media metadata/);
