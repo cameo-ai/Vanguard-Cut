@@ -311,6 +311,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
             if (sampleRate < 8000 || sampleRate > 192000 || (channelCount != 1 && channelCount != 2)) {
                 throw new IllegalStateException("This Android audio output currently supports 8–192 kHz mono or stereo PCM only.");
             }
+            if (pcmEncoding != AudioFormat.ENCODING_PCM_8BIT &&
+                pcmEncoding != AudioFormat.ENCODING_PCM_16BIT &&
+                pcmEncoding != AudioFormat.ENCODING_PCM_FLOAT) {
+                throw new IllegalStateException("The decoded PCM encoding is not supported by the native audio output.");
+            }
             int channelMask = channelCount == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
             int minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, pcmEncoding);
             if (minBuffer <= 0) throw new IllegalStateException("Android rejected the decoded PCM output format.");
@@ -326,7 +331,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                     .setEncoding(pcmEncoding)
                     .build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(Math.max(minBuffer * 2, sampleRate * channelCount))
+                .setBufferSizeInBytes(minBuffer * 2)
                 .build();
             if (next.getState() != AudioTrack.STATE_INITIALIZED) {
                 next.release();
