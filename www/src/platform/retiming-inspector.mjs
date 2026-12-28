@@ -191,11 +191,23 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
     const rightStart = split.right[0];
     const join = {
       ...leftEnd,
-      ...rightStart,
+      timelineFrame: leftEnd.timelineFrame,
+      sourceFrame: leftEnd.sourceFrame,
       ...(leftEnd.inTangent ? { inTangent: leftEnd.inTangent } : {}),
-      ...(rightStart.outTangent ? { outTangent: rightStart.outTangent } : {}),
+      ...(rightStart.outTangent ? {
+        outTangent: {
+          ...rightStart.outTangent,
+          timelineFrame: rightStart.outTangent.timelineFrame + timelineFrame,
+        },
+      } : {}),
     };
-    const updatedPoints = [...split.left.slice(0, -1), join, ...split.right.slice(1)];
+    const restoredRight = split.right.slice(1).map(point => ({
+      ...point,
+      timelineFrame: point.timelineFrame + timelineFrame,
+      ...(point.inTangent ? { inTangent: { ...point.inTangent, timelineFrame: point.inTangent.timelineFrame + timelineFrame } } : {}),
+      ...(point.outTangent ? { outTangent: { ...point.outTangent, timelineFrame: point.outTangent.timelineFrame + timelineFrame } } : {}),
+    }));
+    const updatedPoints = [...split.left.slice(0, -1), join, ...restoredRight];
     activeSegment = bestIndex;
     commit(item, updatedPoints);
   });
