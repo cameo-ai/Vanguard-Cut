@@ -98,6 +98,18 @@ test("maps timeline frames through a constant half-speed remap", () => {
   assert.equal(plan.videoLayers[0].offsetFrames, 30);
 });
 
+test("includes instantaneous playback rate for retimed audio layers", () => {
+  const project = fixture();
+  const audio = project.sequences[0].tracks.find(track => track.type === "audio").clips[0];
+  audio.timeRemap = [
+    { timelineFrame: 0, sourceFrame: 200, interpolation: "linear" },
+    { timelineFrame: 60, sourceFrame: 230 },
+  ];
+  const layer = createTimelineRenderPlan(project, 25).audioLayers[0];
+  assert.equal(layer.playbackRate, 0.5);
+  assert.equal(layer.sourceFrame, 207.5);
+});
+
 test("maps a Bézier time-remap curve deterministically", () => {
   const project = fixture();
   const video = project.sequences[0].tracks.find(track => track.type === "video").clips[0];
