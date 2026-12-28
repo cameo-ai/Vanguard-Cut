@@ -103,6 +103,7 @@ export function applyEditorCommand(state, command) {
       const refs = normalizeClipRefs(command.clips);
       if (refs.length < 2) throw new RangeError("At least two clips are required to create a linked group.");
       const groupId = requireId(command.linkedGroupId, "linkedGroupId");
+      if (findLinkedClips(sequence, groupId).length) throw new RangeError("Linked group id already exists.");
       const resolved = refs.map(ref => {
         const owner = findTrack(sequence, ref.trackId);
         assertEditableTrack(owner);
@@ -166,7 +167,37 @@ export function applyEditorCommand(state, command) {
       targetTrack.clips.push(clip);
       for (const item of group) if (item.clip.id !== clip.id) item.clip.timelineStartFrame += delta;
       for (const owner of sequence.tracks) owner.clips.sort(compareClips);
-      inverse = { type: "restore-clip-positions", sequenceId: sequence.id, positions: previous };
+      inverse = {
+        type: "restore-move-clip-to-track", sequenceId: sequence.id,
+        clipId: clip.id, sourceTrackId: sourceTrack.id, targetTrackId: targetTrack.id, positions: previous,
+      };
+      break;
+    }
+    case "restore-move-clip-to-track": {
+      const sourceTrack = findTrack(sequence, command.sourceTrackId);
+      const targetTrack = findTrack(sequence, command.targetTrackId);
+      assertEditableTrack(sourceTrack);
+      assertEditableTrack(targetTrack);
+      const clipIndex = targetTrack.clips.findIndex(item => item.id === command.clipId);
+      if (clipIndex < 0) throw new RangeError("Moved clip does not exist on its current track.");
+      const currentPositions = [];
+      for (const position of command.positions) {
+        const owner = position.clipId === command.clipId ? targetTrack : findTrack(sequence, position.trackId);
+        const item = findClipInTrack(owner, position.clipId);
+        currentPositions.push({ trackId: owner.id, clipId: item.id, timelineStartFrame: item.timelineStartFrame });
+      }
+      const [moved] = targetTrack.clips.splice(clipIndex, 1);
+      sourceTrack.clips.push(moved);
+      for (const position of command.positions) {
+        const owner = position.clipId === command.clipId ? sourceTrack : findTrack(sequence, position.trackId);
+        const item = findClipInTrack(owner, position.clipId);
+        item.timelineStartFrame = assertFrame(position.timelineStartFrame, "timelineStartFrame");
+      }
+      for (const owner of sequence.tracks) owner.clips.sort(compareClips);
+      inverse = {
+        type: "restore-move-clip-to-track", sequenceId: sequence.id,
+        clipId: moved.id, sourceTrackId: targetTrack.id, targetTrackId: sourceTrack.id, positions: currentPositions,
+      };
       break;
     }
     case "insert-clip": {
