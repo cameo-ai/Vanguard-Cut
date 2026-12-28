@@ -225,6 +225,33 @@ function structuredCloneSafe(value) {
   return typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value));
 }
 
+/**
+ * Return the instantaneous source-frames per timeline-frame rate.
+ * Bézier segments use a bounded symmetric difference of the exact curve evaluator.
+ */
+export function evaluateClipPlaybackRate(clip, timelineOffsetFrame) {
+  if (!clip || !Number.isFinite(timelineOffsetFrame) || timelineOffsetFrame < 0 ||
+      timelineOffsetFrame > clip.durationFrames) {
+    throw new RangeError("Clip time-remap offset is outside its timeline duration.");
+  }
+  const points = clip.timeRemap;
+  if (!Array.isArray(points) || points.length < 2) return 1;
+  let index = points.findIndex((point, i) =>
+    i < points.length - 1 && timelineOffsetFrame <= points[i + 1].timelineFrame);
+  if (index < 0) index = points.length - 2;
+  const left = points[index], right = points[index + 1];
+  if (left.interpolation !== "bezier") {
+    return Math.max(0, (right.sourceFrame - left.sourceFrame) /
+      (right.timelineFrame - left.timelineFrame));
+  }
+  const epsilon = 1e-3;
+  const low = Math.max(left.timelineFrame, timelineOffsetFrame - epsilon);
+  const high = Math.min(right.timelineFrame, timelineOffsetFrame + epsilon);
+  if (high <= low) return 0;
+  const rate = (evaluateClipSourceFrame(clip, high) - evaluateClipSourceFrame(clip, low)) / (high - low);
+  return Number.isFinite(rate) ? Math.max(0, rate) : 0;
+}
+
 export function validateClipTimeRemap(clip) {
   if (clip.timeRemap == null) return [];
   const errors = [];
