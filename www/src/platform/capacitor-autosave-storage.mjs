@@ -70,7 +70,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     }
     const projects = [];
     for (const entry of listing.files || []) {
-      if (!/^[^/\\\\]+\\.vcut$/i.test(entry.name)) continue;
+      if (typeof entry.name !== 'string' || !entry.name.toLowerCase().endsWith('.vcut') || entry.name.includes('/') || entry.name.includes('\\')) continue;
       try {
         const result = await filesystem.readFile(options('projects/' + entry.name));
         const project = JSON.parse(result.data);
@@ -90,7 +90,8 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
 
   async function readProject(relativePath) {
     const safePath = safeRelativePath(relativePath);
-    const result = await filesystem.readFile(options('projects/' + safePath.replace(/^projects\\//, '')));
+    const projectName = safePath.startsWith('projects/') ? safePath.slice('projects/'.length) : safePath;
+    const result = await filesystem.readFile(options('projects/' + projectName));
     const project = JSON.parse(result.data);
     assertProjectId(project.id);
     if (project.format !== 'vanguard-cut' || !Number.isSafeInteger(project.schemaVersion)) throw new Error('Unsupported project document.');
