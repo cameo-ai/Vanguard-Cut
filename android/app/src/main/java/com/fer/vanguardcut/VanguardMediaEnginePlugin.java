@@ -329,12 +329,16 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 result.put("mimeType", "image/jpeg");
                 result.put("dataBase64", Base64.encodeToString(bytes, Base64.NO_WRAP));
                 call.resolve(result);
-            } catch (IOException | RuntimeException error) {
+            } catch (RuntimeException error) {
                 call.reject("Android could not decode this video frame: " + error.getMessage(), error);
             } finally {
                 if (scaled != null && scaled != original) scaled.recycle();
                 if (original != null) original.recycle();
-                retriever.release();
+                try {
+                    retriever.release();
+                } catch (IOException ignored) {
+                    // A release failure must not mask a successfully decoded frame or its original error.
+                }
             }
         });
     }
