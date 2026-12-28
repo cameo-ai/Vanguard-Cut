@@ -45,14 +45,22 @@ export function bindAutosaveLifecycle({
   windowRef?.addEventListener?.('beforeunload', onBeforeUnload);
   const removeDesktopListener = desktopBridge?.onFlushBeforeClose?.(onDesktopClose);
   let appStateHandle;
+  let disposed = false;
   if (appPlugin?.addListener) {
     Promise.resolve(appPlugin.addListener('appStateChange', state => {
       if (!state?.isActive) void flush('native-app-background');
-    })).then(handle => { appStateHandle = handle; }).catch(error => {
-      try { onError(error, 'register-native-lifecycle'); } catch {}
+    })).then(handle => {
+      if (disposed) void handle?.remove?.();
+      else appStateHandle = handle;
+    }).catch(error => {
+      if (!disposed) {
+        try { onError(error, 'register-native-lifecycle'); } catch {}
+      }
     });
   }
   return () => {
+    if (disposed) return;
+    disposed = true;
     documentRef?.removeEventListener?.('visibilitychange', onVisibility);
     windowRef?.removeEventListener?.('pagehide', onPageHide);
     windowRef?.removeEventListener?.('beforeunload', onBeforeUnload);
