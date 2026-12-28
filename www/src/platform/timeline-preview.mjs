@@ -287,6 +287,7 @@ $("playBtn")?.addEventListener("click", event => {
 $("seek")?.addEventListener("input", event => {
   if (!active || failed || !controller) return;
   event.stopImmediatePropagation();
+  audioMixer?.resync();
   controller.seek(Math.round(controller.endFrame * Number(event.target.value) / 1000));
 }, true);
 
