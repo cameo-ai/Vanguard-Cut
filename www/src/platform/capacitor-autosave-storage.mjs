@@ -27,18 +27,31 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
   const base = root.replace(/^\/+|\/+$/g, '');
   if (!base || base.split('/').some(part => part === '.' || part === '..')) throw new TypeError('Invalid storage root.');
   const options = relative => ({ path: base + '/' + relative, directory });
+  const writeLocks = new Map();
 
   async function writeVerifiedAtomic(relativePath, contents) {
     const target = options(relativePath);
-    const temporary = options(relativePath + '.tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2));
-    await filesystem.writeFile({ ...temporary, data: contents, encoding: 'utf8', recursive: true });
+    const previous = writeLocks.get(target.path) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    writeLocks.set(target.path, current);
+    await previous;
     try {
-      const readBack = await filesystem.readFile(temporary);
-      if (readBack.data !== contents) throw new Error('Autosave verification failed.');
-      await filesystem.rename({ from: temporary.path, to: target.path, directory, toDirectory: directory });
-    } catch (error) {
-      await filesystem.deleteFile(temporary).catch(() => {});
-      throw error;
+      const temporary = options(relativePath + '.tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+      await filesystem.writeFile({ ...temporary, data: contents, encoding: 'utf8', recursive: true });
+      try {
+        const staged = await filesystem.readFile(temporary);
+        if (staged.data !== contents) throw new Error('Autosave staging verification failed.');
+        await filesystem.rename({ from: temporary.path, to: target.path, directory, toDirectory: directory });
+        const published = await filesystem.readFile(target);
+        if (published.data !== contents) throw new Error('Autosave publish verification failed.');
+      } catch (error) {
+        await filesystem.deleteFile(temporary).catch(() => {});
+        throw error;
+      }
+    } finally {
+      release();
+      if (writeLocks.get(target.path) === current) writeLocks.delete(target.path);
     }
   }
 
