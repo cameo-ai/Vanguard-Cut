@@ -56,6 +56,48 @@ public class NativePcm16ResamplerTest {
     }
 
     @Test
+    public void finalFlushCanBeDrainedAcrossBoundedOutputBuffersWithoutLosingInput() {
+        NativePcm16Resampler resampler = new NativePcm16Resampler(24000, 48000);
+        short[] input = new short[] {0, 0, 1000, 1000, 2000, 2000};
+        short[] output = new short[12];
+        int[] counts = new int[2];
+
+        // The first bounded call cannot finish the stream and must retain its suffix.
+        resampler.process(input, 0, 3, output, 0, 2, true, counts);
+        assertArrayEquals(new int[] {1, 2}, counts);
+        assertArrayEquals(new short[] {0, 0, 500, 500}, new short[] {
+            output[0], output[1], output[2], output[3]
+        });
+
+        // Continue with exactly the unconsumed suffix. The final endpoint is emitted once.
+        resampler.process(input, counts[0], 3 - counts[0], output, 2, 4, true, counts);
+        assertArrayEquals(new int[] {1, 4}, counts);
+        assertArrayEquals(new short[] {
+            1000, 1000, 1500, 1500, 2000, 2000, 2000, 2000
+        }, new short[] {
+            output[4], output[5], output[6], output[7],
+            output[8], output[9], output[10], output[11]
+        });
+
+        // The caller retains the final source frame until the resampler reports it consumed.
+        resampler.process(input, 2, 1, output, 6, 2, true, counts);
+        assertArrayEquals(new int[] {1, 0}, counts);
+    }
+
+    @Test
+    public void endOfInputDoesNotConsumeFramesWhenOutputBufferIsFullBeforeTheirUse() {
+        NativePcm16Resampler resampler = new NativePcm16Resampler(24000, 48000);
+        short[] input = new short[] {10, 10, 20, 20, 30, 30};
+        short[] output = new short[2];
+        int[] counts = new int[2];
+
+        resampler.process(input, 0, 3, output, 0, 1, true, counts);
+
+        assertArrayEquals(new int[] {0, 1}, counts);
+        assertArrayEquals(new short[] {10, 10}, output);
+    }
+
+    @Test
     public void downsamplesWithoutInventingFrames() {
         NativePcm16Resampler resampler = new NativePcm16Resampler(48000, 24000);
         short[] input = new short[] {0, 0, 1000, 1000, 2000, 2000, 3000, 3000};
