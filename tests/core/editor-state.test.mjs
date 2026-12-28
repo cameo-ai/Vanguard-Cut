@@ -293,22 +293,58 @@ test("roll edit moves the cut while preserving the total occupied duration", () 
   assert.equal(history.state.project.sequences[0].tracks[0].clips[1].timelineStartFrame,60);
 });
 
-test("Trim Edit rejects retimed clips without changing the clip", () => {
+test("Trim Edit crops linear retiming and restores full state through undo/redo", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
   history.execute({ type: "insert-clip", trackId: "video-track", clip: {
-    ...clip("trim-retimed", 0, 50), sourceOutFrame: 40,
+    ...clip("trim-retimed", 20, 50), sourceOutFrame: 40,
     timeRemap: [
       { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
       { timelineFrame: 50, sourceFrame: 40 },
     ],
   } });
   const before = structuredClone(history.state.project.sequences[0].tracks[0].clips[0]);
-  assert.throws(() => history.execute({
-    type: "trim-clip", trackId: "video-track", clipId: "trim-retimed",
-    sourceInFrame: 5, sourceOutFrame: 35,
-  }), /not yet supported for clips with retiming curves/);
+  history.execute({ type: "trim-clip", trackId: "video-track", clipId: "trim-retimed", sourceInFrame: 8, sourceOutFrame: 32 });
+  let trimmed = history.state.project.sequences[0].tracks[0].clips[0];
+  assert.equal(trimmed.timelineStartFrame, 30);
+  assert.equal(trimmed.durationFrames, 30);
+  assert.deepEqual(trimmed.timeRemap, [
+    { timelineFrame: 0, sourceFrame: 8, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 32 },
+  ]);
+  history.undo();
   assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0], before);
+  history.redo();
+  trimmed = history.state.project.sequences[0].tracks[0].clips[0];
+  assert.equal(trimmed.timelineStartFrame, 30);
+  assert.equal(trimmed.durationFrames, 30);
+});
+
+test("Trim Edit preserves Bézier mapping in the retained section", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("trim-bezier", 0, 60), sourceOutFrame: 48,
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+        outTangent: { timelineFrame: 12, sourceFrame: 4 } },
+      { timelineFrame: 60, sourceFrame: 48,
+        inTangent: { timelineFrame: 48, sourceFrame: 40 } },
+    ],
+  } });
+  const before = history.state.project.sequences[0].tracks[0].clips[0];
+  const retained = Array.from({ length: 31 }, (_, i) => evaluateClipSourceFrame(before, i + 10));
+  const startSource = Math.ceil(evaluateClipSourceFrame(before, 10));
+  const endSource = Math.ceil(evaluateClipSourceFrame(before, 40));
+  history.execute({ type: "trim-clip", trackId: "video-track", clipId: "trim-bezier",
+    sourceInFrame: startSource, sourceOutFrame: endSource });
+  const trimmed = history.state.project.sequences[0].tracks[0].clips[0];
+  assert.equal(trimmed.timelineStartFrame, 10);
+  assert.equal(trimmed.durationFrames, 30);
+  for (let frame = 0; frame <= 30; frame++) {
+    assert.ok(Math.abs(evaluateClipSourceFrame(trimmed, frame) - retained[frame]) < 1e-6);
+  }
+  assert.deepEqual(validateClipTimeRemap(trimmed), []);
 });
 
 test("Roll Edit keeps source ranges valid at frozen retiming boundaries", () => {
