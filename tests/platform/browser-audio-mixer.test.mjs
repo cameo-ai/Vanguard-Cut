@@ -2,16 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBrowserAudioMixer } from "../../www/src/platform/browser-audio-mixer.mjs";
 class FakeAudioContext {
- constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];this.panners=[];this.listeners=new Map();}
+ constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];this.panners=[];this.gains=[];this.analysers=[];this.listeners=new Map();}
  addEventListener(name,callback){const list=this.listeners.get(name)||[];list.push(callback);this.listeners.set(name,list);}
  emit(name){for(const callback of this.listeners.get(name)||[])callback();}
  setState(state){this.state=state;this.emit("statechange");}
  async resume(){this.setState("running");} async close(){this.setState("closed");}
  async decodeAudioData(){return {duration:30};}
  createBufferSource(){const s={stopped:false,connect(){},disconnect(){},start(...a){this.args=a;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
- createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
- createStereoPanner(){const p={pan:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};this.panners.push(p);return p;}
- createAnalyser(){return {fftSize:32,getFloatTimeDomainData(a){a.fill(.25);},connect(){},disconnect(){}};}
+ createGain(){const node={gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){this.disconnected=true;}};this.gains.push(node);return node;}
+ createStereoPanner(){const p={pan:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){this.disconnected=true;}};this.panners.push(p);return p;}
+ createAnalyser(){const node={fftSize:32,getFloatTimeDomainData(a){a.fill(.25);},connect(){},disconnect(){this.disconnected=true;}};this.analysers.push(node);return node;}
 }
 const registry=()=>({acquire(){return {blob:{async arrayBuffer(){return new ArrayBuffer(8);}},release(){}};}});
 const plan=xs=>({audioLayers:xs.map((x,i)=>({clipId:x.id||"c"+i,mediaId:x.media||"m"+i,sourceTimeSeconds:x.time??2,remainingDurationSeconds:5,gain:x.gain??1}))});
