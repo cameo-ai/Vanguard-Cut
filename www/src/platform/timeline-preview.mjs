@@ -4,7 +4,7 @@ import { renderBrowserTimelinePlanToCanvas } from "./browser-timeline-renderer.m
 import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaToProject, readBrowserAudioDuration } from "./timeline-media-import.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
-import { canReuseTimelinePreviewEngine } from "../core/timeline-preview-policy.mjs";
+import { canReuseTimelinePreviewEngine, canStartContinuousPreview } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
 import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
 import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
@@ -29,6 +29,7 @@ let renderVersion = 0;
 let activeAbort = null;
 let active = false;
 let failed = false;
+let androidFrameOnlyPlayback = false;
 
 function setActive(value) {
   active = value;
@@ -129,6 +130,7 @@ function disposeEngine() {
   latestPlan = null;
   rendering = false;
   failed = false;
+  androidFrameOnlyPlayback = false;
   projectId = null;
   setActive(false);
 }
@@ -151,12 +153,14 @@ function initialize(project) {
     return;
   }
   if (canReuseTimelinePreviewEngine({ currentProjectId: projectId, nextProjectId: project.id, hasController: Boolean(controller), failed })) {
+    androidFrameOnlyPlayback = hasAndroidSources;
     const previousFrame = controller.currentFrame;
     controller.setProject(project, sequence.id);
     controller.seek(Math.min(previousFrame, controller.endFrame));
     return;
   }
   disposeEngine();
+  androidFrameOnlyPlayback = hasAndroidSources;
   try {
     const browserDecoder = hasRegisteredSources
       ? createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 })
@@ -205,7 +209,7 @@ function initialize(project) {
     setActive(true);
     controller.seek(0);
     legacyVideo?.pause();
-    $("previewSubtitle").textContent = (hasAndroidSources ? "Vista previa multipista nativa Android" : "Vista previa multipista") + " · " + videoClips.length + " clip(s)";
+    $("previewSubtitle").textContent = (hasAndroidSources ? "Fotograma nativo Android · reproducción continua pendiente" : "Vista previa multipista") + " · " + videoClips.length + " clip(s)";
   } catch (error) {
     showLegacyFallback(error);
   }
@@ -356,6 +360,14 @@ $("playBtn")?.addEventListener("click", event => {
     controller.pause();
     audioMixer?.pause();
     $("playBtn").textContent = "▶";
+    return;
+  }
+  if (!canStartContinuousPreview({ hasAndroidFrameOnlyVideo: androidFrameOnlyPlayback })) {
+    const toast = $("toast");
+    if (toast) {
+      toast.textContent = "La vista Android permite inspeccionar y buscar fotogramas. La reproducción continua se habilitará al integrar el decodificador nativo MediaCodec.";
+      toast.classList.add("show");
+    }
     return;
   }
   $("playBtn").textContent = "…";
