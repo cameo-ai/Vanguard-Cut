@@ -53,3 +53,13 @@ test('legacy editor snapshot handles muted source audio and zero-length trim saf
   assert.equal(project.sequences[0].tracks[0].clips.length, 0);
   assert.equal(project.sequences[0].tracks[1].clips.length, 0);
 });
+
+
+test('legacy editor snapshot records a user-confirmed media relink', () => {
+  const project = buildEditorProjectSnapshot({
+    projectId: 'relinked-snapshot',
+    duration: 4,
+    media: { name: 'replacement.mp4', type: 'video/mp4', size: 4096, needsRelink: false },
+  });
+  assert.equal(project.media[0].source.needsRelink, false);
+});
