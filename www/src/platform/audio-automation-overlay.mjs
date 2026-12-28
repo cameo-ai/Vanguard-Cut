@@ -13,6 +13,7 @@ export function drawAudioAutomationOverlay(canvas, clip) {
     if (!points.length) return;
     const x = frame => Math.max(0, Math.min(width, frame / Math.max(1, clip.durationFrames) * width));
     const y = value => bottom - (Math.max(min, Math.min(max, value)) - min) / (max - min) * (bottom - top);
+    const handles = [];
     ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
     ctx.moveTo(x(points[0].frame), y(points[0].value));
     points.forEach((point, index) => {
@@ -28,15 +29,15 @@ export function drawAudioAutomationOverlay(canvas, clip) {
         const value = inverse**3*left.value + 3*inverse**2*t*out.value + 3*inverse*t**2*into.value + t**3*right.value;
         ctx.lineTo(x(frame), y(value));
       }
-      const drawHandle = (handle, anchor, handleName) => {
-        ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath();
-        ctx.moveTo(x(anchor.frame), y(anchor.value)); ctx.lineTo(x(handle.frame), y(handle.value)); ctx.stroke();
-        ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x(handle.frame), y(handle.value), 3.2, 0, Math.PI*2); ctx.fill();
-      };
-      drawHandle(out, left, "outTangent"); drawHandle(into, right, "inTangent");
-      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
+      handles.push({handle:out,anchor:left},{handle:into,anchor:right});
     });
     ctx.stroke();
+    for (const item of handles) {
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(x(item.anchor.frame), y(item.anchor.value)); ctx.lineTo(x(item.handle.frame), y(item.handle.value)); ctx.stroke();
+      ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x(item.handle.frame), y(item.handle.value), 3.2, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
     for (const point of points) { ctx.beginPath(); ctx.arc(x(point.frame),y(point.value),2.8,0,Math.PI*2); ctx.fill(); }
     ctx.restore();
   };
