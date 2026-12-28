@@ -74,7 +74,8 @@ test('Android media engine rejects invalid native capability and metadata payloa
   const invalidMetadata = createAndroidMediaEngine({
     plugin: {
       getCapabilities: async () => ({ platform: 'android', videoDecoders: [], videoEncoders: [] }),
-      inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] }),\n      decodeVideoFrame: async () => ({}),
+      inspectMedia: async uri => ({ uri, trackCount: 1, durationUs: -1, tracks: [] ),
+      decodeVideoFrame: async () => ({}),
     },
   });
   await assert.rejects(invalidMetadata.inspectMedia('file:///storage/video.mp4'), /invalid media metadata/);
