@@ -14,15 +14,21 @@ export function createAndroidMediaEngine({
     typeof plugin.inspectMedia === "function" &&
     typeof plugin.decodeVideoFrame === "function" &&
     typeof plugin.pickMedia === "function" &&
-    typeof plugin.hashMedia === "function" &&
-    typeof plugin.openAudioDecoder === "function" &&
-    typeof plugin.readAudioPcmChunk === "function" &&
-    typeof plugin.seekAudioDecoder === "function" &&
-    typeof plugin.closeAudioDecoder === "function"
+    typeof plugin.hashMedia === "function"
   );
 
   function requirePlugin() {
     if (!isAvailable()) throw new Error("The Vanguard native Android media engine is unavailable on this platform.");
+  }
+
+  function requireAudioDecoder() {
+    requirePlugin();
+    if (typeof plugin.openAudioDecoder !== "function" ||
+        typeof plugin.readAudioPcmChunk !== "function" ||
+        typeof plugin.seekAudioDecoder !== "function" ||
+        typeof plugin.closeAudioDecoder !== "function") {
+      throw new Error("The native Android audio decoder session API is unavailable.");
+    }
   }
 
   async function getCapabilities() {
@@ -156,7 +162,7 @@ export function createAndroidMediaEngine({
   async function openAudioDecoder(uri, { trackIndex } = {}) {
     if (typeof uri !== "string" || !MEDIA_URI_PATTERN.test(uri)) throw new TypeError("Audio decoding requires a content:// or file:// URI.");
     if (trackIndex !== undefined && (!Number.isSafeInteger(trackIndex) || trackIndex < 0)) throw new RangeError("trackIndex must be a non-negative safe integer.");
-    requirePlugin();
+    requireAudioDecoder();
     const result = await plugin.openAudioDecoder({ uri, ...(trackIndex === undefined ? {} : { trackIndex }) });
     if (!result || typeof result.sessionId !== "string" || !result.sessionId ||
         !Number.isSafeInteger(result.trackIndex) || result.trackIndex < 0 ||
@@ -172,7 +178,7 @@ export function createAndroidMediaEngine({
   async function readAudioPcmChunk(sessionId, { maxBytes = 65536 } = {}) {
     if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 1024 || maxBytes > 262144) throw new RangeError("maxBytes must be an integer between 1024 and 262144.");
-    requirePlugin();
+    requireAudioDecoder();
     const result = await plugin.readAudioPcmChunk({ sessionId, maxBytes });
     if (!result || typeof result.dataBase64 !== "string" ||
         result.dataBase64.length > Math.ceil(maxBytes * 4 / 3) + 8 ||
@@ -190,7 +196,7 @@ export function createAndroidMediaEngine({
   async function seekAudioDecoder(sessionId, timeUs) {
     if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
     if (!Number.isSafeInteger(timeUs) || timeUs < 0) throw new RangeError("timeUs must be a non-negative safe integer.");
-    requirePlugin();
+    requireAudioDecoder();
     const result = await plugin.seekAudioDecoder({ sessionId, timeUs });
     if (!result || result.sessionId !== sessionId || result.timeUs !== timeUs || result.flushed !== true) throw new Error("The Android media engine returned an invalid audio decoder seek result.");
     return Object.freeze({ ...result });
@@ -198,7 +204,7 @@ export function createAndroidMediaEngine({
 
   async function closeAudioDecoder(sessionId) {
     if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
-    requirePlugin();
+    requireAudioDecoder();
     const result = await plugin.closeAudioDecoder({ sessionId });
     if (!result || result.sessionId !== sessionId || result.closed !== true) throw new Error("The Android media engine returned an invalid audio decoder close result.");
     return Object.freeze({ ...result });
