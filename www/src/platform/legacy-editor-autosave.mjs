@@ -96,7 +96,62 @@ export async function connectLegacyEditorAutosave({
       onError(error, 'mark-dirty');
     }
   };
-  const markLegacyDirty = () => { projectOverride = null; markDirty(); };
+  const markLegacyDirty = () => {
+    if (projectOverride) {
+      const project = projectOverride;
+      const name = element('projectName')?.value;
+      if (typeof name === 'string') project.name = name;
+      const aspect = element('aspect')?.value || '9:16';
+      project.settings.aspect = aspect;
+      Object.assign(project.settings, aspect === '16:9' ? { width: 1920, height: 1080 } : aspect === '1:1' ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 });
+      const fps = project.settings.frameRate.numerator / project.settings.frameRate.denominator;
+      const startFrame = Math.max(0, Math.floor((Number(element('trimStart')?.value) || 0) / 10 * fps));
+      const endFrame = Math.max(startFrame, Math.ceil((Number(element('trimEnd')?.value) || 0) / 10 * fps));
+      const tracks = project.sequences.flatMap(sequence => sequence.tracks);
+      const videoClip = tracks.find(track => track.type === 'video')?.clips?.[0];
+      const audioClip = tracks.find(track => track.type === 'audio')?.clips?.[0];
+      if (videoClip && endFrame > startFrame) {
+        videoClip.sourceInFrame = startFrame;
+        videoClip.sourceOutFrame = endFrame;
+        videoClip.durationFrames = endFrame - startFrame;
+        const effects = videoClip.effects?.[0];
+        if (effects) {
+          effects.filter = documentRef.querySelector('[data-filter].selected')?.dataset.filter || 'none';
+          effects.brightness = Number(element('brightness')?.value) || 100;
+          effects.contrast = Number(element('contrast')?.value) || 100;
+          effects.saturation = Number(element('saturation')?.value) || 100;
+        }
+      }
+      if (audioClip && endFrame > startFrame) {
+        audioClip.sourceInFrame = startFrame;
+        audioClip.sourceOutFrame = endFrame;
+        audioClip.durationFrames = endFrame - startFrame;
+      }
+      const textTrack = tracks.find(track => track.type === 'text');
+      const text = element('overlayText')?.value || '';
+      if (textTrack) {
+        let textClip = textTrack.clips[0];
+        if (!textClip && text.trim()) {
+          textClip = { id: 'clip-text-' + project.id, timelineStartFrame: 0, durationFrames: Math.max(1, endFrame - startFrame), content: text, style: {} };
+          textTrack.clips.push(textClip);
+        }
+        if (textClip) {
+          textClip.content = text;
+          textClip.durationFrames = Math.max(1, endFrame - startFrame);
+          textClip.style = {
+            ...(textClip.style || {}),
+            fontSize: Number(element('fontSize')?.value) || 34,
+            color: element('textColor')?.value || '#ffffff',
+            position: element('textPosition')?.value || 'center',
+            shadow: element('textShadow')?.checked ?? true,
+          };
+          if (!text.trim()) textTrack.clips = textTrack.clips.filter(clip => clip !== textClip);
+        }
+      }
+      project.updatedAt = new Date().toISOString();
+    }
+    markDirty();
+  };
   const listen = (target, eventName, handler) => {
     if (!target?.addEventListener) return;
     target.addEventListener(eventName, handler);
