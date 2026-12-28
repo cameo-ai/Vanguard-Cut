@@ -119,13 +119,13 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
 
     ctx.strokeStyle = "#62d6ad";
     ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    points.forEach((point, index) => {
-      if (index && points[index - 1].interpolation === "bezier") return;
-      if (!index) ctx.moveTo(x(point), y(point));
-      else ctx.lineTo(x(point), y(point));
-    });
-    ctx.stroke();
+    for (let index = 0; index < points.length - 1; index++) {
+      if (points[index].interpolation === "bezier") continue;
+      ctx.beginPath();
+      ctx.moveTo(x(points[index]), y(points[index]));
+      ctx.lineTo(x(points[index + 1]), y(points[index + 1]));
+      ctx.stroke();
+    }
     points.forEach((point, index) => {
       ctx.beginPath(); ctx.arc(x(point), y(point), index === 0 || index === points.length - 1 ? 4 : 6, 0, Math.PI * 2);
       ctx.fillStyle = index === 0 || index === points.length - 1 ? "#d5fff0" : "#62d6ad";
@@ -223,7 +223,10 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
         return { type: "select", index };
       }
     }
-    return { type: "select", index: Math.max(0, Math.min(points.length - 2, Math.floor(px / width * (points.length - 1)))) };
+    const timelineFrame = map.toTimeline(px);
+    const segment = Math.max(0, points.findIndex((point, index) => index < points.length - 1 &&
+      timelineFrame >= point.timelineFrame && timelineFrame <= points[index + 1].timelineFrame));
+    return { type: "select", index: segment };
   }
   function updateDrag(event) {
     if (!drag || !dragPoints) return;
