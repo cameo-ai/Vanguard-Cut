@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateClipSourceFrame, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
+import { evaluateClipSourceFrame, splitClipTimeRemap, validateClipTimeRemap } from "../../www/src/core/time-remap.mjs";
 
 function clip(timeRemap) {
   return {
@@ -83,4 +83,48 @@ test("rejects invalid source bounds before accepting a remap", () => {
   item.sourceInFrame = 0;
   item.sourceOutFrame = 0;
   assert.match(validateClipTimeRemap(item).join(" "), /source-out frame greater than source-in/);
+});
+
+
+test("splitting a linear retiming curve preserves every sampled source frame", () => {
+  const original = clip([
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+    { timelineFrame: 30, sourceFrame: 24 },
+  ]);
+  const split = splitClipTimeRemap(original, 13);
+  const left = { ...original, durationFrames: 13, sourceOutFrame: split.sourceFrame, timeRemap: split.left };
+  const right = { ...original, durationFrames: 17, sourceInFrame: split.sourceFrame, timeRemap: split.right };
+
+  for (let frame = 0; frame <= 30; frame++) {
+    const actual = frame <= 13
+      ? evaluateClipSourceFrame(left, frame)
+      : evaluateClipSourceFrame(right, frame - 13);
+    assert.ok(Math.abs(actual - evaluateClipSourceFrame(original, frame)) < 1e-6, `frame ${frame}`);
+  }
+});
+
+test("splitting a Bézier retiming curve preserves its source-time mapping", () => {
+  const original = clip([
+    {
+      timelineFrame: 0,
+      sourceFrame: 0,
+      interpolation: "bezier",
+      outTangent: { timelineFrame: 8, sourceFrame: 1 },
+    },
+    {
+      timelineFrame: 30,
+      sourceFrame: 30,
+      inTangent: { timelineFrame: 22, sourceFrame: 25 },
+    },
+  ]);
+  const split = splitClipTimeRemap(original, 13);
+  const left = { ...original, durationFrames: 13, sourceOutFrame: split.sourceFrame, timeRemap: split.left };
+  const right = { ...original, durationFrames: 17, sourceInFrame: split.sourceFrame, timeRemap: split.right };
+
+  for (let frame = 0; frame <= 30; frame++) {
+    const actual = frame <= 13
+      ? evaluateClipSourceFrame(left, frame)
+      : evaluateClipSourceFrame(right, frame - 13);
+    assert.ok(Math.abs(actual - evaluateClipSourceFrame(original, frame)) < 1e-5, `frame ${frame}`);
+  }
 });
