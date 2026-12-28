@@ -80,7 +80,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add deterministic per-video-clip time-remap curves in the core: linear and Bézier timeline-to-source mapping, including constant-speed changes and hold segments.
 - [x] Evaluate remapped video source frames in the platform-neutral render plan; validate and serialize curves in existing .vcut projects without changing the schema version.
 - [x] Add reversible editor command support for setting/removing clip retiming, with undo/redo.
-- [ ] Connect retiming controls to the timeline inspector and visible preview; verify decoder seek accuracy on Windows and Android.
+- [x] Add an initial visual speed inspector to the timeline workspace: constant-speed percentage control, reset, draggable intermediate remap points, linear/Bézier segment selection, and command-history integration.
+- [ ] Connect retiming curve edits to the visible preview and verify decoder seek accuracy on Windows and Android.
 - [ ] Implement pitch-preserving audio time-stretch/DSP and linked A/V retiming; current audio render plans expose remapped source positions but no time-stretch engine.
 - [ ] Add speed-ramp authoring UI, source-boundary handling, and end-to-end platform acceptance tests.
 
