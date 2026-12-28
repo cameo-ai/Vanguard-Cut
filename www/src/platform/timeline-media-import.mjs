@@ -127,3 +127,35 @@ export function readBrowserAudioDuration(url,{documentRef=globalThis.document,ti
     timer=setTimeout(()=>{cleanup();reject(new Error("Timed out reading audio metadata."));},timeoutMs);audio.src=url;audio.load?.();
   });
 }
+
+/** Append Android document-provider media while keeping its persistent URI in the project. */
+export function appendAndroidVideoMediaToProject(project, media, durationSeconds, options = {}) {
+  if (typeof media?.uri !== "string" || !/^content:\/\//i.test(media.uri)) {
+    throw new TypeError("A persistent Android content:// media URI is required.");
+  }
+  const result = appendVideoMediaToProject(project, media, durationSeconds, options);
+  const stored = result.project.media.find(item => item.id === media.id);
+  stored.source = {
+    kind: "android-content-uri",
+    uri: media.uri,
+    sha256: media.sha256.toLowerCase(),
+    needsRelink: false,
+  };
+  return result;
+}
+
+export function appendAndroidAudioMediaToProject(project, media, durationSeconds, options = {}) {
+  if (typeof media?.uri !== "string" || !/^content:\/\//i.test(media.uri)) {
+    throw new TypeError("A persistent Android content:// media URI is required.");
+  }
+  const result = appendAudioMediaToProject(project, media, durationSeconds, options);
+  const stored = result.project.media.find(item => item.id === media.id);
+  stored.source = {
+    kind: "android-content-uri",
+    uri: media.uri,
+    sha256: media.sha256.toLowerCase(),
+    needsRelink: false,
+  };
+  return result;
+}
+
