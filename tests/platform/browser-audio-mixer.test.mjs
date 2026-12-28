@@ -34,6 +34,18 @@ test("caches waveform peaks from decoded audio",async()=>{
  const peaks=await mixer.getWaveform("m1",8);assert.equal(peaks.length,8);assert.ok(peaks.some(x=>x>.5));assert.equal(await mixer.getWaveform("m1",8),peaks);await mixer.dispose();
 });
 
+test("retries waveform extraction after media becomes available",async()=>{
+ let available=false;
+ const mediaRegistry={acquire(){if(!available)return null;return {blob:{async arrayBuffer(){return new ArrayBuffer(8);}},release(){}};}};
+ const mixer=createBrowserAudioMixer({registry:mediaRegistry,AudioContextCtor:class extends FakeAudioContext{async decodeAudioData(){return {duration:4,length:8,numberOfChannels:1,getChannelData(){return Float32Array.from([0,.1,-.2,.3,-.4,.5,-.6,.7]);}};}}});
+ assert.equal(await mixer.getWaveform("late-media",8),null);
+ available=true;
+ const peaks=await mixer.getWaveform("late-media",8);
+ assert.equal(peaks.length,8);
+ assert.ok(peaks.some(value=>value>.5));
+ await mixer.dispose();
+});
+
 test("routes each track through gain, stereo pan and a readable peak meter",async()=>{
  let context;
  class MeterContext extends FakeAudioContext{constructor(){super();context=this;}}
