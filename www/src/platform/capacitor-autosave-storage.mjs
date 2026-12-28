@@ -45,24 +45,60 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
 
 
 
+  async function fileExists(fileOptions) {
+    try {
+      await filesystem.readFile(fileOptions);
+      return true;
+    } catch (error) {
+      if (/does not exist|not found|ENOENT|OS-PLUG-FILE-0008/i.test(String(error?.message || error?.code || error))) return false;
+      throw error;
+    }
+  }
+
+  async function restorePrevious(relativePath) {
+    const target = options(relativePath);
+    const previous = options(relativePath + '.previous');
+    const [targetExists, previousExists] = await Promise.all([fileExists(target), fileExists(previous)]);
+    if (!previousExists) return;
+    if (!targetExists) {
+      await filesystem.rename({ from: previous.path, to: target.path, directory, toDirectory: directory });
+    } else {
+      await filesystem.deleteFile(previous);
+    }
+  }
+
   async function writeVerifiedAtomic(relativePath, contents) {
     const target = options(relativePath);
-    const previous = writeLocks.get(target.path) || Promise.resolve();
+    const previous = options(relativePath + '.previous');
+    const previousWrite = writeLocks.get(target.path) || Promise.resolve();
     let release;
     const current = new Promise(resolve => { release = resolve; });
     writeLocks.set(target.path, current);
-    await previous;
+    await previousWrite;
     try {
+      // Capacitor's native rename removes an existing destination before moving.
+      // Keep a recoverable sibling so an interrupted replacement never loses the last valid file.
+      await restorePrevious(relativePath);
       const temporary = options(relativePath + '.tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2));
       await filesystem.writeFile({ ...temporary, data: contents, encoding: 'utf8', recursive: true });
+      let hadTarget = false;
       try {
         const staged = await filesystem.readFile(temporary);
         if (staged.data !== contents) throw new Error('Autosave staging verification failed.');
+        hadTarget = await fileExists(target);
+        if (hadTarget) {
+          await filesystem.rename({ from: target.path, to: previous.path, directory, toDirectory: directory });
+        }
         await filesystem.rename({ from: temporary.path, to: target.path, directory, toDirectory: directory });
         const published = await filesystem.readFile(target);
         if (published.data !== contents) throw new Error('Autosave publish verification failed.');
+        if (hadTarget) await filesystem.deleteFile(previous);
       } catch (error) {
         await filesystem.deleteFile(temporary).catch(() => {});
+        if (hadTarget && await fileExists(previous)) {
+          if (await fileExists(target)) await filesystem.deleteFile(target).catch(() => {});
+          await filesystem.rename({ from: previous.path, to: target.path, directory, toDirectory: directory });
+        }
         throw error;
       }
     } finally {
@@ -113,6 +149,16 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
         throw error;
       }
       for (const entry of listing.files || []) {
+        if (typeof entry?.name === 'string' && entry.name.endsWith('.vcut.previous')) {
+          await restorePrevious(folder + '/' + entry.name.slice(0, -'.previous'.length));
+        }
+      }
+      try { listing = await filesystem.readdir(options(folder)); }
+      catch (error) {
+        if (/does not exist|not found|ENOENT/i.test(String(error?.message || error))) return;
+        throw error;
+      }
+      for (const entry of listing.files || []) {
         if (visitedEntries >= maxEntries) break;
         if (!entry || typeof entry.name !== 'string' || !entry.name ||
             entry.name === '.' || entry.name === '..' || entry.name.includes('/') ||
@@ -148,6 +194,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
   async function readProject(relativePath) {
     const safePath = safeRelativePath(relativePath);
     const projectName = safePath.startsWith('projects/') ? safePath.slice('projects/'.length) : safePath;
+    await restorePrevious('projects/' + projectName);
     const result = await filesystem.readFile(options('projects/' + projectName));
     const project = JSON.parse(result.data);
     assertProjectId(project.id);
