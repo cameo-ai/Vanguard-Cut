@@ -317,6 +317,11 @@ export function applyEditorCommand(state, command) {
       assertEditableTrack(track);
       const left = findClipInTrack(track, command.leftClipId);
       const right = findClipInTrack(track, command.rightClipId);
+      const current = {
+        left: { durationFrames: left.durationFrames, sourceOutFrame: left.sourceOutFrame },
+        right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: right.sourceInFrame,
+          automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
+      };
       left.durationFrames = command.previous.left.durationFrames;
       left.sourceOutFrame = command.previous.left.sourceOutFrame;
       right.timelineStartFrame = command.previous.right.timelineStartFrame;
@@ -329,12 +334,7 @@ export function applyEditorCommand(state, command) {
       track.clips.sort(compareClips);
       inverse = {
         type: "restore-roll-edit", sequenceId: sequence.id, trackId: track.id,
-        leftClipId: left.id, rightClipId: right.id,
-        previous: {
-          left: { durationFrames: command.previous.left.durationFrames, sourceOutFrame: command.previous.left.sourceOutFrame },
-          right: { timelineStartFrame: command.previous.right.timelineStartFrame, durationFrames: command.previous.right.durationFrames, sourceInFrame: command.previous.right.sourceInFrame,
-            automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
-        },
+        leftClipId: left.id, rightClipId: right.id, previous: current,
       };
       break;
     }
