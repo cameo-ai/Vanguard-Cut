@@ -1,3 +1,4 @@
+import { validateClipTimeRemap } from "./time-remap.mjs";
 import { createFrameRate } from "./timebase.mjs";
 
 export const PROJECT_FORMAT = "vanguard-cut";
@@ -169,6 +170,14 @@ export function validateProject(project) {
               }
               previous = point.frame;
             }
+          }
+        });
+      });
+      sequence.tracks.forEach((track, trackIndex) => {
+        if (!Array.isArray(track?.clips)) return;
+        track.clips.forEach((clip, clipIndex) => {
+          for (const error of validateClipTimeRemap(clip)) {
+            errors.push("Clip " + sequenceIndex + ":" + trackIndex + ":" + clipIndex + " " + error);
           }
         });
       });
