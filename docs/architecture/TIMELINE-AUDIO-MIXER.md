@@ -21,3 +21,10 @@ The bridge validates that every reported codec has a non-empty native name and a
 
 
 The Android codec inventory now includes optional per-audio-codec input capability details: supported sample rates (when the platform reports a discrete list) and maximum input channel count. The JavaScript bridge validates these fields when present. These are codec-reported limits, not a negotiated session format; the eventual decoder must still configure against the actual source track and handle devices that omit a discrete sample-rate list.
+
+
+## Native Android audio decoder session (first pipeline milestone)
+
+The Android bridge exposes a pull-based native MediaExtractor + MediaCodec audio decoder session. A caller opens one selected audio track, requests bounded PCM output blocks (1–256 KiB), may seek (extractor reposition + codec flush), and closes the session. Each read returns at most one decoded output buffer with its presentation timestamp, sample rate, channel count, PCM encoding, and EOS/pending state. Pulling provides backpressure: the native side does not decode an entire source or queue an unbounded PCM payload. PCM block transfer is currently a bounded bridge prototype, not a production audio renderer.
+
+This milestone does not connect decoded blocks to AudioTrack, a native multi-source mixer, timeline scheduling, audio focus, or a master A/V clock. It does not enable Android Play or claim native audio playback. The next integration stage must keep mixing/output native (rather than repeatedly shipping PCM blocks through JavaScript), define a bounded multi-track scheduler, and validate timestamp continuity, seek/flush behavior, EOS, interruption, and resource cleanup on physical devices.
