@@ -110,6 +110,18 @@ export async function connectLegacyEditorAutosave({
     queueMicrotask(markDirty);
   }));
 
+  listen(element('saveProjectBtn'), 'click', () => {
+    saveProjectAs().catch(error => onError(error, 'save-project'));
+  });
+  listen(element('openProjectBtn'), 'click', () => element('openProjectInput')?.click());
+  listen(element('openProjectInput'), 'change', event => {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    openProjectFile(file).catch(error => onError(error, 'open-project')).finally(() => {
+      event.target.value = '';
+    });
+  });
+
   listen(element('videoInput'), 'change', event => {
     const file = event.target?.files?.[0];
     if (!file) return;
