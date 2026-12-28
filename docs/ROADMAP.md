@@ -85,7 +85,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Route retiming edits through the timeline-changed event so the multipista preview re-evaluates the current playhead frame using the updated render plan.
 - [ ] Verify frame-seek accuracy and visual playback on Windows and Android with real media assets.
 - [ ] Implement pitch-preserving audio time-stretch/DSP and linked A/V retiming; current audio render plans expose remapped source positions but no time-stretch engine.
-- [ ] Add source-boundary handling and end-to-end platform acceptance tests.
+- [x] Validate retiming source-in/source-out frame bounds and reject curves that exceed the original media range; cover invalid bounds and atomic command rejection with unit tests.
+- [ ] Verify frame-seek accuracy and visual playback on Windows and Android with real media assets; add end-to-end platform acceptance tests.
 
 
 
