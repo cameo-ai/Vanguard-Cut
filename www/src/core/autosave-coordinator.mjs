@@ -77,8 +77,16 @@ export function createAutosaveCoordinator({
     }, checkpointMs);
   };
 
+  const hasPendingChanges = () => {
+    // A Save As / destination switch is meaningful even when the edit revision
+    // has not changed. Also allow an explicit first flush to save a new project.
+    return revision > persistedRevision ||
+      (getProjectPath() !== lastProjectPath && (getProjectPath() != null || lastProjectPath != null)) ||
+      (lastSerialized === null && getProjectPath() != null);
+  };
+
   const persistPending = async () => {
-    while (!disposed && persistedRevision < revision) {
+    while (!disposed && hasPendingChanges()) {
       const targetRevision = revision;
       const project = getProject();
       const contents = serialize(project);
@@ -111,7 +119,7 @@ export function createAutosaveCoordinator({
   };
 
   function isDirty() {
-    return revision > persistedRevision;
+    return hasPendingChanges();
   }
 
   async function flush({ reason = "manual" } = {}) {
