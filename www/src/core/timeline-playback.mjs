@@ -84,6 +84,17 @@ export function timelineFrameAtTime(seconds, project, rounding = "nearest") {
   return secondsToFrames(seconds, project.settings.frameRate, rounding);
 }
 
+/**
+ * Resolve the playhead for editing commands. The timeline engine's integer
+ * frame is authoritative; the legacy video element is only a fallback.
+ */
+export function resolvePlayheadFrame(timelineFrame, fallbackSeconds, project) {
+  assertProject(project);
+  if (Number.isSafeInteger(timelineFrame) && timelineFrame >= 0) return timelineFrame;
+  const seconds = Number.isFinite(fallbackSeconds) ? Math.max(0, fallbackSeconds) : 0;
+  return secondsToFrames(seconds, project.settings.frameRate, "nearest");
+}
+
 /** Return the half-open timeline bounds [startFrame, endFrame) of a sequence. */
 export function getSequenceFrameBounds(project, sequenceId = project?.sequences?.[0]?.id) {
   assertProject(project);
