@@ -66,7 +66,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     }
   }
   function reconcile(){if(!playing||!context||context.state!=="running")return;const wanted=desired();
-    for(const [id,entry] of active){const layer=wanted.get(id);if(!layer||layer.mediaId!==entry.mediaId){stop(entry);active.delete(id);continue;}
+    for(const [id,entry] of active){const layer=wanted.get(id);if(!layer||layer.mediaId!==entry.mediaId||(layer.trackId||"__default__")!==(entry.trackId||"__default__")){stop(entry);active.delete(id);continue;}
       const expected=entry.startOffset+Math.max(0,context.currentTime-entry.startedAt),actual=Number(layer.sourceTimeSeconds)||0;
       if(Math.abs(expected-actual)>driftToleranceSeconds){stop(entry);active.delete(id);void start(layer);}
       else {entry.gain.gain.setTargetAtTime(Math.max(0,Math.min(4,Number.isFinite(layer.gain)?layer.gain:1)),context.currentTime,0.015);if(entry.clipPanner)entry.clipPanner.pan.setTargetAtTime(Math.max(-1,Math.min(1,Number.isFinite(layer.clipPan)?layer.clipPan:0)),context.currentTime,0.015);trackChain(layer);}
