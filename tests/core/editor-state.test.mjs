@@ -293,6 +293,64 @@ test("roll edit moves the cut while preserving the total occupied duration", () 
   assert.equal(history.state.project.sequences[0].tracks[0].clips[1].timelineStartFrame,60);
 });
 
+test("Trim Edit rejects retimed clips without changing the clip", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("trim-retimed", 0, 50), sourceOutFrame: 40,
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 40 },
+    ],
+  } });
+  const before = structuredClone(history.state.project.sequences[0].tracks[0].clips[0]);
+  assert.throws(() => history.execute({
+    type: "trim-clip", trackId: "video-track", clipId: "trim-retimed",
+    sourceInFrame: 5, sourceOutFrame: 35,
+  }), /not yet supported for clips with retiming curves/);
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0], before);
+});
+
+test("Roll Edit synchronizes retimed video and normal audio linked companions", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("left-video", 0, 50), sourceOutFrame: 40, linkedGroupId: "left-av",
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 40 },
+    ],
+  } });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("right-video", 50, 50), sourceInFrame: 100, sourceOutFrame: 150, linkedGroupId: "right-av",
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 100, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 150 },
+    ],
+  } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: {
+    ...clip("left-audio", 0, 50), linkedGroupId: "left-av",
+  } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: {
+    ...clip("right-audio", 50, 50), linkedGroupId: "right-av",
+  } });
+  const before = structuredClone(history.state.project.sequences[0].tracks);
+  history.execute({ type: "roll-edit", trackId: "video-track", leftClipId: "left-video", rightClipId: "right-video", deltaFrames: 10 });
+  const tracks = history.state.project.sequences[0].tracks;
+  const video = tracks.find(item => item.id === "video-track").clips;
+  const audioClips = tracks.find(item => item.id === "audio-track").clips;
+  assert.equal(video.find(item => item.id === "left-video").timeRemap.at(-1).sourceFrame, 48);
+  assert.equal(audioClips.find(item => item.id === "left-audio").durationFrames, 60);
+  assert.equal(audioClips.find(item => item.id === "right-audio").sourceInFrame, 10);
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks, before);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "video-track").clips[1].sourceInFrame, 110);
+});
+
 test("Roll Edit preserves retiming curves when moving the cut later", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
