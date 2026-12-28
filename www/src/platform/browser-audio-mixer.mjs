@@ -109,7 +109,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   function pause(){if(disposed)return;playGeneration++;playing=false;stopAll();}
   function resync(){assertActive();stopAll();}
   function update(plan){assertActive();latestPlan=plan;reconcile();}
-  async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();trackNodes.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
+  async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();for(const chain of trackNodes.values()){try{chain.gain.disconnect();}catch{}try{chain.panner?.disconnect();}catch{}try{chain.analyser?.disconnect();}catch{}}trackNodes.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
   function getClockTimeMs(){assertActive();return (context?.currentTime??0)*1000+startLeadSeconds*1000;}
   return {play,pause,resync,update,getWaveform,getLevels,getClockTimeMs,stats:()=>({activeSources:active.size,cachedBuffers:buffers.size,trackNodes:trackNodes.size,playing,contextState:context?.state||"uninitialized"}),dispose};
 }
