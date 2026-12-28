@@ -218,64 +218,57 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 while (playbackRequested.get()) {
                     synchronized (this) {
                         while (playbackPaused && playbackRequested.get()) wait();
-                    }
-                    if (!playbackRequested.get()) break;
-
-                    if (!inputEos) {
-                        int inputIndex = codec.dequeueInputBuffer(10000);
-                        if (inputIndex >= 0) {
-                            ByteBuffer input = codec.getInputBuffer(inputIndex);
-                            if (input == null) throw new IllegalStateException("Decoder input buffer is unavailable.");
-                            input.clear();
-                            int sampleSize = extractor.readSampleData(input, 0);
-                            if (sampleSize < 0) {
-                                codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                                inputEos = true;
-                            } else {
-                                long pts = Math.max(0L, extractor.getSampleTime());
-                                codec.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0);
-                                extractor.advance();
+                        if (!playbackRequested.get()) break;
+                        if (!inputEos) {
+                            int inputIndex = codec.dequeueInputBuffer(10000);
+                            if (inputIndex >= 0) {
+                                ByteBuffer input = codec.getInputBuffer(inputIndex);
+                                if (input == null) throw new IllegalStateException("Decoder input buffer is unavailable.");
+                                input.clear();
+                                int sampleSize = extractor.readSampleData(input, 0);
+                                if (sampleSize < 0) {
+                                    codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                    inputEos = true;
+                                } else {
+                                    long pts = Math.max(0L, extractor.getSampleTime());
+                                    codec.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0);
+                                    extractor.advance();
+                                }
                             }
                         }
-                    }
 
-                    int outputIndex = codec.dequeueOutputBuffer(info, 10000);
-                    if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        configureAudioTrack(codec.getOutputFormat());
-                    } else if (outputIndex >= 0) {
-                        try {
-                            AudioTrack current = audioTrack;
-                            if (info.size > 0) {
-                                if (current == null) throw new IllegalStateException("Audio output format was not configured by the decoder.");
-                                ByteBuffer output = codec.getOutputBuffer(outputIndex);
-                                if (output == null) throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
-                                output.position(info.offset);
-                                output.limit(info.offset + info.size);
-                                if (current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING && !playbackPaused) current.play();
-                                int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
-                                    (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
-                                while (output.hasRemaining() && playbackRequested.get()) {
-                                    if (playbackPaused) {
-                                        synchronized (this) {
-                                            while (playbackPaused && playbackRequested.get()) wait();
-                                        }
-                                        if (!playbackRequested.get()) break;
+                        int outputIndex = codec.dequeueOutputBuffer(info, 10000);
+                        if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            configureAudioTrack(codec.getOutputFormat());
+                        } else if (outputIndex >= 0) {
+                            try {
+                                AudioTrack current = audioTrack;
+                                if (info.size > 0) {
+                                    if (current == null) throw new IllegalStateException("Audio output format was not configured by the decoder.");
+                                    ByteBuffer output = codec.getOutputBuffer(outputIndex);
+                                    if (output == null) throw new IllegalStateException("Decoded PCM output buffer is unavailable.");
+                                    output.position(info.offset);
+                                    output.limit(info.offset + info.size);
+                                    if (current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) current.play();
+                                    int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
+                                        (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
+                                    while (output.hasRemaining() && playbackRequested.get()) {
+                                        int written = current.write(output, output.remaining(), AudioTrack.WRITE_BLOCKING);
+                                        if (written < 0) throw new IllegalStateException("AudioTrack write failed with code " + written);
+                                        if (written == 0) Thread.yield();
+                                        else totalFramesWritten += written / (bytesPerSample * channelCount);
                                     }
-                                    int written = current.write(output, output.remaining(), AudioTrack.WRITE_BLOCKING);
-                                    if (written < 0) throw new IllegalStateException("AudioTrack write failed with code " + written);
-                                    if (written == 0) Thread.yield();
-                                    else totalFramesWritten += written / (bytesPerSample * channelCount);
+                                    playbackStartedAtUs = info.presentationTimeUs;
                                 }
-                                playbackStartedAtUs = info.presentationTimeUs;
+                                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                    playbackRequested.set(false);
+                                    playbackState = "draining";
+                                } else if (!playbackPaused) {
+                                    playbackState = "playing";
+                                }
+                            } finally {
+                                codec.releaseOutputBuffer(outputIndex, false);
                             }
-                            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                                playbackRequested.set(false);
-                                playbackState = "draining";
-                            } else if (!playbackPaused) {
-                                playbackState = "playing";
-                            }
-                        } finally {
-                            codec.releaseOutputBuffer(outputIndex, false);
                         }
                     }
                 }
@@ -283,12 +276,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 if ("draining".equals(playbackState)) {
                     AudioTrack current = audioTrack;
                     if (current != null) {
-                        while (playbackRequested.get() &&
-                            (current.getPlaybackHeadPosition() & 0xffffffffL) < totalFramesWritten) {
+                        while ((current.getPlaybackHeadPosition() & 0xffffffffL) < totalFramesWritten) {
                             Thread.sleep(10);
                         }
                     }
-                    if (playbackState.equals("draining")) playbackState = "completed";
+                    playbackState = "completed";
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -464,29 +456,15 @@ public class VanguardMediaEnginePlugin extends Plugin {
 
         private void stopPlaybackWorker() {
             Thread worker;
-            AudioTrack current;
             synchronized (this) {
                 playbackRequested.set(false);
                 playbackPaused = false;
                 notifyAll();
                 worker = playbackThread;
-                current = audioTrack;
-            }
-            if (current != null) {
-                try { current.pause(); } catch (RuntimeException ignored) {}
-                try { current.flush(); } catch (RuntimeException ignored) {}
             }
             if (worker != null && worker != Thread.currentThread()) {
                 worker.interrupt();
-                try {
-                    worker.join(3000);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while stopping the Android audio decoder worker.", interrupted);
-                }
-                if (worker.isAlive()) {
-                    throw new IllegalStateException("The Android audio decoder worker did not stop within the safety timeout.");
-                }
+                try { worker.join(1000); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }
             synchronized (this) {
                 if (playbackThread == worker) playbackThread = null;
