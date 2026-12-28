@@ -22,3 +22,5 @@ jobs:
           node --check www/src/platform/legacy-editor-autosave.mjs
           node --check www/src/platform/timeline-workspace.mjs
           node --check www/src/core/editor-state.mjs
+          node --check www/src/core/timeline-playback.mjs
+          node --check www/src/core/timeline-playback-controller.mjs
