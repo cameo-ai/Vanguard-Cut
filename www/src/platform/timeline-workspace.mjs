@@ -1,5 +1,6 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
+import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
 
 const $ = id => document.getElementById(id);
 const video = $("video");
@@ -11,6 +12,8 @@ let history = null;
 let selected = null;
 let selectedTrackId = null;
 let zoom = 100;
+let snappingEnabled = true;
+const snapThresholdPx = 10;
 let nextTrackNumber = 2;
 let audioInspectorUpdating = false;
 const waveformJobs = new Set();
@@ -69,6 +72,30 @@ function execute(command) {
   } catch (error) {
     notify(error.message || "No se pudo aplicar la operación.");
   }
+}
+function resolveDropFrame(desiredFrame, movingClipId, bypass = false) {
+  if (!snappingEnabled || bypass || !history) return desiredFrame;
+  const state = history.state;
+  const result = snapTimelineFrame({
+    desiredFrame,
+    pixelsPerFrame: pxPerSecond() / frameRate(),
+    thresholdPx: snapThresholdPx,
+    playheadFrame: Math.max(0, Math.round((video?.currentTime || 0) * frameRate())),
+    clips: allClips(state).map(({ clip }) => clip),
+    markers: state.project.markers || [],
+    excludeClipId: movingClipId,
+  });
+  return result.frame;
+}
+function updateSnappingButton() {
+  const button = $("toggleSnapping");
+  if (!button) return;
+  button.textContent = snappingEnabled ? "Imán: activo" : "Imán: libre";
+  button.classList.toggle("active", snappingEnabled);
+  button.setAttribute("aria-pressed", String(snappingEnabled));
+  button.title = snappingEnabled
+    ? "Ajuste magnético activo · Alt al soltar para movimiento libre"
+    : "Ajuste magnético desactivado · movimiento libre";
 }
 function notify(message) {
   const toast = $("toast");
@@ -139,7 +166,8 @@ function render() {
       try { payload = JSON.parse(event.dataTransfer.getData("application/x-vanguard-clip")); } catch { return; }
       if (!payload?.clipId || !payload?.trackId) return;
       const startSeconds = Math.max(0, (event.clientX - lane.getBoundingClientRect().left) / pxPerSecond());
-      const timelineStartFrame = Math.round(startSeconds * fps);
+      const desiredFrame = Math.round(startSeconds * fps);
+      const timelineStartFrame = resolveDropFrame(desiredFrame, payload.clipId, event.altKey);
       if (payload.trackId === track.id) {
         execute({ type: "move-clip", trackId: track.id, clipId: payload.clipId, timelineStartFrame });
       } else {
@@ -200,6 +228,16 @@ function render() {
   playhead.className = "vcut-playhead";
   playhead.style.left = ((video?.currentTime || 0) * pxPerSecond()) + "px";
   tracksHost.append(playhead);
+
+  (state.project.markers || []).forEach(marker => {
+    if (!Number.isSafeInteger(marker?.frame) || marker.frame < 0) return;
+    const node = document.createElement("div");
+    node.className = "vcut-ruler-marker";
+    node.style.left = (marker.frame / fps * pxPerSecond()) + "px";
+    node.title = marker.name || "Marcador";
+    tracksHost.append(node);
+  });
+  updateSnappingButton();
   updateHistoryButtons();
   updateAudioInspector();
   updateAudioTrackInspector();
@@ -340,6 +378,7 @@ $("splitAtPlayhead")?.addEventListener("click", splitSelected);
 $("undoEdit")?.addEventListener("click", undo);
 $("redoEdit")?.addEventListener("click", redo);
 $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
+$("toggleSnapping")?.addEventListener("click", () => { snappingEnabled = !snappingEnabled; updateSnappingButton(); });
 ["audioGain","audioFadeIn","audioFadeOut"].forEach(id=>$(id)?.addEventListener("input",()=>{
  const suffix=id==="audioGain"?"%":" s",output=id==="audioGain"?$("audioGainOut"):id==="audioFadeIn"?$("audioFadeInOut"):$("audioFadeOutOut");
  if(output)output.textContent=(id==="audioGain"?$(id).value:Number($(id).value).toFixed(1))+suffix;commitAudioSettings();
