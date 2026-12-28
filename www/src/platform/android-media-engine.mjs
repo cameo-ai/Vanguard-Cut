@@ -187,7 +187,7 @@ export function createAndroidMediaEngine({
           (!Number.isFinite(result.presentationTimeUs) || result.presentationTimeUs < 0 ||
            !Number.isSafeInteger(result.sampleRate) || result.sampleRate < 1 ||
            !Number.isSafeInteger(result.channelCount) || result.channelCount < 1 ||
-           !Number.isSafeInteger(result.pcmEncoding))) {
+           !Number.isSafeInteger(result.pcmEncoding)))) {
       throw new Error("The Android media engine returned an invalid PCM decoder block.");
     }
     return Object.freeze({ ...result });
