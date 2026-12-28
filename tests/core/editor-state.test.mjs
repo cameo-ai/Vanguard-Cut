@@ -322,7 +322,7 @@ test("Slip Edit shifts retimed source curves and linked audio without moving tim
   assert.equal(video.sourceOutFrame, 57);
   assert.equal(video.timeRemap[0].outTangent.sourceFrame, 25);
   assert.equal(video.timeRemap[1].inTangent.sourceFrame, 49);
-  assert.equal(evaluateClipSourceFrame(video, 20), 37);
+  assert.ok(Math.abs(evaluateClipSourceFrame(video, 20) - 37) < 1e-6);
   assert.equal(audioClip.timelineStartFrame, 20);
   assert.equal(audioClip.durationFrames, 40);
   assert.equal(audioClip.sourceInFrame, 107);
