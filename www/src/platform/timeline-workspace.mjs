@@ -10,6 +10,7 @@ const fpsFallback = 30;
 
 let history = null;
 let selected = null;
+let selectedClips = [];
 let selectedTrackId = null;
 let zoom = 100;
 let snappingEnabled = true;
@@ -55,8 +56,13 @@ function syncAutosave() {
 function updateHistoryButtons() {
   $("undoEdit").disabled = !history?.canUndo;
   $("redoEdit").disabled = !history?.canRedo;
-  $("splitAtPlayhead").disabled = !selected;
-  $("rippleDeleteSelected").disabled = !selected;
+  $("splitAtPlayhead").disabled = !selected || selectedClips.length > 1;
+  $("rippleDeleteSelected").disabled = !selected || selectedClips.length > 1;
+  const linkButton = $("linkSelectedClips");
+  if (linkButton) linkButton.disabled = selectedClips.length < 2;
+  const selectedGroups = new Set(selectedClips.map(ref => allClips(history.state).find(item => item.clip.id === ref.clipId)?.clip.linkedGroupId).filter(Boolean));
+  const unlinkButton = $("unlinkSelectedClips");
+  if (unlinkButton) unlinkButton.disabled = selectedGroups.size !== 1;
   $("addVideoTrack").disabled = !history;
   $("addAudioTrack").disabled = !history;
   $("addTextTrack").disabled = !history;
@@ -65,8 +71,13 @@ function execute(command) {
   if (!history) return;
   try {
     history.execute(command);
-    selected = selected && allClips(history.state).some(item => item.clip.id === selected.clipId)
-      ? selected : null;
+    const currentClips = allClips(history.state);
+    selectedClips = selectedClips.map(ref => {
+      const item = currentClips.find(entry => entry.clip.id === ref.clipId);
+      return item ? { trackId: item.track.id, clipId: item.clip.id } : null;
+    }).filter(Boolean);
+    const currentSelected = selected ? currentClips.find(item => item.clip.id === selected.clipId) : null;
+    selected = currentSelected ? { trackId: currentSelected.track.id, clipId: currentSelected.clip.id } : (selectedClips[0] || null);
     render();
     syncAutosave();
     document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
@@ -110,6 +121,7 @@ function initialize(project) {
     history = new EditorHistory(createEditorState(project), { limit: 100 });
     initializedProjectId = project.id;
     selected = null;
+    selectedClips = [];
     selectedTrackId = project.sequences[0]?.tracks.find(track => track.type === "audio")?.id || null;
     nextTrackNumber = 2;
     render();
@@ -211,7 +223,8 @@ function render() {
     track.clips.forEach(clip => {
       const block = document.createElement("button");
       block.type = "button";
-      block.className = "vcut-clip" + (selected?.clipId === clip.id ? " selected" : "");
+      block.className = "vcut-clip" + (selectedClips.some(ref => ref.clipId === clip.id) ? " selected" : "");
+      block.title = mediaName(state.project, clip) + " · " + (clip.durationFrames / fps).toFixed(2) + " s · Shift+clic para selección múltiple";
       block.draggable = !track.locked && track.enabled !== false;
       block.dataset.clipId = clip.id;
       block.style.left = (clip.timelineStartFrame / fps * pxPerSecond()) + "px";
@@ -220,7 +233,17 @@ function render() {
       block.title = mediaName(state.project, clip) + " · " + (clip.durationFrames / fps).toFixed(2) + " s";
       block.addEventListener("click", event => {
         event.stopPropagation();
-        selected = { trackId: track.id, clipId: clip.id };
+        const ref = { trackId: track.id, clipId: clip.id };
+        if (event.shiftKey) {
+          const index = selectedClips.findIndex(item => item.clipId === clip.id);
+          if (index >= 0) selectedClips.splice(index, 1);
+          else selectedClips.push(ref);
+          if (selected?.clipId === clip.id && index >= 0) selected = selectedClips[selectedClips.length - 1] || null;
+          else selected = ref;
+        } else {
+          selected = ref;
+          selectedClips = [ref];
+        }
         if (track.type === "audio") selectedTrackId = track.id;
         render();
         updateAudioInspector();
@@ -384,8 +407,23 @@ function addTrack(type) {
   const trackId = makeId("track");
   execute({ type: "add-track", trackType: type, trackId, name: prefix + (sameType + 1) });
 }
+function linkSelectedClips() {
+  if (!history || selectedClips.length < 2) return;
+  execute({
+    type: "link-clips",
+    linkedGroupId: makeId("group"),
+    clips: selectedClips.map(ref => ({ trackId: ref.trackId, clipId: ref.clipId })),
+  });
+}
+function unlinkSelectedClips() {
+  if (!history || !selectedClips.length) return;
+  const items = selectedClips.map(ref => allClips(history.state).find(item => item.clip.id === ref.clipId)).filter(Boolean);
+  const groups = new Set(items.map(item => item.clip.linkedGroupId).filter(Boolean));
+  if (groups.size !== 1) return;
+  execute({ type: "unlink-clips", linkedGroupId: [...groups][0] });
+}
 function rippleDeleteSelected() {
-  if (!history || !selected) return;
+  if (!history || !selected || selectedClips.length > 1) return;
   const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
   if (!item) return;
   execute({ type:"ripple-delete", trackId:item.track.id, clipId:item.clip.id });
@@ -412,6 +450,7 @@ function undo() {
   if (!history?.canUndo) return;
   history.undo();
   selected = null;
+  selectedClips = [];
   render();
   syncAutosave();
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
@@ -439,6 +478,8 @@ $("addAudioTrack")?.addEventListener("click", () => addTrack("audio"));
 $("addTextTrack")?.addEventListener("click", () => addTrack("text"));
 $("splitAtPlayhead")?.addEventListener("click", splitSelected);
 $("rippleDeleteSelected")?.addEventListener("click", rippleDeleteSelected);
+$("linkSelectedClips")?.addEventListener("click", linkSelectedClips);
+$("unlinkSelectedClips")?.addEventListener("click", unlinkSelectedClips);
 $("undoEdit")?.addEventListener("click", undo);
 $("redoEdit")?.addEventListener("click", redo);
 $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
@@ -476,6 +517,7 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
     execute({ type: "ripple-delete", trackId: selected.trackId, clipId: selected.clipId });
     selected = null;
+    selectedClips = [];
     render();
   }
 });
