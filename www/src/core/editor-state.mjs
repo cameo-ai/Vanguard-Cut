@@ -461,7 +461,7 @@ export function applyEditorCommand(state, command) {
     }
     case "set-clip-retiming": {
       assertEditableTrack(track);
-      if (track.type !== "video" && track.type !== "audio") throw new TypeError("Only media clips support time remapping.");
+      if (track.type !== "video") throw new TypeError("This retiming phase supports video clips only.");
       const clip = findClipInTrack(track, command.clipId);
       const previous = clone(clip.timeRemap ?? null);
       if (command.timeRemap == null) delete clip.timeRemap;
