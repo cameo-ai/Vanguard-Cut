@@ -113,8 +113,8 @@ export function attachAudioAutomationEditing(canvas, clip, onCommit, options={})
       const spanNext=next?next.frame-anchor.frame:0;
       const previousOutgoing=previous?.outTangent?.frame ?? (previous&&spanPrevious?previous.frame+spanPrevious/3:anchor.frame);
       const nextIncoming=next?.inTangent?.frame ?? (next&&spanNext?next.frame-spanNext/3:anchor.frame);
-      const minFrame=target.handle==="outTangent"?anchor.frame:previousOutgoing;
-      const maxFrame=target.handle==="outTangent"?nextIncoming:anchor.frame;
+      const minFrame=Math.ceil(target.handle==="outTangent"?anchor.frame:previousOutgoing);
+      const maxFrame=Math.floor(target.handle==="outTangent"?nextIncoming:anchor.frame);
       const frame=Math.max(minFrame,Math.min(maxFrame,Math.round(p.x/p.width*duration)));
       points[target.index]={...original,[target.handle]:{frame,value}};
     } else {
