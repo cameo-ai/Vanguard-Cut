@@ -17,9 +17,9 @@ range-validated and undoable. The render plan interpolates linearly at each
 timeline frame, and the browser mixer applies the resulting values through
 AudioParam smoothing. Projects validate automation when parsed or serialized.
 
-This first automation pass is frame-based and clip-level. It does not yet provide
-track automation lanes, Bézier curves, sample-accurate automation, audio effects,
-mixed-audio export or sample-accurate A/V synchronization.
+This automation pass is frame-based and clip-level. It does not yet provide
+track automation lanes, sample-accurate automation, audio effects, mixed-audio
+export or sample-accurate A/V synchronization.
 
 
 ## Visual automation overlay
