@@ -11,7 +11,7 @@ function assertRecord(record) {
 }
 function safeRelativePath(value) {
   if (typeof value !== 'string' || !value || value.startsWith('/') || value.includes('\\') ||
-      value.split('/').some(part => !part || part === '.' || part === '..')) throw new TypeError('Android project path must be a safe relative path.');
+      value.split('/').some(part => !/^[a-zA-Z0-9._-]+$/.test(part) || part === '.' || part === '..')) throw new TypeError('Android project path must be a safe relative path.');
   if (!value.toLowerCase().endsWith('.vcut')) throw new TypeError('Project files must use .vcut.');
   return value;
 }
@@ -75,7 +75,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
         const result = await filesystem.readFile(options('projects/' + entry.name));
         const project = JSON.parse(result.data);
         assertProjectId(project.id);
-        if (project.format !== 'vanguard-cut' || !Number.isSafeInteger(project.schemaVersion)) continue;
+        if (project.format !== 'vanguard-cut' || project.schemaVersion !== 1) continue;
         projects.push({
           name: typeof project.name === 'string' && project.name ? project.name : entry.name,
           path: 'projects/' + entry.name,
