@@ -293,6 +293,24 @@ test("roll edit moves the cut while preserving the total occupied duration", () 
   assert.equal(history.state.project.sequences[0].tracks[0].clips[1].timelineStartFrame,60);
 });
 
+test("Roll Edit rejects retimed clips without changing either clip", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: {
+    ...clip("left", 0, 50),
+    timeRemap: [
+      { timelineFrame: 0, sourceFrame: 0, interpolation: "linear" },
+      { timelineFrame: 50, sourceFrame: 40 },
+    ],
+  } });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("right", 50, 50) });
+  const before = history.state.project.sequences[0].tracks[0].clips.map(item => structuredClone(item));
+  assert.throws(() => history.execute({
+    type: "roll-edit", trackId: "video-track", leftClipId: "left", rightClipId: "right", deltaFrames: 10,
+  }), /not yet supported for clips with retiming curves/);
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips, before);
+});
+
 test("roll edit shifts right-clip automation frames with the source trim", () => {
   const { state } = fixture();
   const history = new EditorHistory(state);
