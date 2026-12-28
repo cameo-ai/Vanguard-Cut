@@ -91,6 +91,12 @@ export function validateProject(project) {
   }
 
   if (!Array.isArray(project.media)) errors.push("Project media must be an array.");
+  else project.media.forEach((media, index) => {
+    const digest = media?.source?.sha256;
+    if (digest != null && (typeof digest !== "string" || !/^[a-f0-9]{64}$/i.test(digest))) {
+      errors.push("Media " + index + " has an invalid SHA-256 digest.");
+    }
+  });
   if (!Array.isArray(project.sequences) || project.sequences.length === 0) {
     errors.push("Project must contain at least one sequence.");
   } else {
