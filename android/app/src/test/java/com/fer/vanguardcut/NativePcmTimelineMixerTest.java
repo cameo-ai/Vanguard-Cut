@@ -22,20 +22,44 @@ public class NativePcmTimelineMixerTest {
     }
 
     @Test
-    public void zeroFillsUnderrunFromOneTrackWithoutShiftingOtherTrack() {
+    public void waitsForTheSlowestSourceWithoutAdvancingOtherTimelineCursors() {
         NativePcmRingBuffer active = new NativePcmRingBuffer(4);
-        NativePcmRingBuffer underrun = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer delayed = new NativePcmRingBuffer(4);
         active.writeFrames(new short[] {1000, 1000, 2000, 2000}, 0, 2);
-        underrun.writeFrames(new short[] {500, 500}, 0, 1);
+        delayed.writeFrames(new short[] {500, 500}, 0, 1);
         NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
-            new NativePcmRingBuffer[] {active, underrun},
+            new NativePcmRingBuffer[] {active, delayed},
             new float[] {1f, 1f},
             new float[] {0f, 0f},
             2
         );
         short[] output = new short[4];
-        assertEquals(2, mixer.mixNext(output, 2));
-        assertArrayEquals(new short[] {1500, 1500, 2000, 2000}, output);
+
+        assertEquals(1, mixer.mixNext(output, 2));
+        assertArrayEquals(new short[] {1500, 1500, 0, 0}, output);
+        assertEquals(1, active.availableFrames());
+        assertEquals(0, delayed.availableFrames());
+
+        delayed.writeFrames(new short[] {700, 700}, 0, 1);
+        assertEquals(1, mixer.mixNext(output, 2));
+        assertArrayEquals(new short[] {2700, 2700, 0, 0}, output);
+        assertEquals(0, active.availableFrames());
+        assertEquals(0, delayed.availableFrames());
+    }
+
+    @Test
+    public void doesNotConsumeAnySourceWhenOneTimelineQueueIsEmpty() {
+        NativePcmRingBuffer active = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer empty = new NativePcmRingBuffer(4);
+        active.writeFrames(new short[] {1000, 1000, 2000, 2000}, 0, 2);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {active, empty},
+            new float[] {1f, 1f}, new float[] {0f, 0f}, 2
+        );
+        short[] output = new short[] {9, 9, 9, 9};
+        assertEquals(0, mixer.mixNext(output, 2));
+        assertArrayEquals(new short[] {0, 0, 0, 0}, output);
+        assertEquals(2, active.availableFrames());
     }
 
     @Test
