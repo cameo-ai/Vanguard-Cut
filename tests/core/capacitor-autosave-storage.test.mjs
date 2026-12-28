@@ -56,6 +56,7 @@ test('Capacitor adapter lists and reads valid recent projects while ignoring cor
     contents: JSON.stringify(project),
   });
   filesystem.files.set('VanguardCut/projects/corrupt.vcut', '{broken');
+  filesystem.files.set('VanguardCut/projects/future.vcut', JSON.stringify({ ...project, id: 'project_future', schemaVersion: 2 }));
   const recent = await storage.listProjects();
   assert.equal(recent.length, 1);
   assert.equal(recent[0].name, 'Proyecto reciente');
@@ -63,4 +64,5 @@ test('Capacitor adapter lists and reads valid recent projects while ignoring cor
   const opened = await storage.readProject(recent[0].path);
   assert.equal(JSON.parse(opened.contents).id, project.id);
   await assert.rejects(storage.readProject('../outside.vcut'), /safe relative path/);
+  await assert.rejects(storage.readProject('C:/outside.vcut'), /safe relative path/);
 });
