@@ -185,7 +185,15 @@ export async function connectLegacyEditorAutosave({
       const relinkButton = element('relinkMediaBtn');
       if (relinkButton) relinkButton.hidden = true;
       onStatus(expected && matches ? 'Identidad del vídeo verificada · guardando' : expected ? 'Vídeo reemplazado · nueva identidad guardada' : 'Vídeo importado · huella SHA-256 guardada');
+      if (projectOverride?.media?.[0]) {
+        projectOverride.media[0].name = currentMedia.name;
+        projectOverride.media[0].mimeType = currentMedia.type || 'video/*';
+        projectOverride.media[0].size = currentMedia.size;
+        projectOverride.media[0].lastModified = currentMedia.lastModified;
+        projectOverride.media[0].source = { ...projectOverride.media[0].source, sha256, needsRelink: false };
+      }
       markDirty();
+      documentRef.dispatchEvent(new CustomEvent('vanguard:media-ready'));
     } catch (error) {
       currentMedia = previous;
       onError(error, 'hash-media-file');
@@ -275,6 +283,7 @@ export async function connectLegacyEditorAutosave({
     projectRevision = Math.max(projectRevision, 0);
     onStatus(currentMedia ? 'Proyecto abierto · vuelve a vincular el vídeo' : 'Proyecto abierto');
     markDirty();
+    documentRef.dispatchEvent(new CustomEvent('vanguard:project-loaded', { detail: { project } }));
     return { mediaNeedsRelink: Boolean(project.media?.length), durationFrames };
   };
 
