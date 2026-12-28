@@ -67,7 +67,8 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 - [x] Add a multi-source HTMLVideoElement decoder with per-source seek serialization, cancellation/timeout handling, and a bounded LRU frame cache.
 - [x] Bridge asynchronous browser frame resolution into the Canvas compositor; visible preview integration remains pending.
 - [x] Add a synchronized audio mixer and integrate the render plan into the visible preview.
-- [x] Render audio clip waveforms and overlay editable gain/pan automation in the timeline.\n- [ ] Add timeline markers and richer track controls.
+- [x] Render audio clip waveforms and overlay editable gain/pan automation in the timeline.
+- [ ] Add timeline markers and richer track controls.
 
 ## Stage 5 — Native platform engines
 
