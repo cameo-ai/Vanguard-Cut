@@ -559,7 +559,7 @@ export function applyEditorCommand(state, command) {
           if (r.timeRemap != null) {
             const split = splitClipTimeRemap(r, delta);
             rightState.timeRemap = split.right;
-            rightState.sourceInFrame = Math.floor(split.sourceFrame);
+            rightState.sourceInFrame = Math.min(r.sourceOutFrame - 1, Math.max(r.sourceInFrame, Math.floor(split.sourceFrame)));
           } else {
             rightState.sourceInFrame = r.sourceInFrame + delta;
           }
@@ -568,13 +568,13 @@ export function applyEditorCommand(state, command) {
           if (l.timeRemap != null) {
             const split = splitClipTimeRemap(l, nextLeftDuration);
             leftState.timeRemap = split.left;
-            leftState.sourceOutFrame = Math.ceil(split.sourceFrame);
+            leftState.sourceOutFrame = Math.min(l.sourceOutFrame, Math.max(l.sourceInFrame + 1, Math.ceil(split.sourceFrame)));
           } else {
             leftState.sourceOutFrame = l.sourceOutFrame + delta;
           }
           if (r.timeRemap != null) {
             rightState.timeRemap = extendClipTimeRemapStart(r, trimFrames);
-            rightState.sourceInFrame = Math.floor(rightState.timeRemap[0].sourceFrame);
+            rightState.sourceInFrame = Math.min(r.sourceOutFrame - 1, Math.max(0, Math.floor(rightState.timeRemap[0].sourceFrame)));
           } else {
             rightState.sourceInFrame = r.sourceInFrame + delta;
           }
