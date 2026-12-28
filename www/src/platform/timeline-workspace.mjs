@@ -283,18 +283,25 @@ function render() {
         block.classList.add("vcut-audio-clip");
         const waveform = document.createElement("canvas");
         waveform.className = "vcut-audio-waveform";
+        waveform.dataset.audioWaveformClipId = clip.id;
         waveform.width = Math.max(24, Math.round(clip.durationFrames / fps * pxPerSecond()));
         waveform.height = 28; waveform.setAttribute("aria-label", "Forma de onda, puntos de automatización y tangentes Bézier arrastrables"); block.append(waveform);
         if (!track.locked && track.enabled !== false) attachAudioAutomationEditing(waveform, clip, patch => execute({ type: "set-audio-automation", trackId: track.id, clipId: clip.id, ...patch }));
         const mixer = globalThis.vanguardAudioMixer, jobKey = clip.id + ":" + (clip.mediaId || "");
-        if (mixer?.getWaveform && !waveformJobs.has(jobKey)) {
+        if (clip.mediaId && mixer?.getWaveform && !waveformJobs.has(jobKey)) {
           waveformJobs.add(jobKey);
           mixer.getWaveform(clip.mediaId, 96).then(peaks => {
             if (!peaks) return;
-            const ctx = waveform.getContext("2d"), mid = waveform.height / 2;
+            const target = [...tracksHost.querySelectorAll(".vcut-audio-waveform")]
+              .find(node => node.dataset.audioWaveformClipId === clip.id);
+            if (!target) return;
+            const ctx = target.getContext("2d"), mid = target.height / 2;
+            ctx.clearRect(0, 0, target.width, target.height);
             ctx.fillStyle = "rgba(224,255,242,.82)";
-            const gap = 1, barWidth = Math.max(1, waveform.width / peaks.length - gap);
-            peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(waveform.height-4));ctx.fillRect(index*(waveform.width/peaks.length),mid-h/2,barWidth,h);});drawAudioAutomationOverlay(waveform, clip);
+            const gap = 1, barWidth = Math.max(1, target.width / peaks.length - gap);
+            peaks.forEach((peak,index)=>{const h=Math.max(2,peak*(target.height-4));ctx.fillRect(index*(target.width/peaks.length),mid-h/2,barWidth,h);});
+            const current = allClips(history.state).find(item => item.clip.id === clip.id);
+            if (current) drawAudioAutomationOverlay(target, current.clip);
           }).catch(()=>{}).finally(()=>waveformJobs.delete(jobKey));
         }
         drawAudioAutomationOverlay(waveform, clip);
