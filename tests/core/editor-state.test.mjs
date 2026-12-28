@@ -189,6 +189,43 @@ test("ripple delete removes linked A/V companions and ripples both tracks atomic
   assert.equal(tracks.find(item => item.id === "audio-track").clips.some(item=>item.id==="audio-linked"),true);
 });
 
+test("ripple propagation keeps downstream linked groups synchronized across untouched tracks", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("remove", 10, 10) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-downstream", 40, 20), linkedGroupId: "downstream-pair" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-downstream", 40, 20), linkedGroupId: "downstream-pair" } });
+  history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "remove" });
+  let tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame, 30);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame, 30);
+  history.undo();
+  tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips[0].timelineStartFrame, 40);
+  assert.equal(tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame, 40);
+  history.redo();
+  assert.equal(history.state.project.sequences[0].tracks.find(item => item.id === "audio-track").clips[0].timelineStartFrame, 30);
+});
+
+test("ripple propagation refuses a locked downstream linked companion atomically", () => {
+  const { state } = fixture();
+  const sequence = state.project.sequences[0];
+  const audio = sequence.tracks.find(item => item.type === "audio");
+  audio.id = "audio-track";
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("remove", 10, 10) });
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video-downstream", 40, 20), linkedGroupId: "downstream-pair" } });
+  history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio-downstream", 40, 20), linkedGroupId: "downstream-pair" } });
+  audio.locked = true;
+  assert.throws(() => history.execute({ type: "ripple-delete", trackId: "video-track", clipId: "remove" }), /locked/);
+  const tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(item => item.id === "video-track").clips.find(item => item.id === "video-downstream").timelineStartFrame, 40);
+  assert.equal(tracks.find(item => item.id === "video-track").clips.some(item => item.id === "remove"), true);
+});
+
 test("ripple delete refuses to modify linked locked or disabled tracks", () => {
   const { state } = fixture();
   const audio = state.project.sequences[0].tracks.find(item => item.type === "audio");
