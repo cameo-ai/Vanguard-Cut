@@ -39,6 +39,28 @@ public class NativeAudioMixerOutputTest {
         }
     }
 
+    private static final class BlockingPcmOutput implements NativeAudioMixerOutput.PcmOutput {
+        final CountDownLatch writeEntered = new CountDownLatch(1);
+        final CountDownLatch pauseCalled = new CountDownLatch(1);
+
+        @Override public void play() {}
+        @Override public void pause() { pauseCalled.countDown(); }
+        @Override public void flush() {}
+        @Override public void release() {}
+
+        @Override
+        public int write(short[] source, int offset, int count) {
+            writeEntered.countDown();
+            try {
+                if (!pauseCalled.await(2, TimeUnit.SECONDS)) return 0;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return 0;
+            }
+            return 0;
+        }
+    }
+
     @Test
     public void writesMixedTracksThroughOneOutputEvenWhenWritesArePartial() throws Exception {
         FakePcmOutput fake = new FakePcmOutput(2);
@@ -53,6 +75,24 @@ public class NativeAudioMixerOutputTest {
             output.release();
         }
         assertTrue(fake.released);
+    }
+
+    @Test
+    public void stopUnblocksWorkerWhenPcmWriteIsWaitingForPause() throws Exception {
+        BlockingPcmOutput fake = new BlockingPcmOutput();
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 2, fake);
+        try {
+            assertEquals(2, output.enqueueFrames(0, new short[] {100, 100, 200, 200}, 0, 2));
+            output.start();
+            assertTrue("worker did not enter PCM write", fake.writeEntered.await(2, TimeUnit.SECONDS));
+
+            output.stop();
+
+            assertEquals("stop must signal pause before joining the worker",
+                0L, fake.pauseCalled.getCount());
+        } finally {
+            output.release();
+        }
     }
 
     @Test
