@@ -14,9 +14,30 @@ export function drawAudioAutomationOverlay(canvas, clip) {
     const x = frame => Math.max(0, Math.min(width, frame / Math.max(1, clip.durationFrames) * width));
     const y = value => bottom - (Math.max(min, Math.min(max, value)) - min) / (max - min) * (bottom - top);
     ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
-    points.forEach((point, index) => { const px=x(point.frame),py=y(point.value); if(index===0)ctx.moveTo(px,py);else ctx.lineTo(px,py); });
+    ctx.moveTo(x(points[0].frame), y(points[0].value));
+    points.forEach((point, index) => {
+      if (index === 0) return;
+      const left = points[index - 1], right = point;
+      if (left.interpolation !== "bezier") { ctx.lineTo(x(right.frame), y(right.value)); return; }
+      const span = right.frame - left.frame;
+      const out = left.outTangent ?? { frame: left.frame + span / 3, value: left.value + (right.value - left.value) / 3 };
+      const into = right.inTangent ?? { frame: right.frame - span / 3, value: right.value - (right.value - left.value) / 3 };
+      for (let step = 1; step <= 24; step++) {
+        const t = step / 24, inverse = 1 - t;
+        const frame = inverse**3*left.frame + 3*inverse**2*t*out.frame + 3*inverse*t**2*into.frame + t**3*right.frame;
+        const value = inverse**3*left.value + 3*inverse**2*t*out.value + 3*inverse*t**2*into.value + t**3*right.value;
+        ctx.lineTo(x(frame), y(value));
+      }
+      const drawHandle = (handle, anchor, handleName) => {
+        ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.moveTo(x(anchor.frame), y(anchor.value)); ctx.lineTo(x(handle.frame), y(handle.value)); ctx.stroke();
+        ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x(handle.frame), y(handle.value), 3.2, 0, Math.PI*2); ctx.fill();
+      };
+      drawHandle(out, left, "outTangent"); drawHandle(into, right, "inTangent");
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
+    });
     ctx.stroke();
-    for (const point of points) { ctx.beginPath(); ctx.arc(x(point.frame),y(point.value),2.4,0,Math.PI*2); ctx.fill(); }
+    for (const point of points) { ctx.beginPath(); ctx.arc(x(point.frame),y(point.value),2.8,0,Math.PI*2); ctx.fill(); }
     ctx.restore();
   };
   draw(gain,0,4,1,height*.47,"#ffe08a");
@@ -34,11 +55,22 @@ function pointPosition(point, kind, width, height, duration) {
 function hitTest(clip, x, y, width, height, radius) {
   let hit = null, distance = radius;
   for (const [kind, points] of [["gain",clip.automationGain||[]],["pan",clip.automationPan||[]]]) {
-    points.forEach((point,index) => {
-      const p=pointPosition(point,kind,width,height,clip.durationFrames);
-      const d=Math.hypot(p.x-x,p.y-y);
+    for (let index = 0; index < points.length; index++) {
+      const point = points[index], next = points[index + 1];
+      if (point.interpolation === "bezier" && next) {
+        const span = next.frame - point.frame;
+        const handles = [
+          ["outTangent", point.outTangent ?? { frame: point.frame + span/3, value: point.value + (next.value-point.value)/3 }],
+          ["inTangent", next.inTangent ?? { frame: next.frame - span/3, value: next.value - (next.value-point.value)/3 }],
+        ];
+        for (const [handle, value] of handles) {
+          const p = pointPosition(value, kind, width, height, clip.durationFrames), d = Math.hypot(p.x-x,p.y-y);
+          if (d <= distance) { distance=d; hit={kind,index:handle==="inTangent"?index+1:index,handle}; }
+        }
+      }
+      const p=pointPosition(point,kind,width,height,clip.durationFrames),d=Math.hypot(p.x-x,p.y-y);
       if(d<=distance){distance=d;hit={kind,index};}
-    });
+    }
   }
   return hit;
 }
@@ -68,15 +100,24 @@ export function attachAudioAutomationEditing(canvas, clip, onCommit, options={})
     const p=localPoint(event),duration=Math.max(1,clip.durationFrames);
     const points=[...(target.kind==="gain"?clip.automationGain:clip.automationPan)];
     const original=points[target.index];
-    const minFrame=target.index>0?points[target.index-1].frame+1:0;
-    const maxFrame=target.index<points.length-1?points[target.index+1].frame-1:duration;
-    const frame=Math.max(minFrame,Math.min(maxFrame,Math.round(p.x/p.width*duration)));
     const top=target.kind==="gain"?1:p.height*.56;
     const bottom=target.kind==="gain"?p.height*.47:p.height-1;
     const min=target.kind==="gain"?0:-1,max=target.kind==="gain"?4:1;
     const ratio=Math.max(0,Math.min(1,(bottom-p.y)/Math.max(1,bottom-top)));
     const value=Math.round((min+ratio*(max-min))*1000)/1000;
-    points[target.index]={...original,frame,value};
+    if (target.handle) {
+      const anchor=original;
+      const previous=points[target.index-1],next=points[target.index+1];
+      const minFrame=target.handle==="outTangent"?anchor.frame:previous?.frame??0;
+      const maxFrame=target.handle==="outTangent"?next?.frame??duration:anchor.frame;
+      const frame=Math.max(minFrame,Math.min(maxFrame,Math.round(p.x/p.width*duration)));
+      points[target.index]={...original,[target.handle]:{frame,value}};
+    } else {
+      const minFrame=target.index>0?points[target.index-1].frame+1:0;
+      const maxFrame=target.index<points.length-1?points[target.index+1].frame-1:duration;
+      const frame=Math.max(minFrame,Math.min(maxFrame,Math.round(p.x/p.width*duration)));
+      points[target.index]={...original,frame,value};
+    }
     onCommit(target.kind==="gain"?{automationGain:points}:{automationPan:points});
   };
   const cancel=event=>{if(active && (active.pointerId===undefined||event.pointerId===active.pointerId)){active=null;canvas.style.cursor="";}};
