@@ -45,7 +45,7 @@ export function applyEditorCommand(state, command) {
 
   const project = clone(state.project);
   const sequence = findSequence(project, command.sequenceId ?? state.activeSequenceId);
-  const track = command.trackId ? findTrack(sequence, command.trackId) : null;
+  const track = command.trackId && command.type !== "add-track" && command.type !== "restore-track" ? findTrack(sequence, command.trackId) : null;
   let inverse;
 
   switch (command.type) {
