@@ -46,6 +46,25 @@ test("retries waveform extraction after media becomes available",async()=>{
  await mixer.dispose();
 });
 
+test("reconnects a playing clip when it moves to another audio track",async()=>{
+ let context;class MoveTrackContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:MoveTrackContext});
+ await mixer.play();
+ const layer={clipId:"moving-clip",mediaId:"moving-media",sourceTimeSeconds:0,remainingDurationSeconds:4,gain:1,trackGain:1,pan:0,clipPan:0};
+ mixer.update({audioLayers:[{...layer,trackId:"track-A"}]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(context.sources.length,1);
+ const first=context.sources[0];
+ mixer.update({audioLayers:[{...layer,trackId:"track-B"}]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(first.stopped,true);
+ assert.equal(context.sources.length,2);
+ assert.equal(mixer.stats().activeSources,1);
+ assert.equal(mixer.stats().trackNodes,1);
+ mixer.pause();
+ await mixer.dispose();
+});
+
 test("routes each track through gain, stereo pan and a readable peak meter",async()=>{
  let context;
  class MeterContext extends FakeAudioContext{constructor(){super();context=this;}}
