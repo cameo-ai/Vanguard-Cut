@@ -40,6 +40,19 @@ public final class NativePcm16Resampler {
                                       int inputFrameCount, short[] outputStereo,
                                       int outputOffsetFrames, int maxOutputFrames,
                                       int[] counts) {
+        process(inputStereo, inputOffsetFrames, inputFrameCount, outputStereo,
+            outputOffsetFrames, maxOutputFrames, false, counts);
+    }
+
+    /**
+     * Finalizes the current input block when endOfInput is true. Fractional
+     * output positions beyond the last source frame use endpoint extension,
+     * ensuring the final partial interpolation interval is not silently lost.
+     */
+    public synchronized void process(short[] inputStereo, int inputOffsetFrames,
+                                      int inputFrameCount, short[] outputStereo,
+                                      int outputOffsetFrames, int maxOutputFrames,
+                                      boolean endOfInput, int[] counts) {
         if (inputStereo == null || outputStereo == null || counts == null || counts.length < 2 ||
             inputOffsetFrames < 0 || inputFrameCount < 0 ||
             outputOffsetFrames < 0 || maxOutputFrames < 0 ||
@@ -58,7 +71,8 @@ public final class NativePcm16Resampler {
                 break;
             }
             long nextSourceIndex = fraction == 0L ? sourceIndex : sourceIndex + 1L;
-            if (nextSourceIndex >= blockEnd) break;
+            if (nextSourceIndex >= blockEnd && !endOfInput) break;
+            if (nextSourceIndex >= blockEnd) nextSourceIndex = blockEnd - 1L;
 
             short leftA = sampleAt(inputStereo, inputOffsetFrames, blockStart, sourceIndex, true);
             short rightA = sampleAt(inputStereo, inputOffsetFrames, blockStart, sourceIndex, false);
@@ -85,7 +99,8 @@ public final class NativePcm16Resampler {
 
         long nextSourceIndex = nextOutputPositionNumerator / outputSampleRate;
         long consumable = Math.max(0L, nextSourceIndex - blockStart);
-        int consumed = (int) Math.min(inputFrameCount, consumable);
+        int consumed = endOfInput ? inputFrameCount :
+            (int) Math.min(inputFrameCount, consumable);
         if (consumed > 0) {
             int previousIndex = (inputOffsetFrames + consumed - 1) * 2;
             previousLeft = inputStereo[previousIndex];
