@@ -15,7 +15,9 @@ import static org.junit.Assert.*;
 public class NativeAudioMixerCoordinatorTest {
     private static final class FakePcmOutput implements NativeAudioMixerOutput.PcmOutput {
         final CountDownLatch wrote = new CountDownLatch(1);
+        final CountDownLatch secondWrite = new CountDownLatch(1);
         final List<Short> samples = new ArrayList<>();
+        private int writeCalls;
 
         @Override public void play() {}
         @Override public void pause() {}
@@ -25,7 +27,9 @@ public class NativeAudioMixerCoordinatorTest {
         @Override
         public synchronized int write(short[] source, int offset, int count) {
             for (int i = 0; i < count; i++) samples.add(source[offset + i]);
+            writeCalls++;
             wrote.countDown();
+            if (writeCalls >= 2) secondWrite.countDown();
             return count;
         }
 
@@ -85,6 +89,9 @@ public class NativeAudioMixerCoordinatorTest {
                 0, 2L, pcm, 4, 2, 48000, 1, AudioFormat.ENCODING_PCM_16BIT,
                 scratch, 0, 1
             ));
+            assertTrue("retried frame was not drained", fake.secondWrite.await(2, TimeUnit.SECONDS));
+            assertArrayEquals("backpressure retry must preserve every source frame exactly once",
+                new short[] {1, 1, 2, 2, 3, 3}, fake.snapshot());
         } finally {
             coordinator.release();
         }
