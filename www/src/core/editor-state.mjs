@@ -1,0 +1,252 @@
+/**
+ * Platform-neutral editing state and reversible timeline commands.
+ * All timeline positions and durations are integer frames.
+ */
+
+export function createEditorState(project, { activeSequenceId = project?.sequences?.[0]?.id ?? null } = {}) {
+  if (!project || typeof project !== "object" || !Array.isArray(project.sequences)) {
+    throw new TypeError("A valid project with sequences is required.");
+  }
+  if (activeSequenceId != null && !project.sequences.some(sequence => sequence.id === activeSequenceId)) {
+    throw new RangeError("Active sequence does not exist.");
+  }
+  return {
+    project: clone(project),
+    activeSequenceId,
+    selection: null,
+    revision: 0,
+  };
+}
+
+/**
+ * Apply one command or an atomic batch. Returns a new state and the exact inverse.
+ * Commands are plain data and can be logged or persisted independently of the UI.
+ */
+export function applyEditorCommand(state, command) {
+  assertEditorState(state);
+  if (!command || typeof command !== "object") throw new TypeError("Command must be an object.");
+
+  if (command.type === "batch") {
+    if (!Array.isArray(command.commands) || command.commands.length === 0) {
+      throw new TypeError("Batch command must contain at least one command.");
+    }
+    let next = state;
+    const inverses = [];
+    for (const child of command.commands) {
+      const result = applyEditorCommand(next, child);
+      next = result.state;
+      inverses.unshift(result.inverse);
+    }
+    return {
+      state: { ...next, revision: state.revision + 1 },
+      inverse: { type: "batch", commands: inverses },
+    };
+  }
+
+  const project = clone(state.project);
+  const sequence = findSequence(project, command.sequenceId ?? state.activeSequenceId);
+  const track = command.trackId ? findTrack(sequence, command.trackId) : null;
+  let inverse;
+
+  switch (command.type) {
+    case "insert-clip": {
+      assertEditableTrack(track);
+      const clip = clone(command.clip);
+      assertClip(clip);
+      if (findClip(project, clip.id)) throw new RangeError("Clip id already exists.");
+      track.clips.push(clip);
+      track.clips.sort(compareClips);
+      inverse = { type: "delete-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id };
+      break;
+    }
+    case "move-clip": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      const timelineStartFrame = assertFrame(command.timelineStartFrame, "timelineStartFrame");
+      const previous = clip.timelineStartFrame;
+      clip.timelineStartFrame = timelineStartFrame;
+      track.clips.sort(compareClips);
+      inverse = { ...command, timelineStartFrame: previous };
+      break;
+    }
+    case "trim-clip": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      const sourceInFrame = command.sourceInFrame == null ? clip.sourceInFrame : assertFrame(command.sourceInFrame, "sourceInFrame");
+      const sourceOutFrame = command.sourceOutFrame == null ? clip.sourceOutFrame : assertFrame(command.sourceOutFrame, "sourceOutFrame");
+      if (sourceInFrame == null || sourceOutFrame == null || sourceOutFrame <= sourceInFrame) {
+        throw new RangeError("Trim must leave a positive source range.");
+      }
+      const previous = { sourceInFrame: clip.sourceInFrame, sourceOutFrame: clip.sourceOutFrame, durationFrames: clip.durationFrames };
+      clip.sourceInFrame = sourceInFrame;
+      clip.sourceOutFrame = sourceOutFrame;
+      clip.durationFrames = sourceOutFrame - sourceInFrame;
+      inverse = { ...command, ...previous };
+      break;
+    }
+    case "split-clip": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      const splitFrame = assertFrame(command.splitFrame, "splitFrame");
+      const start = clip.timelineStartFrame;
+      const end = start + clip.durationFrames;
+      if (splitFrame <= start || splitFrame >= end) throw new RangeError("Split point must be inside the clip.");
+      const rightId = requireId(command.newClipId, "newClipId");
+      if (findClip(project, rightId)) throw new RangeError("New clip id already exists.");
+      const offset = splitFrame - start;
+      const oldOut = clip.sourceOutFrame ?? (clip.sourceInFrame + clip.durationFrames);
+      const oldIn = clip.sourceInFrame ?? 0;
+      const sourceSplit = oldIn + offset;
+      const right = {
+        ...clone(clip),
+        id: rightId,
+        timelineStartFrame: splitFrame,
+        sourceInFrame: sourceSplit,
+        sourceOutFrame: oldOut,
+        durationFrames: end - splitFrame,
+      };
+      clip.sourceOutFrame = sourceSplit;
+      clip.durationFrames = offset;
+      track.clips.push(right);
+      track.clips.sort(compareClips);
+      inverse = {
+        type: "batch",
+        commands: [
+          { type: "delete-clip", sequenceId: sequence.id, trackId: track.id, clipId: rightId },
+          { type: "trim-clip", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, sourceInFrame: oldIn, sourceOutFrame: oldOut },
+        ],
+      };
+      break;
+    }
+    case "delete-clip": {
+      assertEditableTrack(track);
+      const index = track.clips.findIndex(clip => clip.id === command.clipId);
+      if (index < 0) throw new RangeError("Clip does not exist on the target track.");
+      const [removed] = track.clips.splice(index, 1);
+      inverse = { type: "insert-clip", sequenceId: sequence.id, trackId: track.id, clip: removed };
+      break;
+    }
+    default:
+      throw new TypeError("Unsupported editor command: " + String(command.type));
+  }
+
+  return {
+    state: { ...state, project, revision: state.revision + 1 },
+    inverse,
+  };
+}
+
+export class EditorHistory {
+  #state;
+  #undo = [];
+  #redo = [];
+  #limit;
+
+  constructor(initialState, { limit = 100 } = {}) {
+    assertEditorState(initialState);
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("History limit must be a positive integer.");
+    this.#state = initialState;
+    this.#limit = limit;
+  }
+
+  get state() { return this.#state; }
+  get canUndo() { return this.#undo.length > 0; }
+  get canRedo() { return this.#redo.length > 0; }
+  get undoCount() { return this.#undo.length; }
+  get redoCount() { return this.#redo.length; }
+
+  execute(command) {
+    const result = applyEditorCommand(this.#state, command);
+    this.#state = result.state;
+    this.#undo.push({ command: clone(command), inverse: result.inverse });
+    if (this.#undo.length > this.#limit) this.#undo.shift();
+    this.#redo = [];
+    return this.#state;
+  }
+
+  undo() {
+    if (!this.canUndo) return this.#state;
+    const entry = this.#undo.pop();
+    const result = applyEditorCommand(this.#state, entry.inverse);
+    this.#state = result.state;
+    this.#redo.push(entry);
+    return this.#state;
+  }
+
+  redo() {
+    if (!this.canRedo) return this.#state;
+    const entry = this.#redo.pop();
+    const result = applyEditorCommand(this.#state, entry.command);
+    this.#state = result.state;
+    this.#undo.push(entry);
+    if (this.#undo.length > this.#limit) this.#undo.shift();
+    return this.#state;
+  }
+
+  clear() {
+    this.#undo = [];
+    this.#redo = [];
+  }
+}
+
+function assertEditorState(state) {
+  if (!state || !state.project || !Array.isArray(state.project.sequences)) {
+    throw new TypeError("Editor state is invalid.");
+  }
+}
+function findSequence(project, id) {
+  const sequence = project.sequences.find(item => item.id === id);
+  if (!sequence) throw new RangeError("Sequence does not exist.");
+  return sequence;
+}
+function findTrack(sequence, id) {
+  const track = sequence.tracks.find(item => item.id === id);
+  if (!track) throw new RangeError("Track does not exist.");
+  return track;
+}
+function findClip(project, id) {
+  for (const sequence of project.sequences) for (const track of sequence.tracks) {
+    const clip = track.clips.find(item => item.id === id);
+    if (clip) return clip;
+  }
+  return null;
+}
+function findClipInTrack(track, id) {
+  const clip = track.clips.find(item => item.id === id);
+  if (!clip) throw new RangeError("Clip does not exist on the target track.");
+  return clip;
+}
+function assertEditableTrack(track) {
+  if (!track) throw new TypeError("A target track is required.");
+  if (track.locked) throw new Error("Cannot edit a locked track.");
+  if (track.enabled === false) throw new Error("Cannot edit a disabled track.");
+}
+function assertClip(clip) {
+  if (!clip || typeof clip !== "object") throw new TypeError("Clip must be an object.");
+  requireId(clip.id, "clip.id");
+  assertFrame(clip.timelineStartFrame, "timelineStartFrame");
+  assertFrame(clip.durationFrames, "durationFrames");
+  if (clip.durationFrames < 1) throw new RangeError("Clip duration must be at least one frame.");
+  if (clip.sourceInFrame != null) assertFrame(clip.sourceInFrame, "sourceInFrame");
+  if (clip.sourceOutFrame != null) {
+    assertFrame(clip.sourceOutFrame, "sourceOutFrame");
+    if (clip.sourceInFrame != null && clip.sourceOutFrame <= clip.sourceInFrame) {
+      throw new RangeError("Clip source range must be positive.");
+    }
+  }
+}
+function assertFrame(value, label) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(label + " must be a non-negative safe integer.");
+  return value;
+}
+function requireId(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " is required.");
+  return value;
+}
+function compareClips(a, b) {
+  return a.timelineStartFrame - b.timelineStartFrame || a.id.localeCompare(b.id);
+}
+function clone(value) {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value));
+}
