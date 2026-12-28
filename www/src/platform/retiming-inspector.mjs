@@ -27,6 +27,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
   const ctx = canvas.getContext("2d");
   let drag = null;
   let dragPoints = null;
+  let dragTarget = null;
   let activeSegment = 0;
   let lastClipId = null;
 
@@ -139,7 +140,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
   function render() {
     const item = getSelection();
     if (!item || item.track.type !== "video") {
-      panel.hidden = true; lastClipId = null; drag = null; dragPoints = null; return;
+      panel.hidden = true; lastClipId = null; drag = null; dragPoints = null; dragTarget = null; return;
     }
     panel.hidden = false;
     const disabled = item.track.locked || item.track.enabled === false;
@@ -230,7 +231,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
   function updateDrag(event) {
     if (!drag || !dragPoints) return;
     const item = getSelection();
-    if (!item || item.track.type !== "video") return;
+    if (!item || item.track.type !== "video" || item.track.id !== dragTarget?.trackId || item.clip.id !== dragTarget?.clipId) return;
     const rect = canvas.getBoundingClientRect();
     const width = canvas.clientWidth || 600, height = 156;
     const map = geometry(item.clip, dragPoints, width, height);
@@ -266,6 +267,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
     const item = getSelection();
     if (!item || item.track.type !== "video" || item.track.locked || item.track.enabled === false) return;
     dragPoints = pointsFor(item.clip);
+    dragTarget = { trackId: item.track.id, clipId: item.clip.id };
     const hit = hitTest(event, item, dragPoints);
     activeSegment = hit.type === "in" ? hit.index - 1 : hit.index;
     if (hit.type === "point" || hit.type === "out" || hit.type === "in") {
@@ -273,7 +275,7 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
       canvas.setPointerCapture(event.pointerId);
       event.preventDefault();
     } else {
-      drag = null; dragPoints = null;
+      drag = null; dragPoints = null; dragTarget = null;
       draw(item.clip);
     }
     render();
@@ -284,10 +286,11 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
     updateDrag(event);
     const item = getSelection();
     const points = dragPoints;
-    drag = null; dragPoints = null;
-    if (item?.track.type === "video" && points) commit(item, points);
+    const target = dragTarget;
+    drag = null; dragPoints = null; dragTarget = null;
+    if (item?.track.type === "video" && item.track.id === target?.trackId && item.clip.id === target?.clipId && points) commit(item, points);
     else render();
   });
-  canvas.addEventListener("pointercancel", () => { drag = null; dragPoints = null; render(); });
+  canvas.addEventListener("pointercancel", () => { drag = null; dragPoints = null; dragTarget = null; render(); });
   return render;
 }
