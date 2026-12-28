@@ -155,7 +155,6 @@ export async function connectLegacyEditorAutosave({
     const file = event.target?.files?.[0];
     if (!file) return;
     const previous = currentMedia;
-    const isRelinking = Boolean(previous?.needsRelink);
     try {
       const sha256 = await calculateMediaSha256(file);
       const expected = isValidSha256(previous?.expectedSha256) ? previous.expectedSha256.toLowerCase() : null;
