@@ -10,14 +10,14 @@ public final class AndroidAudioTrackOutput implements NativeAudioMixerOutput.Pcm
     private boolean released;
 
     public AndroidAudioTrackOutput(int sampleRate, int blockFrames) {
-        if (sampleRate < 8000 || sampleRate > 192000 || blockFrames <= 0) {
+        if (sampleRate < 8000 || sampleRate > 192000 || blockFrames <= 0 || blockFrames > 8192) {
             throw new IllegalArgumentException("AudioTrack sample rate or block size is invalid.");
         }
         int minBuffer = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
         );
         if (minBuffer <= 0) throw new IllegalStateException("Android rejected the shared PCM16 stereo output format.");
-        int requestedBufferBytes = blockFrames * 4 * 4;
+        int requestedBufferBytes = blockFrames * 16;
         audioTrack = new AudioTrack.Builder()
             .setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
