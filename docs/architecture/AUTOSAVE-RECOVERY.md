@@ -127,3 +127,10 @@ The existing single-clip editor now loads `www/src/platform/legacy-editor-autosa
 - If browser localStorage is unavailable, the project ID is session-only and recovery discovery across restarts cannot be guaranteed.
 
 The snapshot tests verify trim-to-frame conversion, effects/text metadata, empty projects, and muted audio. The desktop adapter tests cover durable project writes and recovery generations. The Capacitor adapter tests cover recovery retention, invalid paths, verified writes, and recent-project enumeration/read. Snapshot tests cover the explicit relink-needed state. GitHub Actions Core tests completed successfully for commit ec62c7aa665f4c3e7ed0dfe380470c728b54c39e (PR run 52228076607), including npm ci and npm test. Device-level Android and packaged Electron smoke tests remain outstanding.
+
+
+## Media identity and relinking
+
+New media imports are fingerprinted with SHA-256 using bounded-memory chunks (4 MiB by default), avoiding a full-file buffer for large videos. The digest is stored in the .vcut media source record. On relink, the selected file is hashed and compared with the saved digest; a mismatch is not linked unless the user explicitly confirms using it as a replacement, in which case the new digest is stored. Legacy projects without a digest remain openable and establish a digest the next time media is selected. Project validation rejects malformed optional SHA-256 values.
+
+This is an integrity/identity check, not a guarantee that media content is safe to decode. Hashing performance on large files and mobile hardware still needs device-level acceptance testing.
