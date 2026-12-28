@@ -23,7 +23,7 @@ function harness({ width = 16, height = 9, duration = 20 } = {}) {
           load() { queueMicrotask(() => this.emit("loadedmetadata")); },
           pause() { this.paused = true; },
           removeAttribute() {},
-          set currentTime(value) { this._time = value; queueMicrotask(() => this.emit("seeked")); },
+          set currentTime(value) { this._time = value; this.readyState = 2; queueMicrotask(() => this.emit("seeked")); },
           get currentTime() { return this._time || 0; },
         };
         videos.push(video);
