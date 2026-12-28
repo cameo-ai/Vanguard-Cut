@@ -63,6 +63,16 @@ public class NativePcmTimelineMixerTest {
     }
 
     @Test
+    public void emptyMixerProducesSilenceWithoutRejectingConfiguredBlockSize() {
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[0], new float[0], new float[0], 2
+        );
+        short[] output = new short[] {7, 7, 7, 7};
+        assertEquals(0, mixer.mixNext(output, 2));
+        assertArrayEquals(new short[] {0, 0, 0, 0}, output);
+    }
+
+    @Test
     public void rejectsInvalidTrackMixValuesAndBlockSizes() {
         NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
             new NativePcmRingBuffer[] {new NativePcmRingBuffer(2)},
