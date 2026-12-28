@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBrowserAudioMixer } from "../../www/src/platform/browser-audio-mixer.mjs";
 class FakeAudioContext {
- constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];this.panners=[];}
- async resume(){this.state="running";} async close(){this.state="closed";}
+ constructor(){this.currentTime=0;this.state="suspended";this.destination={};this.sources=[];this.panners=[];this.listeners=new Map();}
+ addEventListener(name,callback){const list=this.listeners.get(name)||[];list.push(callback);this.listeners.set(name,list);}
+ emit(name){for(const callback of this.listeners.get(name)||[])callback();}
+ setState(state){this.state=state;this.emit("statechange");}
+ async resume(){this.setState("running");} async close(){this.setState("closed");}
  async decodeAudioData(){return {duration:30};}
  createBufferSource(){const s={stopped:false,connect(){},disconnect(){},start(...a){this.args=a;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
  createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};}
@@ -85,4 +88,17 @@ test("explicit resync restarts audio even for seeks smaller than drift tolerance
  assert.equal(context.sources.length,2);
  assert.ok(Math.abs(context.sources[1].args[1]-1.0333333333)<1e-9);
  mixer.pause();await mixer.dispose();
+});
+
+test("reports AudioContext interruptions so the preview can pause its transport",async()=>{
+ let context;const states=[];
+ class InterruptContext extends FakeAudioContext{constructor(){super();context=this;}}
+ const mixer=createBrowserAudioMixer({registry:registry(),AudioContextCtor:InterruptContext,onStateChange:state=>states.push(state)});
+ await mixer.play();
+ assert.deepEqual(states,["running"]);
+ context.setState("interrupted");
+ assert.deepEqual(states,["running","interrupted"]);
+ context.setState("running");
+ assert.deepEqual(states,["running","interrupted","running"]);
+ await mixer.dispose();
 });
