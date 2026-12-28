@@ -73,3 +73,9 @@ This is the shared output stage, but it is not yet wired to `AudioDecoderSession
 ## Decoder worker cancellation and session locking
 
 The single-track decoder worker no longer holds the session monitor while waiting on MediaCodec or writing PCM to AudioTrack. It only takes the monitor for pause/resume waits and short state transitions, allowing pause, focus changes, and stop requests to reach the worker while native I/O is active. Stop now pauses/flushes the current output, interrupts the worker, and waits up to three seconds; a timeout is reported rather than silently releasing codec resources while the worker may still be using them. The worker's EOS drain remains tied to the AudioTrack playback head.
+
+## MediaCodec PCM normalization primitive
+
+`NativePcm16Converter` converts bounded MediaCodec output slices from mono or stereo PCM8, PCM16, or PCM float into the shared mixer's canonical interleaved stereo PCM16 format. Mono samples are duplicated to left/right; float samples are clamped to the PCM16 range and non-finite values become silence. Conversion validates complete input frames and destination capacity, respects the supplied byte offset, and does not mutate the source buffer position.
+
+This is a tested format-normalization primitive, not decoder integration. `AudioDecoderSession` still writes to its own per-session `AudioTrack`; it does not yet enqueue converted samples into `NativeAudioMixerOutput`. A future coordinator must also resample differing source sample rates into one output clock domain, map MediaCodec presentation timestamps to absolute output frames, handle discontinuities/seek generations, and apply bounded queue backpressure before the shared worker can replace per-session output.
