@@ -19,9 +19,11 @@ native rendering and Windows/Android parity. The roadmap is staged to protect th
 
 ## Stage 2 — Editing state and command history
 
-- Introduce a single editor state model.
-- Implement reversible commands for clip insert, move, trim, split and delete.
-- Add bounded undo/redo history and deterministic state tests.
+- [x] Introduce a platform-neutral editor state model without changing project schema v1.
+- [x] Implement reversible insert, move, trim, split and delete clip commands.
+- [x] Add atomic command batches, bounded undo/redo history and deterministic state tests.
+- [ ] Profile structural sharing/history memory on large projects before UI integration.
+- [ ] Add cross-track move, track management, linked A/V and retiming commands.
 
 ## Stage 3 — Media library and project persistence
 
