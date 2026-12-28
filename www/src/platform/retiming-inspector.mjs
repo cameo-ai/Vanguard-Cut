@@ -1,4 +1,4 @@
-import { evaluateClipSourceFrame } from "../core/time-remap.mjs";
+import { splitClipTimeRemap } from "../core/time-remap.mjs";
 
 /**
  * Visual retiming inspector for the multi-track timeline.
@@ -186,10 +186,18 @@ export function createRetimingInspector({ container, getSelection, getFps, execu
     if (bestSpan < 2) return;
     const left = points[bestIndex], right = points[bestIndex + 1];
     const timelineFrame = Math.floor((left.timelineFrame + right.timelineFrame) / 2);
-    const sourceFrame = evaluateClipSourceFrame({ ...item.clip, timeRemap: points }, timelineFrame);
-    points.splice(bestIndex + 1, 0, { timelineFrame, sourceFrame, interpolation: "linear" });
+    const split = splitClipTimeRemap({ ...item.clip, timeRemap: points }, timelineFrame);
+    const leftEnd = split.left[split.left.length - 1];
+    const rightStart = split.right[0];
+    const join = {
+      ...leftEnd,
+      ...rightStart,
+      ...(leftEnd.inTangent ? { inTangent: leftEnd.inTangent } : {}),
+      ...(rightStart.outTangent ? { outTangent: rightStart.outTangent } : {}),
+    };
+    const updatedPoints = [...split.left.slice(0, -1), join, ...split.right.slice(1)];
     activeSegment = bestIndex;
-    commit(item, points);
+    commit(item, updatedPoints);
   });
   $("retime-interpolation").addEventListener("click", () => {
     const item = getSelection();
