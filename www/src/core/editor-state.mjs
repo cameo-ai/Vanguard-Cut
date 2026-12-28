@@ -223,6 +223,122 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "insert-clip", sequenceId: sequence.id, trackId: track.id, clip: removed };
       break;
     }
+    case "ripple-delete": {
+      const target = findClipInTrack(track, command.clipId);
+      assertEditableTrack(track);
+      const linkedGroupId = typeof target.linkedGroupId === "string" ? target.linkedGroupId : null;
+      const linked = linkedGroupId
+        ? sequence.tracks.flatMap(item => item.clips.filter(clip => clip.linkedGroupId === linkedGroupId).map(clip => ({ track: item, clip })))
+        : [{ track, clip: target }];
+      if (!linked.some(item => item.clip.id === target.id)) throw new RangeError("Ripple target is not part of its linked group.");
+      for (const item of linked) {
+        assertEditableTrack(item.track);
+        if (item.clip.timelineStartFrame !== target.timelineStartFrame || item.clip.durationFrames !== target.durationFrames) {
+          throw new Error("Linked clips must share the same timeline range before ripple deletion.");
+        }
+      }
+      const removedByTrack = new Map();
+      for (const item of linked) {
+        const list = removedByTrack.get(item.track.id) || [];
+        list.push(item.clip);
+        removedByTrack.set(item.track.id, list);
+      }
+      const duration = target.durationFrames;
+      const start = target.timelineStartFrame;
+      const end = start + duration;
+      const inverseCommands = [];
+      for (const [trackId, removedClips] of removedByTrack) {
+        const affectedTrack = findTrack(sequence, trackId);
+        const removedIds = new Set(removedClips.map(clip => clip.id));
+        const shifted = affectedTrack.clips.filter(clip => !removedIds.has(clip.id) && clip.timelineStartFrame >= end);
+        for (const clip of shifted) {
+          clip.timelineStartFrame -= duration;
+          inverseCommands.unshift({
+            type: "move-clip", sequenceId: sequence.id, trackId,
+            clipId: clip.id, timelineStartFrame: clip.timelineStartFrame + duration,
+          });
+        }
+        for (const clip of removedClips) {
+          affectedTrack.clips.splice(affectedTrack.clips.findIndex(item => item.id === clip.id), 1);
+          inverseCommands.push({ type: "insert-clip", sequenceId: sequence.id, trackId, clip });
+        }
+        affectedTrack.clips.sort(compareClips);
+      }
+      inverse = { type: "batch", commands: inverseCommands };
+      break;
+    }
+    case "roll-edit": {
+      assertEditableTrack(track);
+      const left = findClipInTrack(track, command.leftClipId);
+      const right = findClipInTrack(track, command.rightClipId);
+      if (left.id === right.id) throw new RangeError("Roll edit requires two different clips.");
+      if (left.timelineStartFrame + left.durationFrames !== right.timelineStartFrame) {
+        throw new Error("Roll edit requires two clips that are directly adjacent.");
+      }
+      if (!Number.isSafeInteger(command.deltaFrames) || command.deltaFrames === 0) {
+        throw new RangeError("Roll delta must be a non-zero integer number of frames.");
+      }
+      const delta = command.deltaFrames;
+      const nextLeftDuration = left.durationFrames + delta;
+      const nextRightDuration = right.durationFrames - delta;
+      const leftIn = left.sourceInFrame;
+      const leftOut = left.sourceOutFrame;
+      const rightIn = right.sourceInFrame;
+      const rightOut = right.sourceOutFrame;
+      if (nextLeftDuration < 1 || nextRightDuration < 1) {
+        throw new RangeError("Roll edit must leave at least one frame in both clips.");
+      }
+      if (![leftIn, leftOut, rightIn, rightOut].every(Number.isSafeInteger) ||
+          leftOut + delta <= leftIn || rightIn + delta < 0 || rightOut <= rightIn + delta) {
+        throw new RangeError("Roll edit exceeds the available source frames.");
+      }
+      const previous = {
+        left: { durationFrames: left.durationFrames, sourceOutFrame: leftOut },
+        right: { timelineStartFrame: right.timelineStartFrame, durationFrames: right.durationFrames, sourceInFrame: rightIn,
+          automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
+      };
+      left.durationFrames = nextLeftDuration;
+      left.sourceOutFrame = leftOut + delta;
+      right.timelineStartFrame += delta;
+      right.durationFrames = nextRightDuration;
+      right.sourceInFrame = rightIn + delta;
+      for (const key of ["automationGain", "automationPan"]) {
+        if (!Array.isArray(right[key])) continue;
+        right[key] = shiftAutomationForRoll(right[key], delta, nextRightDuration);
+      }
+      track.clips.sort(compareClips);
+      inverse = {
+        type: "restore-roll-edit", sequenceId: sequence.id, trackId: track.id,
+        leftClipId: left.id, rightClipId: right.id, previous,
+      };
+      break;
+    }
+    case "restore-roll-edit": {
+      assertEditableTrack(track);
+      const left = findClipInTrack(track, command.leftClipId);
+      const right = findClipInTrack(track, command.rightClipId);
+      left.durationFrames = command.previous.left.durationFrames;
+      left.sourceOutFrame = command.previous.left.sourceOutFrame;
+      right.timelineStartFrame = command.previous.right.timelineStartFrame;
+      right.durationFrames = command.previous.right.durationFrames;
+      right.sourceInFrame = command.previous.right.sourceInFrame;
+      for (const key of ["automationGain", "automationPan"]) {
+        if (command.previous.right[key] == null) delete right[key];
+        else right[key] = clone(command.previous.right[key]);
+      }
+      track.clips.sort(compareClips);
+      inverse = {
+        type: "restore-roll-edit", sequenceId: sequence.id, trackId: track.id,
+        leftClipId: left.id, rightClipId: right.id,
+        previous: {
+          left: { durationFrames: command.previous.left.durationFrames, sourceOutFrame: command.previous.left.sourceOutFrame },
+          right: { timelineStartFrame: command.previous.right.timelineStartFrame, durationFrames: command.previous.right.durationFrames, sourceInFrame: command.previous.right.sourceInFrame,
+            automationGain: clone(right.automationGain ?? null), automationPan: clone(right.automationPan ?? null) },
+        },
+      };
+      break;
+    }
+    default:
     default:
       throw new TypeError("Unsupported editor command: " + String(command.type));
   }
@@ -348,6 +464,20 @@ function validateAutomation(points, durationFrames, min, max, label) {
     if (out.frame < left.frame || into.frame > right.frame || out.frame > into.frame) throw new RangeError("Audio " + label + " Bézier tangent frames must be ordered inside their segment.");
   }
   return normalizedPoints;
+}
+function shiftAutomationForRoll(points, delta, durationFrames) {
+  return points
+    .filter(point => point.frame >= delta)
+    .map(point => {
+      const shifted = { ...clone(point), frame: point.frame - delta };
+      for (const key of ["inTangent", "outTangent"]) {
+        if (shifted[key]) shifted[key] = {
+          ...shifted[key],
+          frame: Math.max(0, Math.min(durationFrames, shifted[key].frame - delta)),
+        };
+      }
+      return shifted;
+    });
 }
 function assertClip(clip) {
   if (!clip || typeof clip !== "object") throw new TypeError("Clip must be an object.");
