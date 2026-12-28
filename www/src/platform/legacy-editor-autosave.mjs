@@ -46,12 +46,13 @@ export async function connectLegacyEditorAutosave({
   let disposed = false;
   let currentMedia = null;
   let loadedDuration = 0;
+  let projectOverride = null;
   let coordinator;
   let storageAdapter;
   let unbindLifecycle = () => {};
   const listeners = [];
 
-  const readSnapshot = () => buildEditorProjectSnapshot({
+  const readSnapshot = () => projectOverride ? parseProject(serializeProject(projectOverride)) : buildEditorProjectSnapshot({
     projectId,
     name: element('projectName')?.value || 'Mi primer vídeo',
     aspect: element('aspect')?.value || '9:16',
@@ -95,6 +96,7 @@ export async function connectLegacyEditorAutosave({
       onError(error, 'mark-dirty');
     }
   };
+  const markLegacyDirty = () => { projectOverride = null; markDirty(); };
   const listen = (target, eventName, handler) => {
     if (!target?.addEventListener) return;
     target.addEventListener(eventName, handler);
@@ -107,11 +109,11 @@ export async function connectLegacyEditorAutosave({
     ['textPosition', 'change'], ['textShadow', 'change'],
     ['brightness', 'input'], ['contrast', 'input'], ['saturation', 'input'],
     ['trimStart', 'input'], ['trimEnd', 'input'],
-  ].forEach(([id, eventName]) => listen(element(id), eventName, markDirty));
+  ].forEach(([id, eventName]) => listen(element(id), eventName, markLegacyDirty));
 
   documentRef.querySelectorAll('[data-filter]').forEach(button => listen(button, 'click', () => {
     // The editor's own click handler updates the selected filter class first.
-    queueMicrotask(markDirty);
+    queueMicrotask(markLegacyDirty);
   }));
 
   listen(element('saveProjectBtn'), 'click', () => {
@@ -191,10 +193,10 @@ export async function connectLegacyEditorAutosave({
       event.target.value = '';
     }
   });
-  listen(element('video'), 'loadedmetadata', markDirty);
-  listen(element('muteBtn'), 'click', () => queueMicrotask(markDirty));
-  listen(element('resetAdjust'), 'click', () => queueMicrotask(markDirty));
-  listen(element('undoBtn'), 'click', () => queueMicrotask(markDirty));
+  listen(element('video'), 'loadedmetadata', markLegacyDirty);
+  listen(element('muteBtn'), 'click', () => queueMicrotask(markLegacyDirty));
+  listen(element('resetAdjust'), 'click', () => queueMicrotask(markLegacyDirty));
+  listen(element('undoBtn'), 'click', () => queueMicrotask(markLegacyDirty));
 
   unbindLifecycle = bindAutosaveLifecycle({
     coordinator,
@@ -232,6 +234,7 @@ export async function connectLegacyEditorAutosave({
   };
 
   const applyProject = project => {
+    projectOverride = parseProject(serializeProject(project));
     currentProjectPath = null;
     projectId = project.id;
     try { globalThis.localStorage?.setItem('vanguard-cut:active-project-id', projectId); } catch {}
@@ -412,6 +415,12 @@ export async function connectLegacyEditorAutosave({
 
   return Object.freeze({
     get projectId() { return projectId; },
+    getProjectSnapshot: () => readSnapshot(),
+    setProjectSnapshot(project) {
+      projectOverride = parseProject(serializeProject(project));
+      markDirty();
+      return readSnapshot();
+    },
     markDirty,
     saveProjectAs,
     openProjectFile,
@@ -428,7 +437,10 @@ export async function connectLegacyEditorAutosave({
 if (typeof document !== 'undefined') {
   const start = () => {
     connectLegacyEditorAutosave().then(api => {
-      if (api) globalThis.vanguardAutosave = api;
+      if (api) {
+        globalThis.vanguardAutosave = api;
+        document.dispatchEvent(new CustomEvent('vanguard:autosave-ready'));
+      }
     }).catch(error => {
       const status = element('saveStatus');
       if (status) status.textContent = 'Guardado no disponible';
