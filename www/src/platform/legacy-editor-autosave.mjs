@@ -41,6 +41,7 @@ export async function connectLegacyEditorAutosave({
   let projectId = createProjectId();
   let projectRevision = 0;
   let currentProjectPath = null;
+  let pendingRecoverySnapshot = null;
   let disposed = false;
   let currentMedia = null;
   let loadedDuration = 0;
@@ -122,6 +123,21 @@ export async function connectLegacyEditorAutosave({
     listen(recentProjectsButton, 'click', () => showRecentProjects().catch(error => onError(error, 'list-projects')));
   }
   listen(element('closeRecentProjects'), 'click', () => element('recentProjectsModal')?.classList.add('hidden'));
+  listen(element('keepCurrentSession'), 'click', () => {
+    pendingRecoverySnapshot = null;
+    element('recoveryModal')?.classList.add('hidden');
+    onStatus('Sesión actual conservada');
+  });
+  listen(element('restoreRecovery'), 'click', () => {
+    if (!pendingRecoverySnapshot) return;
+    try {
+      const recovered = parseProject(pendingRecoverySnapshot.contents);
+      applyProject(recovered);
+      pendingRecoverySnapshot = null;
+      element('recoveryModal')?.classList.add('hidden');
+      onStatus('Copia de recuperación restaurada');
+    } catch (error) { onError(error, 'restore-recovery'); }
+  });
   listen(element('openProjectInput'), 'change', event => {
     const file = event.target?.files?.[0];
     if (!file) return;
@@ -148,16 +164,6 @@ export async function connectLegacyEditorAutosave({
     windowRef,
     onError,
   });
-
-  // A recovery snapshot is kept separate from the editor state until the recovery
-  // UI can safely preview and restore it; never silently replace the current edit.
-  try {
-    const snapshots = await storageAdapter.listRecoverySnapshots(projectId);
-    if (snapshots.length) onStatus('Copia de seguridad disponible');
-    else onStatus('Guardado inteligente listo');
-  } catch (error) {
-    onError(error, 'inspect-recovery');
-  }
 
   const saveProjectAs = async () => {
     const project = readSnapshot();
@@ -284,6 +290,30 @@ export async function connectLegacyEditorAutosave({
       list.append(button);
     }
   };
+
+  const showRecoveryCandidate = snapshot => {
+    const modal = element('recoveryModal');
+    const description = element('recoveryDescription');
+    if (!modal || !description) return;
+    try {
+      const candidate = parseProject(snapshot.contents);
+      pendingRecoverySnapshot = snapshot;
+      const savedAt = snapshot.savedAt ? new Date(snapshot.savedAt).toLocaleString() : 'fecha no disponible';
+      description.textContent = 'Proyecto: ' + candidate.name + ' · revisión ' + snapshot.revision + ' · ' + savedAt + '. La copia no se aplicará hasta que elijas restaurarla.';
+      modal.classList.remove('hidden');
+      onStatus('Copia de recuperación disponible');
+    } catch (error) {
+      onError(error, 'validate-recovery-preview');
+    }
+  };
+
+  try {
+    const snapshots = await storageAdapter.listRecoverySnapshots(projectId);
+    if (snapshots.length) showRecoveryCandidate(snapshots[0]);
+    else onStatus('Guardado inteligente listo');
+  } catch (error) {
+    onError(error, 'inspect-recovery');
+  }
 
   return Object.freeze({
     get projectId() { return projectId; },
