@@ -3,12 +3,15 @@ package com.fer.vanguardcut;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.content.Intent;
+import android.content.Context;
 import android.media.MediaMetadataRetriever;
 import android.util.Base64;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodec;
 import android.media.AudioFormat;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.AudioTimestamp;
 import java.nio.ByteBuffer;
@@ -58,6 +61,11 @@ public class VanguardMediaEnginePlugin extends Plugin {
         boolean outputEos;
         private final AtomicBoolean playbackRequested = new AtomicBoolean(false);
         private volatile boolean playbackPaused;
+        private boolean userPaused;
+        private boolean focusPaused;
+        private boolean ducked;
+        private AudioManager audioManager;
+        private AudioFocusRequest audioFocusRequest;
         private volatile String playbackState = "idle";
         private volatile String playbackError;
         private volatile AudioTrack audioTrack;
@@ -76,12 +84,30 @@ public class VanguardMediaEnginePlugin extends Plugin {
             this.channelCount = channelCount;
         }
 
-        synchronized JSObject startPlayback() {
+        synchronized JSObject startPlayback(AudioManager manager) {
             if (playbackThread != null && playbackThread.isAlive()) {
                 throw new IllegalStateException("Native audio playback is already active for this decoder session.");
             }
+            if (manager == null) throw new IllegalStateException("Android audio focus service is unavailable.");
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build();
+            AudioFocusRequest focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attributes)
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(this::handleAudioFocusChange)
+                .build();
+            if (manager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                throw new IllegalStateException("Android did not grant audio focus.");
+            }
+            audioManager = manager;
+            audioFocusRequest = focusRequest;
             playbackRequested.set(true);
             playbackPaused = false;
+            userPaused = false;
+            focusPaused = false;
+            ducked = false;
             playbackError = null;
             playbackState = "preparing";
             playbackStartedAtUs = 0L;
@@ -94,17 +120,63 @@ public class VanguardMediaEnginePlugin extends Plugin {
             return result;
         }
 
+        private void handleAudioFocusChange(int change) {
+            synchronized (this) {
+                AudioTrack current = audioTrack;
+                if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                    playbackRequested.set(false);
+                    playbackPaused = false;
+                    playbackState = "interrupted";
+                    if (current != null) current.pause();
+                    notifyAll();
+                } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    focusPaused = true;
+                    playbackPaused = true;
+                    playbackState = "paused";
+                    if (current != null) current.pause();
+                    notifyAll();
+                } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                    ducked = true;
+                    if (current != null) current.setVolume(0.2f);
+                } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+                    if (ducked && current != null) current.setVolume(1.0f);
+                    ducked = false;
+                    focusPaused = false;
+                    playbackPaused = userPaused;
+                    if (!playbackPaused && current != null) current.play();
+                    playbackState = playbackPaused ? "paused" : (current == null ? "preparing" : "playing");
+                    notifyAll();
+                }
+            }
+            if (change == AudioManager.AUDIOFOCUS_LOSS) releaseAudioFocus();
+        }
+
+        private void releaseAudioFocus() {
+            AudioManager manager;
+            AudioFocusRequest request;
+            synchronized (this) {
+                manager = audioManager;
+                request = audioFocusRequest;
+                audioManager = null;
+                audioFocusRequest = null;
+            }
+            if (manager != null && request != null) {
+                try { manager.abandonAudioFocusRequest(request); } catch (RuntimeException ignored) {}
+            }
+        }
+
         synchronized JSObject setPlaybackPaused(boolean paused) {
             if (playbackThread == null || !playbackThread.isAlive()) {
                 throw new IllegalStateException("Native audio playback is not active.");
             }
-            playbackPaused = paused;
+            userPaused = paused;
+            playbackPaused = userPaused || focusPaused;
             AudioTrack current = audioTrack;
             if (current != null) {
-                if (paused) current.pause();
+                if (playbackPaused) current.pause();
                 else current.play();
             }
-            playbackState = paused ? "paused" : (current == null ? "preparing" : "playing");
+            playbackState = playbackPaused ? "paused" : (current == null ? "preparing" : "playing");
             notifyAll();
             JSObject result = new JSObject();
             result.put("state", playbackState);
@@ -221,7 +293,9 @@ public class VanguardMediaEnginePlugin extends Plugin {
                     try { current.pause(); } catch (RuntimeException ignored) {}
                     try { current.flush(); } catch (RuntimeException ignored) {}
                 }
-                if (!"error".equals(playbackState) && !"completed".equals(playbackState)) playbackState = "stopped";
+                if (!"error".equals(playbackState) && !"completed".equals(playbackState) &&
+                    !"interrupted".equals(playbackState)) playbackState = "stopped";
+                releaseAudioFocus();
             }
         }
 
@@ -383,6 +457,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             synchronized (this) {
                 if (playbackThread == worker) playbackThread = null;
             }
+            releaseAudioFocus();
         }
 
         void release() {
@@ -663,7 +738,8 @@ public class VanguardMediaEnginePlugin extends Plugin {
         }
         getBridge().execute(() -> {
             try {
-                JSObject result = session.startPlayback();
+                AudioManager manager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+                JSObject result = session.startPlayback(manager);
                 result.put("sessionId", sessionId);
                 call.resolve(result);
             } catch (Exception error) {
