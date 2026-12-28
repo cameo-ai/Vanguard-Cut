@@ -39,6 +39,7 @@ export function createAutosaveCoordinator({
   let revision = 0;
   let persistedRevision = 0;
   let lastSerialized = null;
+  let lastProjectPath = null;
   let debounceTimer = null;
   let checkpointTimer = null;
   let inFlight = null;
@@ -86,18 +87,24 @@ export function createAutosaveCoordinator({
       const projectId = validatedProject.id;
       const savedAt = now();
       const path = getProjectPath();
+      const contentChanged = contents !== lastSerialized;
+      const destinationChanged = path !== lastProjectPath;
 
-      if (contents !== lastSerialized) {
+      if (path && typeof storage.writeProjectAtomic !== "function") {
+        throw new TypeError("A project path is set but storage.writeProjectAtomic is not implemented.");
+      }
+      if (contentChanged) {
         await storage.writeRecoveryAtomic({
           projectId, revision: targetRevision, contents, savedAt,
         });
-        if (path && typeof storage.writeProjectAtomic === "function") {
-          await storage.writeProjectAtomic({
-            path, projectId, revision: targetRevision, contents, savedAt,
-          });
-        }
-        lastSerialized = contents;
       }
+      if (path && (contentChanged || destinationChanged)) {
+        await storage.writeProjectAtomic({
+          path, projectId, revision: targetRevision, contents, savedAt,
+        });
+      }
+      lastSerialized = contents;
+      lastProjectPath = path;
       persistedRevision = targetRevision;
     }
     return { revision: persistedRevision, dirty: isDirty() };
