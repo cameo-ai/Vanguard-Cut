@@ -50,7 +50,7 @@ without manually placing both handles. The evaluator solves the cubic time coord
 before evaluating its value coordinate, keeping automation deterministic at timeline
 frames. Tangents are validated against the clip bounds, value range and segment order.
 Existing projects and keyframes without interpolation metadata continue to render
-linearly and need no migration. The waveform overlay renders cubic Bézier segments as sampled curves and exposes
+linearly and need no migration. The inspector can toggle the outgoing segment at the playhead between linear and Bézier when a keyframe exists there and has a following keyframe. The waveform overlay renders cubic Bézier segments as sampled curves and exposes
 incoming/outgoing tangent handles. Dragging a handle updates its tangent while leaving
 the keyframe fixed; neighboring handles constrain its horizontal travel to prevent
 crossing. Handle edits use the same undoable automation command as point edits.
