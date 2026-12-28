@@ -23,6 +23,8 @@ Frame-rate conversion remains owned by `timebase.mjs`; commands never accept sec
 - `split-clip`: splits a clip at an interior timeline frame, retaining the original ID
   on the left and assigning a caller-provided stable ID to the right.
 - `delete-clip`: removes a clip and retains enough data in its inverse to restore it.
+- `add-track` / `delete-track`: create typed tracks and allow deleting only empty tracks.
+- `move-clip-to-track`: moves a clip between tracks of the same type, with a reversible inverse.
 - `batch`: applies several commands atomically and creates one undo step.
 
 Commands reject missing IDs, invalid frame values, duplicate clip IDs, disabled or locked
@@ -34,8 +36,8 @@ mapping; retiming, transitions, linked A/V groups and ripple behavior are future
 
 `EditorHistory` keeps a bounded command/inverse stack (default 100 entries). Undo and
 redo apply inverse/original commands; a new edit clears redo. A configurable entry limit
-prevents unbounded history growth. History is in-memory only in this increment and is not
-yet persisted in .vcut or connected to autosave.
+prevents unbounded history growth. The command stack is in-memory; each resulting project
+state is persisted through the existing autosave coordinator.
 
 ## Performance and compatibility
 
@@ -47,7 +49,12 @@ browser or UI dependencies.
 
 ## Validation and next steps
 
-Node tests cover isolation, insert/move/trim/split/delete, inverse operations, atomic
-batches, redo invalidation, bounded history and invalid edits. Next increments can add
-track creation/reordering and explicit cross-track move semantics, then connect the
-state/history to a new timeline view behind the Preserve compatibility boundary.
+Node tests cover isolation, insert/move/trim/split/delete, track management, cross-track
+moves, inverse operations, atomic batches, redo invalidation, bounded history and invalid
+edits. The initial timeline workspace is connected behind the Preserve boundary: it
+renders tracks and clips, supports selection, drag/drop within and between compatible
+tracks, add-track controls, playhead-based split for source-ranged clips, keyboard delete,
+zoom and Undo/Redo. Commands persist through full project snapshots. This is an initial
+editing surface, not a complete professional timeline: snapping, track deletion UI,
+ripple/roll edits, audio waveforms, linked A/V, transitions, text splitting, frame-accurate
+playback scheduling and native compositing remain future work.
