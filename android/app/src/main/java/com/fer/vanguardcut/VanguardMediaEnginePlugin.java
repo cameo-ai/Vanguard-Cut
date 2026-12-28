@@ -73,6 +73,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         private long playbackStartedAtUs;
         private long playbackBaseTimeUs;
         private long totalFramesWritten;
+        private boolean released;
 
         AudioDecoderSession(MediaExtractor extractor, MediaCodec codec, String mimeType,
                             int trackIndex, int sampleRate, int channelCount) {
@@ -85,6 +86,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         }
 
         synchronized JSObject startPlayback(AudioManager manager) {
+            if (released) throw new IllegalStateException("The Android audio decoder session has been released.");
             if (playbackThread != null && playbackThread.isAlive()) {
                 throw new IllegalStateException("Native audio playback is already active for this decoder session.");
             }
@@ -343,6 +345,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         }
 
         synchronized JSObject readChunk(int maxBytes) {
+            if (released) throw new IllegalStateException("The Android audio decoder session has been released.");
             if (playbackThread != null && playbackThread.isAlive()) {
                 throw new IllegalStateException("PCM diagnostic reads cannot run while native AudioTrack playback is active.");
             }
@@ -432,6 +435,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         void seekTo(long timeUs) {
             stopPlaybackWorker();
             synchronized (this) {
+                if (released) throw new IllegalStateException("The Android audio decoder session has been released.");
                 AudioTrack current = audioTrack;
                 audioTrack = null;
                 if (current != null) {
@@ -471,6 +475,8 @@ public class VanguardMediaEnginePlugin extends Plugin {
         void release() {
             stopPlaybackWorker();
             synchronized (this) {
+                if (released) return;
+                released = true;
                 AudioTrack current = audioTrack;
                 audioTrack = null;
                 if (current != null) {
@@ -483,6 +489,16 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 try { extractor.release(); } catch (RuntimeException ignored) {}
             }
         }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        AudioDecoderSession[] sessions = audioDecoderSessions.values().toArray(new AudioDecoderSession[0]);
+        audioDecoderSessions.clear();
+        for (AudioDecoderSession session : sessions) {
+            if (session != null) session.release();
+        }
+        super.handleOnDestroy();
     }
 
     @PluginMethod
