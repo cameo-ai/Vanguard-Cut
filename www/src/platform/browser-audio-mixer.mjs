@@ -4,7 +4,7 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
   if (typeof AudioContextCtor !== "function") throw new TypeError("Web Audio is not available in this browser.");
   if (!Number.isFinite(startLeadSeconds) || startLeadSeconds < 0) throw new RangeError("startLeadSeconds must be non-negative.");
   if (!Number.isFinite(driftToleranceSeconds) || driftToleranceSeconds <= 0) throw new RangeError("driftToleranceSeconds must be positive.");
-  let context=null, playing=false, disposed=false, latestPlan=null;
+  let context=null, playing=false, disposed=false, latestPlan=null, playGeneration=0;
   const buffers=new Map(), active=new Map(), starting=new Set(), waveforms=new Map(), trackNodes=new Map();
   function assertActive(){if(disposed)throw new Error("Audio mixer has been disposed.");}
   function ctx(){assertActive();if(!context){context=new AudioContextCtor();context.addEventListener?.("statechange",()=>{try{onStateChange(context.state);}catch{}});}return context;}
@@ -67,8 +67,15 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     }
     return levels;
   }
-  async function play(){assertActive();playing=true;await ctx().resume();reconcile();}
-  function pause(){if(disposed)return;playing=false;stopAll();}
+  async function play(){
+    assertActive();
+    const generation=++playGeneration;
+    playing=true;
+    await ctx().resume();
+    if(disposed||!playing||generation!==playGeneration)return;
+    reconcile();
+  }
+  function pause(){if(disposed)return;playGeneration++;playing=false;stopAll();}
   function resync(){assertActive();stopAll();}
   function update(plan){assertActive();latestPlan=plan;reconcile();}
   async function dispose(){if(disposed)return;pause();disposed=true;buffers.clear();waveforms.clear();trackNodes.clear();if(context&&context.state!=="closed"){try{await context.close();}catch{}}context=null;}
