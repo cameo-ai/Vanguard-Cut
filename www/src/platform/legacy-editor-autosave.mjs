@@ -405,6 +405,8 @@ export async function connectLegacyEditorAutosave({
     if (!file) return null;
     const contents = await file.text();
     const project = parseProject(contents);
+    // Save pending edits before replacing the session. A failed save keeps the current project open.
+    await coordinator.flush({ reason: 'before-project-switch' });
     const result = applyProject(project);
     onStatus('Proyecto abierto correctamente');
     return result;
@@ -448,6 +450,7 @@ export async function connectLegacyEditorAutosave({
         try {
           const saved = await storageAdapter.readProject(project.path);
           const parsed = parseProject(saved.contents);
+          await coordinator.flush({ reason: 'before-project-switch' });
           applyProject(parsed);
           currentProjectPath = saved.path;
           modal.classList.add('hidden');
