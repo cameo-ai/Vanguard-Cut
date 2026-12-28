@@ -63,3 +63,15 @@ test('legacy editor snapshot records a user-confirmed media relink', () => {
   });
   assert.equal(project.media[0].source.needsRelink, false);
 });
+
+
+test('legacy editor snapshot persists a SHA-256 media identity', () => {
+  const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
+  const project = buildEditorProjectSnapshot({
+    projectId: 'hashed-media-snapshot',
+    duration: 4,
+    media: { name: 'source.mp4', type: 'video/mp4', size: 5, sha256: digest, needsRelink: false },
+  });
+  assert.equal(project.media[0].source.sha256, digest);
+  assert.equal(project.media[0].source.needsRelink, false);
+});
