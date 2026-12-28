@@ -332,7 +332,7 @@ function validateAutomation(points, durationFrames, min, max, label) {
     for (const key of ["inTangent", "outTangent"]) {
       if (point[key] == null) continue;
       const tangent = point[key];
-      if (!tangent || !Number.isFinite(tangent.frame) || tangent.frame < 0 || tangent.frame > durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max) {
+      if (!tangent || !Number.isSafeInteger(tangent.frame) || tangent.frame < 0 || tangent.frame > durationFrames || !Number.isFinite(tangent.value) || tangent.value < min || tangent.value > max) {
         throw new RangeError("Audio " + label + " Bézier tangents must stay inside the clip and automation range.");
       }
       normalized[key] = { frame: tangent.frame, value: tangent.value };
