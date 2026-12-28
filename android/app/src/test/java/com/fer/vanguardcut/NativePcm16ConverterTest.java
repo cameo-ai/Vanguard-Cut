@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 public class NativePcm16ConverterTest {
     @Test
     public void convertsMonoPcm16ToDuplicatedStereoWithoutMutatingSourcePosition() {
-        ByteBuffer source = ByteBuffer.wrap(new byte[] {99, 0, 0, (byte) 0x80, 77});
+        ByteBuffer source = ByteBuffer.wrap(new byte[] {99, 0, 0, 0, (byte) 0x80, 77});
         source.position(1);
         short[] output = new short[4];
 
@@ -20,7 +20,7 @@ public class NativePcm16ConverterTest {
         );
 
         assertEquals(2, frames);
-        assertArrayEquals(new short[] {99, 99, Short.MIN_VALUE, Short.MIN_VALUE}, output);
+        assertArrayEquals(new short[] {0, 0, Short.MIN_VALUE, Short.MIN_VALUE}, output);
         assertEquals(1, source.position());
     }
 
@@ -39,7 +39,7 @@ public class NativePcm16ConverterTest {
 
     @Test
     public void convertsFloatPcmClampingNonFiniteAndOutOfRangeSamples() {
-        ByteBuffer source = ByteBuffer.allocate(16);
+        ByteBuffer source = ByteBuffer.allocate(16).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         source.putFloat(0, -1.0f);
         source.putFloat(4, 1.0f);
         source.putFloat(8, Float.NaN);
@@ -64,7 +64,7 @@ public class NativePcm16ConverterTest {
         );
 
         assertEquals(1, frames);
-        assertArrayEquals(new short[] {0, 1, 1, 0, 0, 0}, output);
+        assertArrayEquals(new short[] {0, 0, 1, 1, 0, 0}, output);
     }
 
     @Test
