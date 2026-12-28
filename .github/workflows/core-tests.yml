@@ -25,3 +25,6 @@ jobs:
           node --check www/src/core/timeline-playback.mjs
           node --check www/src/core/timeline-playback-controller.mjs
           node --check www/src/platform/canvas-compositor.mjs
+          node --check www/src/platform/browser-media-registry.mjs
+          node --check www/src/platform/browser-frame-decoder.mjs
+          node --check www/src/platform/browser-timeline-renderer.mjs
