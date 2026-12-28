@@ -1,0 +1,91 @@
+package com.fer.vanguardcut;
+
+import org.junit.Test;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static org.junit.Assert.*;
+
+public class NativeAudioMixerOutputTest {
+    private static final class FakePcmOutput implements NativeAudioMixerOutput.PcmOutput {
+        final CountDownLatch wroteBlock = new CountDownLatch(1);
+        final List<Short> samples = new ArrayList<>();
+        final int maxSamplesPerWrite;
+        boolean released;
+
+        FakePcmOutput(int maxSamplesPerWrite) {
+            this.maxSamplesPerWrite = maxSamplesPerWrite;
+        }
+
+        @Override public void play() {}
+        @Override public void pause() {}
+        @Override public void flush() {}
+
+        @Override
+        public synchronized int write(short[] source, int offset, int count) {
+            int accepted = Math.min(count, maxSamplesPerWrite);
+            for (int i = 0; i < accepted; i++) samples.add(source[offset + i]);
+            if (samples.size() >= 4) wroteBlock.countDown();
+            return accepted;
+        }
+
+        @Override public synchronized void release() { released = true; }
+
+        synchronized short[] snapshot() {
+            short[] result = new short[samples.size()];
+            for (int i = 0; i < samples.size(); i++) result[i] = samples.get(i);
+            return result;
+        }
+    }
+
+    @Test
+    public void writesMixedTracksThroughOneOutputEvenWhenWritesArePartial() throws Exception {
+        FakePcmOutput fake = new FakePcmOutput(2);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 2, fake);
+        try {
+            assertEquals(2, output.enqueueFrames(0, new short[] {1000, 1000, 2000, 2000}, 0, 2));
+            assertEquals(2, output.enqueueFrames(1, new short[] {3000, 3000, 4000, 4000}, 0, 2));
+            output.start();
+            assertTrue(fake.wroteBlock.await(2, TimeUnit.SECONDS));
+            assertArrayEquals(new short[] {4000, 4000, 6000, 6000}, fake.snapshot());
+        } finally {
+            output.release();
+        }
+        assertTrue(fake.released);
+    }
+
+    @Test
+    public void enqueueReportsBackpressureInsteadOfGrowingQueues() {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 2, 2, fake);
+        try {
+            assertEquals(2, output.enqueueFrames(0, new short[] {1, 2, 3, 4, 5, 6}, 0, 3));
+            assertEquals(0, output.enqueueFrames(0, new short[] {7, 8}, 0, 1));
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
+    public void rejectsInvalidTrackAndSampleRate() {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 2, 2, fake);
+        try {
+            try {
+                output.enqueueFrames(1, new short[] {1, 2}, 0, 1);
+                fail("Expected invalid track index to be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("Track"));
+            }
+        } finally {
+            output.release();
+        }
+        try {
+            new NativeAudioMixerOutput(1000, 1, 2, 2, fake);
+            fail("Expected unsupported sample rate to be rejected.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("sample rate"));
+        }
+    }
+}
