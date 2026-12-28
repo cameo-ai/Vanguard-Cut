@@ -1,0 +1,91 @@
+import { secondsToFrames } from "../core/timebase.mjs";
+
+/**
+ * Return a project snapshot with one external video source and a timeline clip.
+ * The helper is pure: browser File objects and object URLs stay in the runtime registry.
+ */
+export function appendVideoMediaToProject(project, media, durationSeconds, {
+  sequenceId = project?.sequences?.[0]?.id,
+  idFactory = prefix => prefix + "-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8)),
+} = {}) {
+  if (!project || !Array.isArray(project.sequences) || !Array.isArray(project.media)) {
+    throw new TypeError("A valid Vanguard-Cut project is required.");
+  }
+  if (!media || typeof media.id !== "string" || !media.id.trim()) throw new TypeError("A media id is required.");
+  if (project.media.some(item => item.id === media.id)) throw new RangeError("Media id already exists.");
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) throw new RangeError("Video duration must be positive and finite.");
+  if (typeof media.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(media.sha256)) throw new TypeError("A valid SHA-256 digest is required.");
+
+  const next = typeof structuredClone === "function"
+    ? structuredClone(project)
+    : JSON.parse(JSON.stringify(project));
+  const sequence = next.sequences.find(item => item.id === sequenceId);
+  if (!sequence) throw new RangeError("Sequence does not exist.");
+  let track = sequence.tracks.find(item => item.type === "video");
+  if (!track) {
+    track = {
+      id: idFactory("track"), name: "V1", type: "video",
+      enabled: true, locked: false, muted: false, clips: [],
+    };
+    sequence.tracks.push(track);
+  }
+  const durationFrames = secondsToFrames(durationSeconds, next.settings.frameRate, "ceil");
+  if (durationFrames < 1) throw new RangeError("Video is shorter than one timeline frame.");
+  const timelineStartFrame = track.clips.reduce(
+    (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames), 0,
+  );
+
+  next.media.push({
+    id: media.id,
+    name: String(media.name || "Video"),
+    mimeType: String(media.mimeType || "video/*"),
+    size: Number.isSafeInteger(media.size) ? media.size : null,
+    lastModified: Number.isFinite(media.lastModified) ? media.lastModified : null,
+    source: { kind: "external-file", path: null, sha256: media.sha256.toLowerCase(), needsRelink: false },
+  });
+  const clipId = idFactory("clip");
+  track.clips.push({
+    id: clipId,
+    mediaId: media.id,
+    timelineStartFrame,
+    sourceInFrame: 0,
+    sourceOutFrame: durationFrames,
+    durationFrames,
+    effects: [{ type: "color-adjustment", filter: "none", brightness: 100, contrast: 100, saturation: 100 }],
+  });
+  return { project: next, mediaId: media.id, clipId, trackId: track.id, durationFrames, timelineStartFrame };
+}
+
+/** Resolve duration metadata without taking ownership of the registry's object URL. */
+export function readBrowserVideoDuration(url, {
+  documentRef = globalThis.document,
+  timeoutMs = 15000,
+} = {}) {
+  if (typeof url !== "string" || !url) return Promise.reject(new TypeError("A media URL is required."));
+  if (!documentRef?.createElement) return Promise.reject(new TypeError("A browser document is required."));
+  const video = documentRef.createElement("video");
+  video.preload = "metadata";
+  video.muted = true;
+  return new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener("loadedmetadata", onReady);
+      video.removeEventListener("error", onError);
+      video.removeAttribute("src");
+      video.load?.();
+    };
+    const onReady = () => {
+      const duration = video.duration;
+      cleanup();
+      if (Number.isFinite(duration) && duration > 0) resolve(duration);
+      else reject(new Error("Video duration is unavailable."));
+    };
+    const onError = () => { cleanup(); reject(new Error("The selected video could not be read.")); };
+    video.addEventListener("loadedmetadata", onReady, { once: true });
+    video.addEventListener("error", onError, { once: true });
+    timer = setTimeout(() => { cleanup(); reject(new Error("Timed out reading video metadata.")); }, timeoutMs);
+    video.src = url;
+    video.load?.();
+  });
+}

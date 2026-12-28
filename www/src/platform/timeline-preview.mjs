@@ -1,6 +1,8 @@
 import { TimelinePlaybackController } from "../core/timeline-playback-controller.mjs";
 import { createBrowserFrameDecoder } from "./browser-frame-decoder.mjs";
 import { renderBrowserTimelinePlanToCanvas } from "./browser-timeline-renderer.mjs";
+import { calculateMediaSha256 } from "../core/media-integrity.mjs";
+import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
 
 const $ = id => document.getElementById(id);
 const frame = $("videoFrame");
@@ -154,6 +156,66 @@ function initialize(project) {
     showLegacyFallback(error);
   }
 }
+
+
+async function importAdditionalVideos(files) {
+  const api = globalThis.vanguardAutosave;
+  const registry = api?.mediaRegistry;
+  if (!api || !registry) {
+    $("toast").textContent = "El sistema de proyectos todavía se está iniciando.";
+    $("toast").classList.add("show");
+    return;
+  }
+  let project = api.getProjectSnapshot();
+  const imported = [];
+  const failures = [];
+  for (const file of files) {
+    let mediaId = null;
+    try {
+      if (!file.type.startsWith("video/")) throw new Error("No es un archivo de vídeo compatible.");
+      const sha256 = await calculateMediaSha256(file);
+      mediaId = "media-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+      const registered = registry.register(mediaId, file, {
+        name: file.name, type: file.type, size: file.size,
+        lastModified: file.lastModified, sha256,
+      });
+      const duration = await readBrowserVideoDuration(registered.url);
+      const result = appendVideoMediaToProject(project, {
+        id: mediaId, name: file.name, mimeType: file.type,
+        size: file.size, lastModified: file.lastModified, sha256,
+      }, duration);
+      project = result.project;
+      imported.push({ mediaId, name: file.name });
+    } catch (error) {
+      if (mediaId) {
+        try { registry.remove(mediaId, { force: true }); } catch {}
+      }
+      failures.push(file.name + ": " + (error?.message || "error de importación"));
+    }
+  }
+  if (imported.length) {
+    api.setProjectSnapshot(project);
+    document.dispatchEvent(new CustomEvent("vanguard:media-ready", {
+      detail: { mediaIds: imported.map(item => item.mediaId) },
+    }));
+  }
+  const message = imported.length
+    ? imported.length + " vídeo(s) añadido(s) a la línea de tiempo" + (failures.length ? ". " + failures.join(" · ") : ".")
+    : "No se importó ningún vídeo. " + failures.join(" · ");
+  const toast = $("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+}
+
+$("addMultipleMediaBtn")?.addEventListener("click", () => $("multiMediaInput")?.click());
+$("multiMediaInput")?.addEventListener("change", event => {
+  const files = Array.from(event.target.files || []);
+  if (files.length) importAdditionalVideos(files).catch(error => {
+    const toast = $("toast");
+    toast.textContent = error?.message || "No se pudieron importar los vídeos.";
+    toast.classList.add("show");
+  }).finally(() => { event.target.value = ""; });
+});
 
 function refresh(event) {
   const project = event?.detail?.project || globalThis.vanguardAutosave?.getProjectSnapshot?.();

@@ -6,7 +6,7 @@ This stage connects the existing frame-based timeline evaluator, browser frame d
 
 ## Runtime flow
 
-1. The existing autosave coordinator exposes the in-memory media registry. Project files continue to store media metadata and hashes, not object URLs.
+1. The existing autosave coordinator exposes the in-memory media registry. Project files continue to store media metadata and hashes, not object URLs. The new multi-import action hashes each selected file, registers it in memory and appends a sequential clip to the active video track.
 2. The timeline workspace emits `vanguard:timeline-changed` after initialization and after edits, undo and redo.
 3. The preview adapter reads the active sequence and checks that at least one video clip resolves to a registered browser media source.
 4. `TimelinePlaybackController` evaluates exact timeline frames using the project's rational frame rate.
