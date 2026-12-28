@@ -8,10 +8,10 @@ This stage connects the existing frame-based timeline evaluator, browser frame d
 
 1. The existing autosave coordinator exposes the in-memory media registry. Project files continue to store media metadata and hashes, not object URLs. The new multi-import action hashes each selected file, registers it in memory and appends a sequential clip to the active video track.
 2. The timeline workspace emits `vanguard:timeline-changed` after initialization and after edits, undo and redo.
-3. The preview adapter reads the active sequence and checks that at least one video clip resolves to a registered browser media source.
+3. The preview adapter reads the active sequence and resolves each clip against the project media table. Browser sources are acquired from the runtime media registry; Android `android-content-uri` sources are routed to the native frame adapter.
 4. `TimelinePlaybackController` evaluates exact timeline frames using the project's rational frame rate.
-5. `createBrowserFrameDecoder` resolves source frames. Seeks are serialized per media element and decoded frames are copied into bounded cached canvases.
-6. `renderBrowserTimelinePlanToCanvas` composes the ordered video layers and text layers into the preview Canvas.
+5. `createBrowserFrameDecoder` resolves browser frames into bounded cached canvases. `createAndroidFrameDecoder` requests bounded JPEG frames from the Android bridge, decodes them to WebView `Image` objects and maintains a bounded LRU cache.
+6. The shared Canvas compositor draws the resolved browser and Android layers, followed by text layers.
 7. The existing Play/Pause and seek controls are intercepted only while the multipista preview is active. Otherwise the legacy event handlers remain untouched.
 
 ## Safety and fallback
@@ -24,10 +24,10 @@ This stage connects the existing frame-based timeline evaluator, browser frame d
 
 ## Current limitations
 
-- Browser preview only; no native Windows or Android decoder adapter is connected yet.
-- Audio layers are evaluated by the timeline core but are not mixed or played by this adapter.
+- Android preview currently uses native `MediaMetadataRetriever` JPEG frame extraction through a platform adapter. It is a compatibility bridge, not continuous `MediaExtractor`/`MediaCodec` playback; native Windows decoding is not connected yet.
+- Android audio URI decoding/mixing is not connected. The current Web Audio mixer consumes browser-registered media only.
 - Canvas composition currently renders all video layers followed by text layers; arbitrary interleaving of text and video tracks is not yet represented.
-- The browser decoder uses HTMLVideoElement seeks. It is a functional first preview path, not a frame-accurate high-performance decoder pipeline.
+- The browser decoder uses HTMLVideoElement seeks. The Android adapter currently requests individual JPEG frames through `MediaMetadataRetriever`; neither path is the final high-performance continuous native decoder pipeline.
 - Preview frame requests are coalesced to the newest pending render, but device-specific performance and memory use still require profiling.
 - The existing export path remains legacy single-clip export.
 
