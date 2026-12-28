@@ -34,3 +34,21 @@ visual aid in this pass; keyframe editing remains available through the inspecto
 ## Direct keyframe editing
 
 Existing volume and stereo-pan control points can be dragged directly on an audio clip's waveform canvas. The upper band edits gain (0–400%) and the lower band edits pan (-100–100%). Frame positions remain clip-relative, points cannot cross adjacent keyframes, and edits are committed through the existing undoable `set-audio-automation` command. Locked or disabled tracks do not expose drag editing.
+
+
+
+
+## Bézier automation
+
+Automation keyframes remain clip-relative { frame, value } records. A keyframe may
+optionally declare interpolation: "bezier" to use a cubic Bézier segment up to the
+next keyframe; otherwise the segment remains linear. The outgoing handle is stored on
+the left keyframe as outTangent: { frame, value }, and the incoming handle is stored
+on the right keyframe as inTangent: { frame, value }. Missing handles default to
+one-third/two-thirds positions on the straight line, so a Bézier segment can be enabled
+without manually placing both handles. The evaluator solves the cubic time coordinate
+before evaluating its value coordinate, keeping automation deterministic at timeline
+frames. Tangents are validated against the clip bounds, value range and segment order.
+Existing projects and keyframes without interpolation metadata continue to render
+linearly and need no migration. The current direct-drag interaction still edits keyframe
+points; dedicated tangent-handle UI is a subsequent step.
