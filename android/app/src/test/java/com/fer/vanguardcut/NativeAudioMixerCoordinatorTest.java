@@ -65,7 +65,7 @@ public class NativeAudioMixerCoordinatorTest {
     }
 
     @Test
-    public void preservesUnacceptedDecodedFramesForCallerRetry() {
+    public void preservesUnacceptedDecodedFramesForCallerRetry() throws Exception {
         FakePcmOutput fake = new FakePcmOutput();
         NativeAudioMixerCoordinator coordinator = new NativeAudioMixerCoordinator(
             48000, 1, 2, 2, fake
