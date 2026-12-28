@@ -220,6 +220,30 @@ function render() {
         drawAudioAutomationOverlay(waveform, clip);
       }
       lane.append(block);
+      const ordered = [...track.clips].sort((a,b)=>a.timelineStartFrame-b.timelineStartFrame);
+      const clipIndex = ordered.findIndex(item=>item.id===clip.id);
+      const nextClip = ordered[clipIndex+1];
+      if (!track.locked && track.enabled !== false && nextClip &&
+          clip.timelineStartFrame + clip.durationFrames === nextClip.timelineStartFrame &&
+          Number.isSafeInteger(clip.sourceInFrame) && Number.isSafeInteger(clip.sourceOutFrame) &&
+          Number.isSafeInteger(nextClip.sourceInFrame) && Number.isSafeInteger(nextClip.sourceOutFrame)) {
+        const handle = document.createElement("button");
+        handle.type = "button";
+        handle.className = "vcut-roll-handle";
+        handle.title = "Arrastra para desplazar el corte (Roll Edit)";
+        handle.setAttribute("aria-label", "Desplazar punto de corte entre clips");
+        handle.style.left = (nextClip.timelineStartFrame / fps * pxPerSecond() - 5) + "px";
+        handle.addEventListener("pointerdown", event => {
+          event.preventDefault(); event.stopPropagation();
+          const startX = event.clientX;
+          const finish = pointerEvent => {
+            const deltaFrames = Math.round((pointerEvent.clientX - startX) / pxPerSecond() * fps);
+            if (deltaFrames) execute({ type:"roll-edit", trackId:track.id, leftClipId:clip.id, rightClipId:nextClip.id, deltaFrames });
+          };
+          document.addEventListener("pointerup", finish, { once:true });
+        });
+        lane.append(handle);
+      }
     });
     tracksHost.append(lane);
   });
@@ -327,6 +351,12 @@ function addTrack(type) {
   const trackId = makeId("track");
   execute({ type: "add-track", trackType: type, trackId, name: prefix + (sameType + 1) });
 }
+function rippleDeleteSelected() {
+  if (!history || !selected) return;
+  const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
+  if (!item) return;
+  execute({ type:"ripple-delete", trackId:item.track.id, clipId:item.clip.id });
+}
 function splitSelected() {
   if (!history || !selected) return;
   const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
@@ -375,6 +405,7 @@ $("addVideoTrack")?.addEventListener("click", () => addTrack("video"));
 $("addAudioTrack")?.addEventListener("click", () => addTrack("audio"));
 $("addTextTrack")?.addEventListener("click", () => addTrack("text"));
 $("splitAtPlayhead")?.addEventListener("click", splitSelected);
+$("rippleDeleteSelected")?.addEventListener("click", rippleDeleteSelected);
 $("undoEdit")?.addEventListener("click", undo);
 $("redoEdit")?.addEventListener("click", redo);
 $("zoomIn")?.addEventListener("click", () => setZoom(zoom + 25));
@@ -410,7 +441,7 @@ document.addEventListener("keydown", event => {
     redo();
   } else if ((event.key === "Delete" || event.key === "Backspace") && selected && history) {
     event.preventDefault();
-    execute({ type: "delete-clip", trackId: selected.trackId, clipId: selected.clipId });
+    execute({ type: "ripple-delete", trackId: selected.trackId, clipId: selected.clipId });
     selected = null;
     render();
   }
