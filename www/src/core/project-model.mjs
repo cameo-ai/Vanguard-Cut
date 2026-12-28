@@ -176,6 +176,9 @@ export function validateProject(project) {
       sequence.tracks.forEach((track, trackIndex) => {
         if (!Array.isArray(track?.clips)) return;
         track.clips.forEach((clip, clipIndex) => {
+          if (clip?.timeRemap != null && track.type !== "video") {
+            errors.push("Clip " + sequenceIndex + ":" + trackIndex + ":" + clipIndex + " timeRemap is currently supported on video tracks only.");
+          }
           for (const error of validateClipTimeRemap(clip)) {
             errors.push("Clip " + sequenceIndex + ":" + trackIndex + ":" + clipIndex + " " + error);
           }
