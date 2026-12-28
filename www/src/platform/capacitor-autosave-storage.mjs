@@ -28,6 +28,22 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
   if (!base || base.split('/').some(part => part === '.' || part === '..')) throw new TypeError('Invalid storage root.');
   const options = relative => ({ path: base + '/' + relative, directory });
   const writeLocks = new Map();
+  const recoveryLocks = new Map();
+
+  async function withRecoveryLock(projectId, operation) {
+    const previous = recoveryLocks.get(projectId) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    recoveryLocks.set(projectId, current);
+    await previous;
+    try { return await operation(); }
+    finally {
+      release();
+      if (recoveryLocks.get(projectId) === current) recoveryLocks.delete(projectId);
+    }
+  }
+
+
 
   async function writeVerifiedAtomic(relativePath, contents) {
     const target = options(relativePath);
@@ -57,6 +73,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
 
   async function writeRecoveryAtomic(record) {
     assertRecord(record);
+    return withRecoveryLock(record.projectId, async () => {
     const folder = 'recovery/' + record.projectId;
     // Session revisions restart at every launch, while stored generations must keep increasing.
     let existing = [];
@@ -71,6 +88,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     const generations = (listing.files || []).map(file => file.name).filter(name => /^\d{16}\.json$/.test(name)).sort().reverse();
     await Promise.all(generations.slice(keepGenerations).map(name => filesystem.deleteFile(options(folder + '/' + name)).catch(() => {})));
     return { revision: record.revision };
+    });
   }
 
   async function writeProjectAtomic(record) {
