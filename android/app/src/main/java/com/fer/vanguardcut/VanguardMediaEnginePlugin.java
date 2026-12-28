@@ -168,6 +168,19 @@ public class VanguardMediaEnginePlugin extends Plugin {
                 JSObject entry = new JSObject();
                 entry.put("name", codec.getName());
                 entry.put("mimeType", mimeType);
+                if (audio) {
+                    MediaCodecInfo.AudioCapabilities audioCapabilities =
+                        codec.getCapabilitiesForType(supportedType).getAudioCapabilities();
+                    if (audioCapabilities != null) {
+                        int[] sampleRates = audioCapabilities.getSupportedSampleRates();
+                        if (sampleRates != null) {
+                            JSArray supportedSampleRates = new JSArray();
+                            for (int sampleRate : sampleRates) supportedSampleRates.put(sampleRate);
+                            entry.put("supportedSampleRates", supportedSampleRates);
+                        }
+                        entry.put("maxInputChannelCount", audioCapabilities.getMaxInputChannelCount());
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     entry.put("hardwareAccelerated", codec.isHardwareAccelerated());
                     entry.put("softwareOnly", codec.isSoftwareOnly());
