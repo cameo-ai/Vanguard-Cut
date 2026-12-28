@@ -171,3 +171,29 @@ test('Android adapter recognizes Capacitor missing-file codes even with a generi
   assert.equal(saved.contents, contents);
   assert.equal(filesystem.files.has('VanguardCut/projects/coded-missing.vcut.previous'), false);
 });
+
+test('Android project listing prefers a valid backup over an existing corrupt target', async () => {
+  const filesystem = createMemoryFilesystem();
+  const storage = createCapacitorAutosaveStorage({ filesystem });
+  const path = 'projects/corrupt-target.vcut';
+  const contents = project('corrupt-target-project', 'Valid backup survives');
+  await storage.writeProjectAtomic({ projectId: 'corrupt-target-project', revision: 1, path, contents });
+
+  await filesystem.rename({
+    from: 'VanguardCut/projects/corrupt-target.vcut',
+    to: 'VanguardCut/projects/corrupt-target.vcut.previous',
+    directory: 'DATA',
+    toDirectory: 'DATA',
+  });
+  await filesystem.writeFile({
+    path: 'VanguardCut/projects/corrupt-target.vcut',
+    data: '{"format":"vanguard-cut","schemaVersion":1,"id":',
+    recursive: true,
+  });
+
+  const projects = await storage.listProjects();
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0].name, 'Valid backup survives');
+  assert.equal((await storage.readProject(path)).contents, contents);
+  assert.equal(filesystem.files.has('VanguardCut/projects/corrupt-target.vcut.previous'), false);
+});
