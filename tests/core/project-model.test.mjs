@@ -91,3 +91,16 @@ test("validates and round-trips clip time-remap curves", () => {
   video.clips[0].timeRemap[1].sourceFrame = 31;
   assert.equal(validateProject(project).valid, false);
 });
+
+test("rejects time remapping on non-video tracks until audio DSP is available", () => {
+  const project = createProject({ id: "audio-remap-not-yet-supported" });
+  const audio = project.sequences[0].tracks.find(track => track.type === "audio");
+  audio.clips.push({
+    id: "audio-retimed", timelineStartFrame: 0, durationFrames: 60,
+    sourceInFrame: 0, sourceOutFrame: 30,
+    timeRemap: [{ timelineFrame: 0, sourceFrame: 0 }, { timelineFrame: 60, sourceFrame: 30 }],
+  });
+  const result = validateProject(project);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("video tracks only")));
+});
