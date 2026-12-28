@@ -617,3 +617,44 @@ test("retiming survives project persistence and can be edited after reload", () 
   restoredHistory.undo();
   assert.deepEqual(restoredHistory.state.project.sequences[0].tracks[0].clips[0].timeRemap, curve);
 });
+
+test("splitting a multi-segment Bézier clip at an existing anchor preserves both curves through undo and redo", () => {
+  const { state } = fixture();
+  const history = new EditorHistory(state);
+  history.execute({ type: "insert-clip", trackId: "video-track", clip: clip("bezier-anchor", 0, 100) });
+  const curve = [
+    { timelineFrame: 0, sourceFrame: 0, interpolation: "bezier",
+      outTangent: { timelineFrame: 12, sourceFrame: 3 } },
+    { timelineFrame: 40, sourceFrame: 30, interpolation: "bezier",
+      inTangent: { timelineFrame: 28, sourceFrame: 24 },
+      outTangent: { timelineFrame: 52, sourceFrame: 36 } },
+    { timelineFrame: 100, sourceFrame: 90,
+      inTangent: { timelineFrame: 84, sourceFrame: 82 } },
+  ];
+  history.execute({ type: "set-clip-retiming", trackId: "video-track", clipId: "bezier-anchor", timeRemap: curve });
+  const original = history.state.project.sequences[0].tracks[0].clips[0];
+  const samples = [0, 7, 19, 28, 39, 40, 41, 53, 71, 89, 99];
+  const expected = samples.map(frame => evaluateClipSourceFrame(original, frame));
+
+  history.execute({ type: "split-clip", trackId: "video-track", clipId: "bezier-anchor", splitFrame: 40, newClipId: "bezier-anchor-right" });
+  let [left, right] = history.state.project.sequences[0].tracks[0].clips;
+  assert.deepEqual(left.timeRemap.map(point => point.timelineFrame), [0, 40]);
+  assert.deepEqual(right.timeRemap.map(point => point.timelineFrame), [0, 60]);
+  let actual = samples.map(frame => frame < 40
+    ? evaluateClipSourceFrame(left, frame)
+    : evaluateClipSourceFrame(right, frame - 40));
+  for (let index = 0; index < samples.length; index++) {
+    assert.ok(Math.abs(actual[index] - expected[index]) < 1e-6, `frame ${samples[index]}`);
+  }
+
+  history.undo();
+  assert.deepEqual(history.state.project.sequences[0].tracks[0].clips[0].timeRemap, curve);
+  history.redo();
+  [left, right] = history.state.project.sequences[0].tracks[0].clips;
+  actual = samples.map(frame => frame < 40
+    ? evaluateClipSourceFrame(left, frame)
+    : evaluateClipSourceFrame(right, frame - 40));
+  for (let index = 0; index < samples.length; index++) {
+    assert.ok(Math.abs(actual[index] - expected[index]) < 1e-6, `redo frame ${samples[index]}`);
+  }
+});
