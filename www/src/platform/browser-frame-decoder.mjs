@@ -39,7 +39,6 @@ export function createBrowserFrameDecoder({
     cache.set(key, value);
   }
   function clearCache() {
-    for (const item of cache.values()) item.canvas.width = item.canvas.height = 1;
     cache.clear();
     cacheBytes = 0;
   }
@@ -50,7 +49,6 @@ export function createBrowserFrameDecoder({
       const oldest = cache.get(oldestKey);
       cache.delete(oldestKey);
       cacheBytes -= oldest.bytes;
-      oldest.canvas.width = oldest.canvas.height = 1;
     }
   }
   function getDecoder(mediaId) {
