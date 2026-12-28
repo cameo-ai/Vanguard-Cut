@@ -46,16 +46,20 @@ current color-adjustment filter fields, and paints text layers with basic positi
 font, color and shadow styling. Missing video frames are reported in the result rather
 than crashing the whole frame. Canvas state is restored even when a resolver fails.
 
-This is a rendering primitive, not yet a complete playback preview. The app does not
-currently supply a multi-source decoder/seek cache to the resolver, and the canvas
-adapter is not wired into the visible preview. Text is drawn after video layers in this
+This is a rendering primitive, not yet a complete playback preview. The browser platform now provides a media registry for imported/relinked File/Blob objects,
+a per-media HTMLVideoElement decoder, and a bounded LRU cache of copied frame canvases.
+`renderBrowserTimelinePlanToCanvas` resolves all active video layers asynchronously and
+passes the decoded canvases to the existing compositor. The legacy autosave integration
+registers imported/relinked media under the project media id; runtime object URLs are never
+written into `.vcut` files. The adapter is still not wired into the visible preview. Text is drawn after video layers in this
 first pass; mixed video/text interleaving by track order is not implemented. Audio
 layers are intentionally not rendered by Canvas 2D and require a separate audio mixer.
 
 ## Current limitations
 
-- No actual multi-source video decoding, GPU/native composition, audio mixing, waveform
-  generation, or preview surface is connected yet.
+- Browser multi-source decoding and bounded frame caching now exist, but no visible preview
+  surface consumes them yet. GPU/native composition, audio mixing and waveform generation
+  remain unimplemented.
 - There is no frame-rate conversion or retiming per clip; source mapping currently
   assumes one source frame per timeline frame.
 - Track opacity, blend modes, masks, transitions, keyframes, and audio automation are
@@ -63,6 +67,23 @@ layers are intentionally not rendered by Canvas 2D and require a separate audio 
 - The existing legacy HTML video preview and WebM export remain unchanged and do not
   render this multipista plan.
 - Windows Electron and Android Capacitor native playback services remain future work.
+
+## Browser media adapters
+
+`www/src/platform/browser-media-registry.mjs` owns object URLs for runtime media sources,
+tracks active leases, and revokes URLs on removal/disposal. `.vcut` project documents retain
+only stable media metadata and SHA-256 identity; object URLs are session-local and must be
+recreated by relinking media after reopening a project.
+
+`www/src/platform/browser-frame-decoder.mjs` keeps one muted video decoder element per
+registered media id, serializes seeks per source, waits for metadata/seek completion with
+abort and timeout handling, and copies decoded frames into canvases. Its LRU cache is bounded
+by both frame count and estimated RGBA bytes. The current implementation is a browser adapter;
+Windows/Android native decoders and device performance validation remain future work.
+
+`www/src/platform/browser-timeline-renderer.mjs` bridges asynchronous frame decoding to the
+Canvas compositor. A missing/unlinked media source is reported as a missing video layer;
+decode failures are propagated to the caller for explicit preview error handling.
 
 ## Tests
 
