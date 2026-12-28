@@ -12,7 +12,7 @@ function fakePlugin() {
         videoEncoders: [{ name: 'test.encoder', mimeType: 'video/avc', hardwareAccelerated: true }],
       };
     },
-    async decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight }) {
+    async pickMedia({ kind }) {\n      return { cancelled: false, uri: 'content://media/external/video/42', name: 'sample.mp4', mimeType: kind === 'audio' ? 'audio/mp4' : 'video/mp4', size: 1234, persistedReadPermission: true };\n    },\n    async decodeVideoFrame({ uri, timeUs, maxWidth, maxHeight }) {
       return {
         uri, timeUs, width: Math.min(640, maxWidth), height: Math.min(360, maxHeight),
         mimeType: 'image/jpeg', dataBase64: 'aGVsbG8=',
@@ -67,7 +67,7 @@ test('Android media engine reports unavailable platforms without a registered na
 
 test('Android media engine rejects invalid native capability and metadata payloads', async () => {
   const invalidCapabilities = createAndroidMediaEngine({
-    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}), decodeVideoFrame: async () => ({}) },
+    plugin: { getCapabilities: async () => ({ platform: 'android' }), inspectMedia: async () => ({}), decodeVideoFrame: async () => ({}), pickMedia: async () => ({}) },
   });
   await assert.rejects(invalidCapabilities.getCapabilities(), /invalid capability report/);
 
@@ -114,4 +114,28 @@ test('Android media engine rejects malformed decoded frame payloads', async () =
     },
   });
   await assert.rejects(engine.decodeVideoFrame('file:///storage/video.mp4'), /invalid decoded-frame data/);
+});
+
+test('Android media engine opens a native picker and returns a persistent content URI', async () => {
+  const engine = createAndroidMediaEngine({ plugin: fakePlugin() });
+  const selected = await engine.pickMedia({ kind: 'video' });
+  assert.equal(selected.cancelled, false);
+  assert.equal(selected.uri, 'content://media/external/video/42');
+  assert.equal(selected.name, 'sample.mp4');
+  assert.equal(selected.persistedReadPermission, true);
+});
+
+test('Android media engine validates picker kind and native selection metadata', async () => {
+  let calls = 0;
+  const plugin = fakePlugin();
+  plugin.pickMedia = async () => { calls++; return { cancelled: true }; };
+  const engine = createAndroidMediaEngine({ plugin });
+  await assert.rejects(engine.pickMedia({ kind: 'image' }), /video or audio/);
+  assert.equal(calls, 0);
+  assert.deepEqual(await engine.pickMedia({ kind: 'audio' }), { cancelled: true });
+  plugin.pickMedia = async () => ({
+    cancelled: false, uri: 'file:///not-persisted.mp4', name: 'bad.mp4',
+    mimeType: 'video/mp4', persistedReadPermission: false,
+  });
+  await assert.rejects(engine.pickMedia(), /invalid selected-media metadata/);
 });
