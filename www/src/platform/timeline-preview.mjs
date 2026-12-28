@@ -135,7 +135,7 @@ function disposeEngine() {
   setActive(false);
 }
 
-function initialize(project) {
+function initialize(project, { forceRecreate = false } = {}) {
   if (!project?.id || !Array.isArray(project.sequences) || !project.sequences.length) return;
   const sequence = project.sequences.find(item => item.id === project.activeSequenceId) || project.sequences[0];
   const videoClips = sequence.tracks
@@ -152,7 +152,7 @@ function initialize(project) {
     if (active || controller) disposeEngine();
     return;
   }
-  if (canReuseTimelinePreviewEngine({ currentProjectId: projectId, nextProjectId: project.id, hasController: Boolean(controller), failed })) {
+  if (canReuseTimelinePreviewEngine({ currentProjectId: projectId, nextProjectId: project.id, hasController: Boolean(controller), failed, forceRecreate })) {
     androidFrameOnlyPlayback = hasAndroidSources;
     const previousFrame = controller.currentFrame;
     controller.setProject(project, sequence.id);
@@ -344,7 +344,7 @@ $("multiMediaInput")?.addEventListener("change", event => {
 
 function refresh(event) {
   const project = event?.detail?.project || globalThis.vanguardAutosave?.getProjectSnapshot?.();
-  if (project) initialize(project);
+  if (project) initialize(project, { forceRecreate: event?.type === "vanguard:media-ready" || event?.type === "vanguard:project-loaded" });
 }
 
 document.addEventListener("vanguard:autosave-ready", refresh);
