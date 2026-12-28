@@ -159,6 +159,7 @@ function render() {
       block.addEventListener("click", event => {
         event.stopPropagation();
         selected = { trackId: track.id, clipId: clip.id };
+        if (track.type === "audio") selectedTrackId = track.id;
         render();
         updateAudioInspector();
       });
