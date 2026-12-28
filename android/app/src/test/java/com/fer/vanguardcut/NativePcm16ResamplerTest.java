@@ -40,6 +40,22 @@ public class NativePcm16ResamplerTest {
     }
 
     @Test
+    public void flushesFinalFractionalIntervalAtEndOfInput() {
+        NativePcm16Resampler resampler = new NativePcm16Resampler(24000, 48000);
+        short[] input = new short[] {0, 0, 1000, 1000, 2000, 2000};
+        short[] output = new short[12];
+        int[] counts = new int[2];
+
+        resampler.process(input, 0, 3, output, 0, 6, true, counts);
+
+        assertArrayEquals(new int[] {3, 6}, counts);
+        assertArrayEquals(
+            new short[] {0, 0, 500, 500, 1000, 1000, 1500, 1500, 2000, 2000, 2000, 2000},
+            output
+        );
+    }
+
+    @Test
     public void downsamplesWithoutInventingFrames() {
         NativePcm16Resampler resampler = new NativePcm16Resampler(48000, 24000);
         short[] input = new short[] {0, 0, 1000, 1000, 2000, 2000, 3000, 3000};
