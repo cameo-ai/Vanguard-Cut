@@ -21,6 +21,9 @@ public final class NativeAudioMixerOutput {
     private final NativePcmTimelineMixer mixer;
     private final PcmOutput output;
     private final short[] outputBlock;
+    private final short[] silenceBlock;
+    private final Object[] producerLocks;
+    private final long[] nextTimelineFrame;
     private final int blockFrames;
     private Thread worker;
     private volatile boolean running;
@@ -42,26 +45,122 @@ public final class NativeAudioMixerOutput {
         this.output = output;
         this.blockFrames = blockFrames;
         this.queues = new NativePcmRingBuffer[trackCount];
+        this.producerLocks = new Object[trackCount];
+        this.nextTimelineFrame = new long[trackCount];
         float[] gains = new float[trackCount];
         float[] pans = new float[trackCount];
         for (int i = 0; i < trackCount; i++) {
             queues[i] = new NativePcmRingBuffer(queueCapacityFrames);
+            producerLocks[i] = new Object();
             gains[i] = 1f;
         }
         this.mixer = new NativePcmTimelineMixer(queues, gains, pans, blockFrames);
         this.outputBlock = new short[blockFrames * 2];
+        this.silenceBlock = new short[Math.min(blockFrames, queueCapacityFrames) * 2];
     }
 
-    public int enqueueFrames(int trackIndex, short[] stereoPcm, int offsetFrames, int frameCount) {
+    /**
+     * Enqueues a track block at an absolute output-sample-frame position. Any
+     * gap between this track's producer cursor and timelineStartFrame is filled
+     * with silence before source samples are accepted. A zero return can mean
+     * that only part of the gap was queued; retry with the same timeline start.
+     * The caller must retry partial source acceptance at timelineStartFrame plus
+     * the number of source frames accepted.
+     *
+     * This is the timeline-aware producer API. Do not mix it with raw
+     * enqueueFrames() calls for the same track.
+     */
+    public int enqueueFramesAt(int trackIndex, long timelineStartFrame,
+                               short[] stereoPcm, int offsetFrames, int frameCount) {
         ensureActive();
         if (trackIndex < 0 || trackIndex >= queues.length) {
             throw new IllegalArgumentException("Track index is out of range.");
         }
-        int accepted = queues[trackIndex].writeFrames(stereoPcm, offsetFrames, frameCount);
+        if (timelineStartFrame < 0L || frameCount < 0 ||
+            timelineStartFrame > Long.MAX_VALUE - frameCount) {
+            throw new IllegalArgumentException("Timeline frame range is invalid.");
+        }
+        if (stereoPcm == null || offsetFrames < 0 ||
+            ((long) offsetFrames + frameCount) * 2L > stereoPcm.length) {
+            throw new IllegalArgumentException("PCM frame range is outside the supplied stereo buffer.");
+        }
+
+        int accepted;
+        synchronized (producerLocks[trackIndex]) {
+            long cursor = nextTimelineFrame[trackIndex];
+            if (timelineStartFrame < cursor) {
+                throw new IllegalArgumentException("Timeline PCM blocks must not overlap or arrive out of order.");
+            }
+            while (cursor < timelineStartFrame) {
+                int gapFrames = (int) Math.min(
+                    Math.min(timelineStartFrame - cursor, silenceBlock.length / 2),
+                    Integer.MAX_VALUE
+                );
+                int silenceAccepted = queues[trackIndex].writeFrames(silenceBlock, 0, gapFrames);
+                cursor += silenceAccepted;
+                nextTimelineFrame[trackIndex] = cursor;
+                if (silenceAccepted < gapFrames) {
+                    notifyOutputWorker();
+                    return 0;
+                }
+            }
+            accepted = queues[trackIndex].writeFrames(stereoPcm, offsetFrames, frameCount);
+            nextTimelineFrame[trackIndex] = cursor + accepted;
+        }
+        notifyOutputWorker();
+        return accepted;
+    }
+
+    /**
+     * Advances a track's producer cursor to an absolute output-sample-frame
+     * position by enqueueing silence. Returns the number of silence frames
+     * accepted; callers must retry until the requested position is reached.
+     */
+    public int enqueueSilenceUntil(int trackIndex, long timelineEndFrame) {
+        ensureActive();
+        if (trackIndex < 0 || trackIndex >= queues.length) {
+            throw new IllegalArgumentException("Track index is out of range.");
+        }
+        if (timelineEndFrame < 0L) throw new IllegalArgumentException("Timeline end frame must not be negative.");
+        synchronized (producerLocks[trackIndex]) {
+            long cursor = nextTimelineFrame[trackIndex];
+            if (timelineEndFrame < cursor) {
+                throw new IllegalArgumentException("Timeline silence cannot move a producer cursor backwards.");
+            }
+            int totalAccepted = 0;
+            while (cursor < timelineEndFrame) {
+                int requested = (int) Math.min(timelineEndFrame - cursor, silenceBlock.length / 2);
+                int accepted = queues[trackIndex].writeFrames(silenceBlock, 0, requested);
+                cursor += accepted;
+                totalAccepted += accepted;
+                nextTimelineFrame[trackIndex] = cursor;
+                if (accepted < requested) break;
+            }
+            notifyOutputWorker();
+            return totalAccepted;
+        }
+    }
+
+    /**
+     * Stops playback, clears every track queue, and positions all producer
+     * cursors at the same absolute output-sample-frame. Call before start/seek
+     * scheduling; subsequent producers must enqueue from this frame or later.
+     */
+    public void resetTimeline(long startFrame) {
+        if (startFrame < 0L) throw new IllegalArgumentException("Timeline start frame must not be negative.");
+        stop();
+        for (int i = 0; i < queues.length; i++) {
+            synchronized (producerLocks[i]) {
+                queues[i].clear();
+                nextTimelineFrame[i] = startFrame;
+            }
+        }
+    }
+
+    private void notifyOutputWorker() {
         synchronized (stateLock) {
             stateLock.notifyAll();
         }
-        return accepted;
     }
 
     public void setTrackMix(int trackIndex, float gain, float pan) {
@@ -130,7 +229,12 @@ public final class NativeAudioMixerOutput {
         synchronized (stateLock) {
             if (worker == current) worker = null;
         }
-        for (NativePcmRingBuffer queue : queues) queue.clear();
+        for (int i = 0; i < queues.length; i++) {
+            synchronized (producerLocks[i]) {
+                queues[i].clear();
+                nextTimelineFrame[i] = 0L;
+            }
+        }
     }
 
     public void release() {
