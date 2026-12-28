@@ -315,16 +315,18 @@ test("moving one linked clip to a compatible track preserves group sync and reve
   history.execute({ type: "insert-clip", trackId: "video-track", clip: { ...clip("video", 10, 30), linkedGroupId: "sync" } });
   history.execute({ type: "insert-clip", trackId: "audio-track", clip: { ...clip("audio", 10, 30), linkedGroupId: "sync" } });
   history.execute({ type: "move-clip-to-track", trackId: "video-track", targetTrackId: "video-track-2", clipId: "video", timelineStartFrame: 60 });
-  const tracks = history.state.project.sequences[0].tracks;
+  let tracks = history.state.project.sequences[0].tracks;
   assert.equal(tracks.find(track => track.id === "video-track").clips.length, 0);
   assert.equal(tracks.find(track => track.id === "video-track-2").clips[0].timelineStartFrame, 60);
   assert.equal(tracks.find(track => track.id === "audio-track").clips[0].timelineStartFrame, 60);
   history.undo();
+  tracks = history.state.project.sequences[0].tracks;
   assert.equal(tracks.find(track => track.id === "video-track").clips[0].timelineStartFrame, 10);
   assert.equal(tracks.find(track => track.id === "video-track-2").clips.length, 0);
   assert.equal(tracks.find(track => track.id === "audio-track").clips[0].timelineStartFrame, 10);
   history.redo();
-  assert.equal(history.state.project.sequences[0].tracks.find(track => track.id === "video-track-2").clips[0].timelineStartFrame, 60);
+  tracks = history.state.project.sequences[0].tracks;
+  assert.equal(tracks.find(track => track.id === "video-track-2").clips[0].timelineStartFrame, 60);
 });
 
 test("linking refuses an existing group id and clips with mismatched ranges", () => {
