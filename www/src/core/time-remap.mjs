@@ -178,8 +178,8 @@ export function validateClipTimeRemap(clip) {
       errors.push("timeRemap Bézier tangents must remain ordered within their segment.");
     }
   }
-  if (!errors.length && points[0].sourceFrame !== sourceInFrame) {
-    errors.push("timeRemap must begin at the clip source-in frame.");
+  if (!errors.length && points[0].sourceFrame < sourceInFrame) {
+    errors.push("timeRemap must begin at or after the clip source-in boundary.");
   }
   if (!errors.length && clip.sourceOutFrame != null && points[points.length - 1].sourceFrame > clip.sourceOutFrame) {
     errors.push("timeRemap exceeds the clip source-out frame.");
