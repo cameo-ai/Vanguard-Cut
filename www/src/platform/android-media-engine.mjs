@@ -42,6 +42,17 @@ export function createAndroidMediaEngine({
             !codec.mimeType.startsWith(kind.startsWith("video") ? "video/" : "audio/")) {
           throw new Error("The Android media engine returned an invalid " + kind + " codec descriptor.");
         }
+        if (kind.startsWith("audio")) {
+          if (codec.maxInputChannelCount !== undefined &&
+              (!Number.isSafeInteger(codec.maxInputChannelCount) || codec.maxInputChannelCount < 1)) {
+            throw new Error("The Android media engine returned invalid audio channel capabilities.");
+          }
+          if (codec.supportedSampleRates !== undefined &&
+              (!Array.isArray(codec.supportedSampleRates) ||
+               codec.supportedSampleRates.some(rate => !Number.isSafeInteger(rate) || rate < 1))) {
+            throw new Error("The Android media engine returned invalid audio sample-rate capabilities.");
+          }
+        }
       }
     }
     return result;
