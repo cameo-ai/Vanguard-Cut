@@ -57,4 +57,4 @@ tracks, add-track controls, playhead-based split for source-ranged clips, keyboa
 zoom and Undo/Redo. Commands persist through full project snapshots. This is an initial
 editing surface, not a complete professional timeline: snapping, track deletion UI,
 ripple/roll edits, audio waveforms, linked A/V, transitions, text splitting, frame-accurate
-playback scheduling and native compositing remain future work.
+The deterministic frame evaluator and rational playback clock now live in `timeline-playback.mjs` and `timeline-playback-controller.mjs`; they produce platform-neutral render plans but do not decode or render media. Browser/native preview scheduling, audio mixing, and compositing remain future work.
