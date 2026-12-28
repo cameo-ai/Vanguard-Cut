@@ -109,12 +109,15 @@ export function splitClipTimeRemap(clip, splitOffsetFrame) {
   }
 
   const left = points.slice(0, index + 1);
+  const leftEnd = left[left.length - 1];
+  delete leftEnd.outTangent;
   const right = points.slice(index).map(point => ({
     ...point,
     timelineFrame: point.timelineFrame - splitOffsetFrame,
     ...(point.inTangent ? { inTangent: { ...point.inTangent, timelineFrame: point.inTangent.timelineFrame - splitOffsetFrame } } : {}),
     ...(point.outTangent ? { outTangent: { ...point.outTangent, timelineFrame: point.outTangent.timelineFrame - splitOffsetFrame } } : {}),
   }));
+  delete right[0].inTangent;
   return { left, right, sourceFrame: points[index].sourceFrame };
 }
 
