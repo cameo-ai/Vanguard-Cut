@@ -128,6 +128,7 @@ export async function connectLegacyEditorAutosave({
     saveRecoveryCopy().catch(error => onError(error, 'save-recovery-copy'));
   });
   listen(element('keepCurrentSession'), 'click', () => {
+    dismissRecoverySnapshot(pendingRecoverySnapshot);
     pendingRecoverySnapshot = null;
     element('recoveryModal')?.classList.add('hidden');
     onStatus('Sesión actual conservada');
@@ -136,6 +137,7 @@ export async function connectLegacyEditorAutosave({
     if (!pendingRecoverySnapshot) return;
     try {
       const recovered = parseProject(pendingRecoverySnapshot.contents);
+      dismissRecoverySnapshot(pendingRecoverySnapshot);
       applyProject(recovered);
       pendingRecoverySnapshot = null;
       element('recoveryModal')?.classList.add('hidden');
@@ -333,6 +335,16 @@ export async function connectLegacyEditorAutosave({
     }
   };
 
+  const dismissRecoverySnapshot = snapshot => {
+    if (!snapshot) return;
+    try {
+      globalThis.localStorage?.setItem(
+        'vanguard-cut:recovery-dismissed:' + projectId,
+        snapshot.savedAt || new Date().toISOString(),
+      );
+    } catch { /* A disabled local store may cause the same candidate to be shown again. */ }
+  };
+
   const saveRecoveryCopy = async () => {
     if (!pendingRecoverySnapshot) return { canceled: true };
     const project = parseProject(pendingRecoverySnapshot.contents);
@@ -359,6 +371,7 @@ export async function connectLegacyEditorAutosave({
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    dismissRecoverySnapshot(pendingRecoverySnapshot);
     pendingRecoverySnapshot = null;
     element('recoveryModal')?.classList.add('hidden');
     onStatus('Copia de recuperación guardada aparte · sesión actual conservada');
@@ -383,7 +396,15 @@ export async function connectLegacyEditorAutosave({
 
   try {
     const snapshots = await storageAdapter.listRecoverySnapshots(projectId);
-    if (snapshots.length) showRecoveryCandidate(snapshots[0]);
+    let dismissedAt = null;
+    try { dismissedAt = globalThis.localStorage?.getItem('vanguard-cut:recovery-dismissed:' + projectId) || null; } catch {}
+    const candidate = snapshots.find(snapshot => {
+      if (!dismissedAt || !snapshot.savedAt) return true;
+      const savedTime = Date.parse(snapshot.savedAt);
+      const dismissedTime = Date.parse(dismissedAt);
+      return !Number.isFinite(savedTime) || !Number.isFinite(dismissedTime) || savedTime > dismissedTime;
+    });
+    if (candidate) showRecoveryCandidate(candidate);
     else onStatus('Guardado inteligente listo');
   } catch (error) {
     onError(error, 'inspect-recovery');
