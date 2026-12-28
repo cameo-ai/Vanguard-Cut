@@ -44,6 +44,87 @@ export function evaluateClipSourceFrame(clip, timelineOffsetFrame) {
   return cubic(left.sourceFrame, out.sourceFrame, into.sourceFrame, right.sourceFrame, (lo + hi) / 2);
 }
 
+
+/**
+ * Split a retiming curve at an integer timeline offset without changing its
+ * source-time mapping. Bézier segments are subdivided with de Casteljau.
+ */
+export function splitClipTimeRemap(clip, splitOffsetFrame) {
+  if (!Number.isSafeInteger(splitOffsetFrame) || splitOffsetFrame <= 0 ||
+      splitOffsetFrame >= clip?.durationFrames) {
+    throw new RangeError("Retiming split offset must be inside the clip.");
+  }
+  if (!Array.isArray(clip.timeRemap) || clip.timeRemap.length < 2) {
+    return { left: null, right: null, sourceFrame: (clip.sourceInFrame ?? 0) + splitOffsetFrame };
+  }
+
+  const points = clip.timeRemap.map(point => structuredCloneSafe(point));
+  let index = points.findIndex(point => point.timelineFrame === splitOffsetFrame);
+  if (index < 0) {
+    index = points.findIndex((point, i) =>
+      i < points.length - 1 && point.timelineFrame < splitOffsetFrame &&
+      points[i + 1].timelineFrame > splitOffsetFrame);
+    if (index < 0) throw new RangeError("Retiming curve does not cover the split offset.");
+    const leftPoint = points[index], rightPoint = points[index + 1];
+    const sourceFrame = evaluateClipSourceFrame(clip, splitOffsetFrame);
+    let splitPoint = { timelineFrame: splitOffsetFrame, sourceFrame };
+    if (leftPoint.interpolation === "bezier") {
+      const span = rightPoint.timelineFrame - leftPoint.timelineFrame;
+      const out = leftPoint.outTangent ?? {
+        timelineFrame: leftPoint.timelineFrame + span / 3,
+        sourceFrame: leftPoint.sourceFrame + (rightPoint.sourceFrame - leftPoint.sourceFrame) / 3,
+      };
+      const into = rightPoint.inTangent ?? {
+        timelineFrame: rightPoint.timelineFrame - span / 3,
+        sourceFrame: rightPoint.sourceFrame - (rightPoint.sourceFrame - leftPoint.sourceFrame) / 3,
+      };
+      const p0 = { x: leftPoint.timelineFrame, y: leftPoint.sourceFrame };
+      const p1 = { x: out.timelineFrame, y: out.sourceFrame };
+      const p2 = { x: into.timelineFrame, y: into.sourceFrame };
+      const p3 = { x: rightPoint.timelineFrame, y: rightPoint.sourceFrame };
+      let lo = 0, hi = 1;
+      for (let n = 0; n < 48; n++) {
+        const t = (lo + hi) / 2;
+        if (cubic(p0.x, p1.x, p2.x, p3.x, t) < splitOffsetFrame) lo = t;
+        else hi = t;
+      }
+      const t = (lo + hi) / 2;
+      const a = lerpPoint(p0, p1, t), b = lerpPoint(p1, p2, t), c = lerpPoint(p2, p3, t);
+      const d = lerpPoint(a, b, t), e = lerpPoint(b, c, t);
+      const split = lerpPoint(d, e, t);
+      leftPoint.outTangent = { timelineFrame: a.x, sourceFrame: a.y };
+      rightPoint.inTangent = { timelineFrame: c.x, sourceFrame: c.y };
+      splitPoint = {
+        timelineFrame: splitOffsetFrame,
+        sourceFrame: split.y,
+        interpolation: "bezier",
+        inTangent: { timelineFrame: d.x, sourceFrame: d.y },
+        outTangent: { timelineFrame: e.x, sourceFrame: e.y },
+      };
+    } else {
+      splitPoint.interpolation = "linear";
+    }
+    points.splice(index + 1, 0, splitPoint);
+    index++;
+  }
+
+  const left = points.slice(0, index + 1);
+  const right = points.slice(index).map(point => ({
+    ...point,
+    timelineFrame: point.timelineFrame - splitOffsetFrame,
+    ...(point.inTangent ? { inTangent: { ...point.inTangent, timelineFrame: point.inTangent.timelineFrame - splitOffsetFrame } } : {}),
+    ...(point.outTangent ? { outTangent: { ...point.outTangent, timelineFrame: point.outTangent.timelineFrame - splitOffsetFrame } } : {}),
+  }));
+  return { left, right, sourceFrame: points[index].sourceFrame };
+}
+
+function lerpPoint(a, b, t) {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+function structuredCloneSafe(value) {
+  return typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+}
+
 export function validateClipTimeRemap(clip) {
   if (clip.timeRemap == null) return [];
   const errors = [];
