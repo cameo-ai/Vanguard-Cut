@@ -169,18 +169,19 @@ public final class NativeAudioMixerOutput {
      */
     public void resetTimeline(long startFrame) {
         synchronized (releaseLock) {
-        ensureActive();
-        if (startFrame < 0L) throw new IllegalArgumentException("Timeline start frame must not be negative.");
-        stop();
-        for (int i = 0; i < queues.length; i++) {
-            synchronized (producerLocks[i]) {
-                queues[i].clear();
-                nextTimelineFrame[i] = startFrame;
-                pendingGapEndFrame[i] = -1L;
+            ensureActive();
+            if (startFrame < 0L) throw new IllegalArgumentException("Timeline start frame must not be negative.");
+            stop();
+            for (int i = 0; i < queues.length; i++) {
+                synchronized (producerLocks[i]) {
+                    queues[i].clear();
+                    nextTimelineFrame[i] = startFrame;
+                    pendingGapEndFrame[i] = -1L;
+                }
             }
-        }
-        synchronized (stateLock) {
-            timelineFrame = startFrame;
+            synchronized (stateLock) {
+                timelineFrame = startFrame;
+            }
         }
     }
 
@@ -235,90 +236,84 @@ public final class NativeAudioMixerOutput {
 
     public void start() {
         synchronized (releaseLock) {
-        synchronized (stateLock) {
-            ensureActive();
-            if (worker != null && worker.isAlive()) {
-                throw new IllegalStateException("The shared native audio output is already running.");
+            synchronized (stateLock) {
+                ensureActive();
+                if (worker != null && worker.isAlive()) {
+                    throw new IllegalStateException("The shared native audio output is already running.");
+                }
+                lastError = null;
+                paused = false;
+                running = true;
+                output.play();
+                worker = new Thread(this::runOutputLoop, "Vanguard-Mixed-Audio");
+                worker.start();
             }
-            lastError = null;
-            paused = false;
-            running = true;
-            output.play();
-            worker = new Thread(this::runOutputLoop, "Vanguard-Mixed-Audio");
-            worker.start();
-        }
-    
         }
     }
 
     public void pause() {
         synchronized (releaseLock) {
-        synchronized (stateLock) {
-            ensureActive();
-            if (!running || paused) return;
-            paused = true;
-            output.pause();
-            stateLock.notifyAll();
-        }
-    
+            synchronized (stateLock) {
+                ensureActive();
+                if (!running || paused) return;
+                paused = true;
+                output.pause();
+                stateLock.notifyAll();
+            }
         }
     }
 
     public void resume() {
         synchronized (releaseLock) {
-        synchronized (stateLock) {
-            ensureActive();
-            if (!running || !paused) return;
-            output.play();
-            paused = false;
-            stateLock.notifyAll();
-        }
-    
+            synchronized (stateLock) {
+                ensureActive();
+                if (!running || !paused) return;
+                output.play();
+                paused = false;
+                stateLock.notifyAll();
+            }
         }
     }
 
     public void stop() {
         synchronized (releaseLock) {
-        Thread current;
-        synchronized (stateLock) {
-            if (released) return;
-            running = false;
-            paused = false;
-            stateLock.notifyAll();
-            current = worker;
-        }
-        output.pause();
-        output.flush();
-        if (current != null && current != Thread.currentThread()) {
-            current.interrupt();
-            try {
-                current.join(3000);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while stopping the shared audio output.", interrupted);
+            Thread current;
+            synchronized (stateLock) {
+                if (released) return;
+                running = false;
+                paused = false;
+                stateLock.notifyAll();
+                current = worker;
             }
-            if (current.isAlive()) {
-                throw new IllegalStateException("The shared audio output worker did not stop within the safety timeout.");
+            output.pause();
+            output.flush();
+            if (current != null && current != Thread.currentThread()) {
+                current.interrupt();
+                try {
+                    current.join(3000);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while stopping the shared audio output.", interrupted);
+                }
+                if (current.isAlive()) {
+                    throw new IllegalStateException("The shared audio output worker did not stop within the safety timeout.");
+                }
             }
-        }
-        synchronized (stateLock) {
-            if (worker == current) worker = null;
-        }
-        for (int i = 0; i < queues.length; i++) {
-            synchronized (producerLocks[i]) {
-                queues[i].clear();
-                nextTimelineFrame[i] = 0L;
-                pendingGapEndFrame[i] = -1L;
+            synchronized (stateLock) {
+                if (worker == current) worker = null;
             }
-        }
-        synchronized (stateLock) {
-            timelineFrame = 0L;
-        }
-        blockInFlight = false;
-        writtenFrames = 0L;
-    
-        }
-    
+            for (int i = 0; i < queues.length; i++) {
+                synchronized (producerLocks[i]) {
+                    queues[i].clear();
+                    nextTimelineFrame[i] = 0L;
+                    pendingGapEndFrame[i] = -1L;
+                }
+            }
+            synchronized (stateLock) {
+                timelineFrame = 0L;
+            }
+            blockInFlight = false;
+            writtenFrames = 0L;
         }
     }
 
