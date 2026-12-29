@@ -14,7 +14,8 @@ public final class NativePcm16LowPass {
     private int newest;
 
     public NativePcm16LowPass(int inputSampleRate, int outputSampleRate) {
-        if (outputSampleRate < 8000 || inputSampleRate > 192000 || outputSampleRate >= inputSampleRate) {
+        if (inputSampleRate < 8000 || inputSampleRate > 192000 ||
+            outputSampleRate < 8000 || outputSampleRate >= inputSampleRate) {
             throw new IllegalArgumentException("Low-pass is only for downsampling between 8 and 192 kHz.");
         }
         // Windowed sinc with its cutoff slightly below the output Nyquist frequency.
