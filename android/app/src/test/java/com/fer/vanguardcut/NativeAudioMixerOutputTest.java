@@ -120,6 +120,50 @@ public class NativeAudioMixerOutputTest {
     }
 
     @Test
+    public void concurrentStartAndReleaseCannotStartAnAlreadyReleasedOutput() throws Exception {
+        final CountDownLatch startEnteredOutput = new CountDownLatch(1);
+        final CountDownLatch releaseRequested = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicInteger releaseCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+        NativeAudioMixerOutput.PcmOutput fake = new NativeAudioMixerOutput.PcmOutput() {
+            @Override public void play() {
+                startEnteredOutput.countDown();
+                try { releaseRequested.await(2, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+            @Override public void pause() {}
+            @Override public void flush() {}
+            @Override public int write(short[] source, int offset, int count) { return count; }
+            @Override public void release() { releaseCount.incrementAndGet(); }
+        };
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 2, fake);
+        Thread starter = new Thread(output::start, "mixer-start-race");
+        Thread releaser = new Thread(() -> {
+            try {
+                if (!startEnteredOutput.await(2, TimeUnit.SECONDS)) return;
+                releaseRequested.countDown();
+                output.release();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, "mixer-release-race");
+        starter.start();
+        releaser.start();
+        starter.join(3000);
+        releaser.join(3000);
+
+        assertFalse("start call did not finish", starter.isAlive());
+        assertFalse("release call did not finish", releaser.isAlive());
+        assertEquals("racing release must release the output once", 1, releaseCount.get());
+        try {
+            output.start();
+            fail("A released output must not be restarted.");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("released"));
+        }
+    }
+
+    @Test
     public void pauseStopsMixerFromConsumingFurtherQueuedBlocksUntilResume() throws Exception {
         PauseGatePcmOutput fake = new PauseGatePcmOutput();
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 1, fake);
