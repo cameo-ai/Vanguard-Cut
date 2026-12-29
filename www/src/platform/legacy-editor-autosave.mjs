@@ -416,7 +416,16 @@ export async function connectLegacyEditorAutosave({
     const relinkButton = element('relinkMediaBtn');
     if (relinkButton) relinkButton.hidden = !currentMedia;
     projectRevision = Math.max(projectRevision, 0);
-    onStatus(currentMedia ? 'Proyecto abierto · vuelve a vincular el vídeo' : 'Proyecto abierto');
+    const hasUnlinkedAudio = project.media?.some(media =>
+      String(media.mimeType || '').startsWith('audio/') && !mediaRegistry.resolve(media.id)
+    );
+    onStatus(currentMedia && hasUnlinkedAudio
+      ? 'Proyecto abierto · vuelve a vincular vídeo y audio'
+      : currentMedia
+        ? 'Proyecto abierto · vuelve a vincular el vídeo'
+        : hasUnlinkedAudio
+          ? 'Proyecto abierto · vuelve a importar los archivos de audio'
+          : 'Proyecto abierto');
     markDirty();
     documentRef.dispatchEvent(new CustomEvent('vanguard:project-loaded', { detail: { project } }));
     return { mediaNeedsRelink: Boolean(project.media?.length), durationFrames };
