@@ -160,3 +160,18 @@
   .rail { height:74px; min-height:74px; }
   .sidebar { bottom:74px; }
 }
+
+
+/* Mobile parity pass: keep the editing canvas clear like the reference */
+@media (max-width:650px) {
+  .workspace { padding-bottom:10px; }
+  .trim-controls { display:none; }
+  .audio-clip-controls[hidden],
+  .audio-automation-controls[hidden],
+  .audio-track-controls[hidden] { display:none!important; }
+  .timeline { align-items:stretch; }
+  #trackLabels { min-height:calc(28px + var(--vcut-track-count,3) * 58px); }
+  #timelineTracks { -webkit-overflow-scrolling:touch; }
+  .rail { padding-bottom:max(7px,env(safe-area-inset-bottom)); }
+  .toast { bottom:calc(86px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); }
+}
