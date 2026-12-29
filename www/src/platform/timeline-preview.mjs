@@ -5,7 +5,7 @@ import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
 import { importAudioFiles } from "./audio-media-import-controller.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
-import { canReuseTimelinePreviewEngine, canStartContinuousPreview, hasTimelinePreviewContent, hasAndroidContentUriAudioSources } from "../core/timeline-preview-policy.mjs";
+import { canReuseTimelinePreviewEngine, canStartContinuousPreview, getContinuousPreviewBlockReason, hasTimelinePreviewContent, hasAndroidContentUriAudioSources } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
 import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
 import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
@@ -388,13 +388,16 @@ $("playBtn")?.addEventListener("click", event => {
     $("playBtn").textContent = "▶";
     return;
   }
-  if (!canStartContinuousPreview({
+  const playbackBlockReason = getContinuousPreviewBlockReason({
     hasAndroidFrameOnlyVideo: androidFrameOnlyPlayback,
     hasAndroidNativeAudioPending: androidNativeAudioPlaybackPending,
-  })) {
+  });
+  if (playbackBlockReason) {
     const toast = $("toast");
     if (toast) {
-      toast.textContent = "La reproducción continua de medios Android todavía no está integrada. Los archivos Android se conservan en el proyecto, pero no se envían al mezclador de audio del navegador.";
+      toast.textContent = playbackBlockReason === "android-native-audio-pending"
+        ? "El audio importado desde Android todavía no está conectado al mezclador nativo. El archivo se conserva en el proyecto, pero no puede reproducirse en la línea de tiempo."
+        : "El vídeo importado desde Android todavía usa extracción de fotogramas y no admite reproducción continua. El archivo se conserva en el proyecto.";
       toast.classList.add("show");
     }
     return;
