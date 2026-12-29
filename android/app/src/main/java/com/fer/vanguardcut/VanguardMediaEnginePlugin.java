@@ -140,12 +140,14 @@ public class VanguardMediaEnginePlugin extends Plugin {
                     playbackPaused = false;
                     playbackState = "interrupted";
                     if (current != null) current.pause();
+                    if (mixer != null) mixer.pause();
                     notifyAll();
                 } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                     focusPaused = true;
                     playbackPaused = true;
                     playbackState = "paused";
                     if (current != null) current.pause();
+                    if (mixer != null) mixer.pause();
                     notifyAll();
                 } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
                     ducked = true;
@@ -156,6 +158,10 @@ public class VanguardMediaEnginePlugin extends Plugin {
                     focusPaused = false;
                     playbackPaused = userPaused;
                     if (!playbackPaused && current != null) current.play();
+                    if (mixer != null) {
+                        if (playbackPaused) mixer.pause();
+                        else mixer.resume();
+                    }
                     playbackState = playbackPaused ? "paused" : (current == null ? "preparing" : "playing");
                     notifyAll();
                 }
@@ -187,6 +193,10 @@ public class VanguardMediaEnginePlugin extends Plugin {
             if (current != null) {
                 if (playbackPaused) current.pause();
                 else current.play();
+            }
+            if (mixer != null) {
+                if (playbackPaused) mixer.pause();
+                else mixer.resume();
             }
             playbackState = playbackPaused ? "paused" : (current == null ? "preparing" : "playing");
             notifyAll();
