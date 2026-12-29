@@ -93,6 +93,11 @@ public final class NativeAudioMixerCoordinator {
         mixerOutput.setTrackMix(trackIndex, gain, pan);
     }
 
+    /** Enables or disables a source at the shared output timeline boundary. */
+    public void setTrackActive(int trackIndex, boolean active) {
+        mixerOutput.setTrackActive(trackIndex, active);
+    }
+
     public void start() {
         mixerOutput.start();
     }
