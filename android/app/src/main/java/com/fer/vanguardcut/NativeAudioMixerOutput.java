@@ -24,6 +24,8 @@ public final class NativeAudioMixerOutput {
     private final short[] silenceBlock;
     private final Object[] producerLocks;
     private final long[] nextTimelineFrame;
+    // A partially queued timestamp gap must be resumed with the same target frame.
+    private final long[] pendingGapEndFrame;
     private final int blockFrames;
     private Thread worker;
     private volatile boolean running;
@@ -51,6 +53,8 @@ public final class NativeAudioMixerOutput {
         this.queues = new NativePcmRingBuffer[trackCount];
         this.producerLocks = new Object[trackCount];
         this.nextTimelineFrame = new long[trackCount];
+        this.pendingGapEndFrame = new long[trackCount];
+        java.util.Arrays.fill(this.pendingGapEndFrame, -1L);
         float[] gains = new float[trackCount];
         float[] pans = new float[trackCount];
         for (int i = 0; i < trackCount; i++) {
@@ -92,8 +96,14 @@ public final class NativeAudioMixerOutput {
         int accepted;
         synchronized (producerLocks[trackIndex]) {
             long cursor = nextTimelineFrame[trackIndex];
-            if (timelineStartFrame < cursor) {
+            if (pendingGapEndFrame[trackIndex] >= 0L) {
+                if (timelineStartFrame != pendingGapEndFrame[trackIndex]) {
+                    throw new IllegalArgumentException("A partially queued timeline gap must be resumed at its original target frame.");
+                }
+            } else if (timelineStartFrame < cursor) {
                 throw new IllegalArgumentException("Timeline PCM blocks must not overlap or arrive out of order.");
+            } else if (timelineStartFrame > cursor) {
+                pendingGapEndFrame[trackIndex] = timelineStartFrame;
             }
             while (cursor < timelineStartFrame) {
                 int gapFrames = (int) Math.min(
@@ -104,10 +114,12 @@ public final class NativeAudioMixerOutput {
                 cursor += silenceAccepted;
                 nextTimelineFrame[trackIndex] = cursor;
                 if (silenceAccepted < gapFrames) {
+                    nextTimelineFrame[trackIndex] = cursor;
                     notifyOutputWorker();
                     return 0;
                 }
             }
+            pendingGapEndFrame[trackIndex] = -1L;
             accepted = queues[trackIndex].writeFrames(stereoPcm, offsetFrames, frameCount);
             nextTimelineFrame[trackIndex] = cursor + accepted;
         }
@@ -127,6 +139,9 @@ public final class NativeAudioMixerOutput {
         }
         if (timelineEndFrame < 0L) throw new IllegalArgumentException("Timeline end frame must not be negative.");
         synchronized (producerLocks[trackIndex]) {
+            if (pendingGapEndFrame[trackIndex] >= 0L) {
+                throw new IllegalStateException("Finish the pending timestamp gap before enqueueing explicit silence.");
+            }
             long cursor = nextTimelineFrame[trackIndex];
             if (timelineEndFrame < cursor) {
                 throw new IllegalArgumentException("Timeline silence cannot move a producer cursor backwards.");
@@ -158,6 +173,7 @@ public final class NativeAudioMixerOutput {
             synchronized (producerLocks[i]) {
                 queues[i].clear();
                 nextTimelineFrame[i] = startFrame;
+                pendingGapEndFrame[i] = -1L;
             }
         }
         synchronized (stateLock) {
@@ -191,6 +207,7 @@ public final class NativeAudioMixerOutput {
                 if (mixer.isSourceActive(trackIndex) == active) return;
                 mixer.setSourceActive(trackIndex, active);
                 nextTimelineFrame[trackIndex] = timelineFrame;
+                pendingGapEndFrame[trackIndex] = -1L;
                 stateLock.notifyAll();
             }
         }
@@ -278,6 +295,7 @@ public final class NativeAudioMixerOutput {
             synchronized (producerLocks[i]) {
                 queues[i].clear();
                 nextTimelineFrame[i] = 0L;
+                pendingGapEndFrame[i] = -1L;
             }
         }
         synchronized (stateLock) {
