@@ -137,6 +137,61 @@ function initialize(project) {
     notify("No se pudo inicializar la línea de tiempo: " + error.message);
   }
 }
+const videoThumbnailCache = new Map();
+
+async function getVideoThumbnailFrames(mediaId, sourceInFrame, durationFrames, fps) {
+  const key = [mediaId, sourceInFrame, durationFrames, fps].join(':');
+  if (videoThumbnailCache.has(key)) return videoThumbnailCache.get(key);
+  const task = (async () => {
+    const media = globalThis.vanguardAutosave?.mediaRegistry?.resolve?.(mediaId);
+    if (!media?.url || typeof document === 'undefined') return [];
+    const source = document.createElement('video');
+    source.muted = true; source.playsInline = true; source.preload = 'auto'; source.src = media.url;
+    const waitFor = name => new Promise((resolve, reject) => {
+      const done = () => { clean(); resolve(); };
+      const fail = () => { clean(); reject(new Error('Video frame unavailable')); };
+      const clean = () => { source.removeEventListener(name, done); source.removeEventListener('error', fail); };
+      source.addEventListener(name, done, { once: true }); source.addEventListener('error', fail, { once: true });
+    });
+    try {
+      if (source.readyState < 1) await waitFor('loadedmetadata');
+      if (!Number.isFinite(source.duration) || source.duration <= 0) return [];
+      const frames = [];
+      for (let i = 0; i < 6; i += 1) {
+        const time = Math.max(0, Math.min(source.duration, (sourceInFrame + durationFrames * (i + 0.5) / 6) / fps));
+        if (Math.abs(source.currentTime - time) > 0.04) { const seek = waitFor('seeked'); source.currentTime = time; await seek; }
+        else if (source.readyState < 2) await waitFor('loadeddata');
+        const canvas = document.createElement('canvas'); canvas.width = 112; canvas.height = 56;
+        const ctx = canvas.getContext('2d');
+        if (ctx && source.videoWidth && source.videoHeight) {
+          const scale = Math.max(112 / source.videoWidth, 56 / source.videoHeight);
+          const width = source.videoWidth * scale, height = source.videoHeight * scale;
+          ctx.drawImage(source, (112 - width) / 2, (56 - height) / 2, width, height);
+          frames.push(canvas.toDataURL('image/jpeg', 0.6));
+        }
+      }
+      return frames;
+    } catch { return []; }
+    finally { source.pause(); source.removeAttribute('src'); source.load(); }
+  })();
+  videoThumbnailCache.set(key, task);
+  const frames = await task;
+  if (!frames.length) videoThumbnailCache.delete(key);
+  return frames;
+}
+
+function attachVideoThumbnails(block, clip, fps) {
+  if (!clip.mediaId) return;
+  block.classList.add('vcut-video-clip'); block.textContent = '';
+  const strip = document.createElement('span'); strip.className = 'vcut-video-thumbnails'; strip.setAttribute('aria-hidden', 'true');
+  const caption = document.createElement('span'); caption.className = 'vcut-clip-caption';
+  caption.textContent = mediaName(history.state.project, clip); block.append(strip, caption);
+  getVideoThumbnailFrames(clip.mediaId, clip.sourceInFrame ?? 0, clip.durationFrames, fps).then(frames => {
+    if (!block.isConnected || !frames.length) return;
+    strip.replaceChildren(...frames.map(src => { const frame = document.createElement('span'); frame.className = 'vcut-video-thumbnail'; frame.style.backgroundImage = 'url("' + src + '")'; return frame; }));
+    block.classList.add('has-video-thumbnails');
+  });
+}
 function render() {
   if (!history || !tracksHost || !labelsHost) return;
   const state = history.state;
@@ -247,6 +302,7 @@ function render() {
       block.style.width = Math.max(24, clip.durationFrames / fps * pxPerSecond()) + "px";
       block.textContent = mediaName(state.project, clip);
       block.title = mediaName(state.project, clip) + " · " + (clip.durationFrames / fps).toFixed(2) + " s";
+      if (track.type === 'video') attachVideoThumbnails(block, clip, fps);
       const clipIsSelected = selectedClips.some(ref => ref.trackId === track.id && ref.clipId === clip.id);
       if (clipIsSelected && !track.locked && track.enabled !== false) {
         block.style.position = "relative";
