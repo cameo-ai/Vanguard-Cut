@@ -48,3 +48,23 @@ test("allows audio-only timelines to initialize the preview transport", async ()
   assert.equal(hasTimelinePreviewContent({ videoClips: [{ id: "video-1" }], audioClips: [] }), true);
   assert.equal(hasTimelinePreviewContent({ videoClips: [], audioClips: [] }), false);
 });
+
+
+test("classifies Android content-URI audio separately from browser audio", async () => {
+  const { hasAndroidContentUriAudioSources } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  const mediaById = new Map([
+    ["android-audio", { source: { kind: "android-content-uri", uri: "content://audio/1" } }],
+    ["browser-audio", { source: { kind: "browser-file" } }],
+    ["invalid-android", { source: { kind: "android-content-uri" } }],
+  ]);
+  assert.equal(hasAndroidContentUriAudioSources([{ mediaId: "android-audio" }], mediaById), true);
+  assert.equal(hasAndroidContentUriAudioSources([{ mediaId: "browser-audio" }], mediaById), false);
+  assert.equal(hasAndroidContentUriAudioSources([{ mediaId: "invalid-android" }], mediaById), false);
+  assert.equal(hasAndroidContentUriAudioSources([], mediaById), false);
+});
+
+test("blocks continuous playback while Android audio native playback is not integrated", async () => {
+  const { canStartContinuousPreview } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  assert.equal(canStartContinuousPreview({ hasAndroidNativeAudioPending: true }), false);
+  assert.equal(canStartContinuousPreview({ hasAndroidFrameOnlyVideo: true, hasAndroidNativeAudioPending: false }), false);
+});
