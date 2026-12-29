@@ -168,6 +168,7 @@ public final class NativeAudioMixerOutput {
      * scheduling; subsequent producers must enqueue from this frame or later.
      */
     public void resetTimeline(long startFrame) {
+        synchronized (releaseLock) {
         ensureActive();
         if (startFrame < 0L) throw new IllegalArgumentException("Timeline start frame must not be negative.");
         stop();
@@ -233,6 +234,7 @@ public final class NativeAudioMixerOutput {
     }
 
     public void start() {
+        synchronized (releaseLock) {
         synchronized (stateLock) {
             ensureActive();
             if (worker != null && worker.isAlive()) {
@@ -245,9 +247,12 @@ public final class NativeAudioMixerOutput {
             worker = new Thread(this::runOutputLoop, "Vanguard-Mixed-Audio");
             worker.start();
         }
+    
+        }
     }
 
     public void pause() {
+        synchronized (releaseLock) {
         synchronized (stateLock) {
             ensureActive();
             if (!running || paused) return;
@@ -255,9 +260,12 @@ public final class NativeAudioMixerOutput {
             output.pause();
             stateLock.notifyAll();
         }
+    
+        }
     }
 
     public void resume() {
+        synchronized (releaseLock) {
         synchronized (stateLock) {
             ensureActive();
             if (!running || !paused) return;
@@ -265,9 +273,12 @@ public final class NativeAudioMixerOutput {
             paused = false;
             stateLock.notifyAll();
         }
+    
+        }
     }
 
     public void stop() {
+        synchronized (releaseLock) {
         Thread current;
         synchronized (stateLock) {
             if (released) return;
@@ -305,6 +316,10 @@ public final class NativeAudioMixerOutput {
         }
         blockInFlight = false;
         writtenFrames = 0L;
+    
+        }
+    
+        }
     }
 
     /** Frames accepted by the PCM output since the last stop or timeline reset, including silence. */
