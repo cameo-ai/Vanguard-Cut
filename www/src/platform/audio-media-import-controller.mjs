@@ -98,24 +98,3 @@ function waitForAutosave(documentRef, timeoutMs = 15000) {
     ready();
   });
 }
-
-if (typeof document !== "undefined") {
-  const input = document.getElementById("audioMediaInput");
-  const button = document.getElementById("addAudioMediaBtn");
-  button?.addEventListener("click", () => input?.click());
-  input?.addEventListener("change", async () => {
-    const files = Array.from(input.files || []);
-    if (!files.length) return;
-    if (button) button.disabled = true;
-    try {
-      const autosave = await waitForAutosave(document);
-      await importAudioFiles(files, { autosave, documentRef: document });
-    } catch (error) {
-      const toast = document.getElementById("toast");
-      if (toast) { toast.textContent = error?.message || "No se pudo importar el audio."; toast.classList.add("show"); }
-    } finally {
-      input.value = "";
-      if (button) button.disabled = false;
-    }
-  });
-}
