@@ -74,6 +74,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
         private NativeAudioMixerCoordinator mixer;
         private short[] conversionBuffer;
         private long mixerCursorFrame;
+        private long mixerSourceStartTimeUs = -1L;
         private Thread playbackThread;
         private long playbackStartedAtUs;
         private long playbackBaseTimeUs;
@@ -124,6 +125,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
             totalFramesWritten = 0L;
             useNativeMixer = nativeMixer;
             mixerCursorFrame = 0L;
+            mixerSourceStartTimeUs = -1L;
             playbackThread = new Thread(this::runPlayback, "Vanguard-Audio-" + trackIndex);
             playbackThread.start();
             JSObject result = new JSObject();
@@ -269,7 +271,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                                 output.position(info.offset);
                                 output.limit(info.offset + info.size);
                                 if (current.getPlayState() != AudioTrack.PLAYSTATE_PLAYING && !playbackPaused) current.play();
-                                if (useNativeMixer) writeThroughMixer(output);
+                                if (useNativeMixer) writeThroughMixer(output, info.presentationTimeUs);
                                 int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
                                     (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
                                 while (output.hasRemaining() && playbackRequested.get()) {
@@ -340,8 +342,25 @@ public class VanguardMediaEnginePlugin extends Plugin {
             }
         }
 
-        private void writeThroughMixer(ByteBuffer output) throws InterruptedException {
+        private void writeThroughMixer(ByteBuffer output, long presentationTimeUs) throws InterruptedException {
             if (mixer == null) throw new IllegalStateException("The native audio mixer was not configured by the decoder.");
+            if (mixerSourceStartTimeUs < 0L) mixerSourceStartTimeUs = presentationTimeUs;
+            long timestampFrame = NativeAudioTimelineClock.frameForPresentationTimeUs(
+                presentationTimeUs, mixerSourceStartTimeUs, 0L, sampleRate
+            );
+            // Codec PTS values are quantized to microseconds; tolerate a one-frame
+            // rounding overlap while rejecting genuinely out-of-order PCM blocks.
+            if (timestampFrame + 1L < mixerCursorFrame) {
+                throw new IllegalStateException("Decoded PCM presentation timestamps moved backwards.");
+            }
+            long targetFrame = Math.max(timestampFrame, mixerCursorFrame);
+            while (mixerCursorFrame < targetFrame && playbackRequested.get()) {
+                checkMixer();
+                int silenceAccepted = mixer.enqueueSilenceUntil(0, targetFrame);
+                mixerCursorFrame += silenceAccepted;
+                if (silenceAccepted == 0) Thread.sleep(2);
+            }
+
             int bytesPerSample = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 :
                 (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2);
             int frameBytes = bytesPerSample * channelCount;
