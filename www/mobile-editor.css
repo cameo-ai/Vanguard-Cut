@@ -1,7 +1,7 @@
 /* Phone editor. Every rule is scoped to body.m-editor, set by mobile-shell.js. */
 body.m-editor{--bg:#141416;height:100dvh;min-height:0;margin:0;overflow:hidden;background:var(--bg);color:#eee;box-sizing:border-box;
  padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
-.m-editor>.topbar,.m-editor .rail,.m-editor .preview-head,.m-editor .mobile-editor-lower,.m-editor .transport,.m-editor .track-labels,.m-editor .empty-state span{display:none!important}
+.m-editor>.topbar,.m-editor .rail,.m-editor .preview-head,.m-editor .mobile-editor-lower,.m-editor .transport,.m-editor .empty-state span{display:none!important}
 .m-editor .app-shell{display:block;height:100%;min-height:0;padding:0}
 .m-editor .workspace{display:flex;flex-direction:column;height:100%;width:100%;min-width:0;padding:0;overflow:hidden;background:var(--bg)}
 .m-editor [hidden]{display:none!important}
@@ -20,10 +20,12 @@ body.m-editor{--bg:#141416;height:100dvh;min-height:0;margin:0;overflow:hidden;b
 .m-transport .play-btn{font-size:20px}
 .m-transport>:nth-child(3){justify-self:end}
 .m-time{flex:none;font-size:12px;color:#999;padding:5px 16px;background:#1d1d20}
-.m-timeline{position:relative;flex:none;height:clamp(150px,25dvh,200px);background:#1d1d20;display:grid;grid-template-columns:96px minmax(0,1fr)}
-.m-mute{align-self:start;margin-top:22px;font-size:10px}
-.m-editor .timeline{display:block;min-width:0;height:100%;margin:0;overflow:auto;border:0;border-radius:0;background:none}
-.m-editor .tracks{min-height:100%}
+.m-timeline{position:relative;flex:none;height:clamp(150px,25dvh,200px);background:#1d1d20;display:grid;grid-template-columns:minmax(0,1fr)}
+.m-mute{display:none!important}
+.m-editor .timeline{display:grid;grid-template-columns:54px minmax(0,1fr);min-width:0;height:100%;margin:0;overflow:hidden;border:0;border-radius:0;background:none}
+.m-editor .track-labels{display:block!important;padding-top:28px;overflow:hidden}
+.m-editor .track-labels div{height:44px;padding-left:6px;font-size:9px;white-space:nowrap}
+.m-editor .tracks{min-height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .m-add{position:absolute;right:10px;top:42px;width:44px;height:44px;border:0;border-radius:9px;background:#fff;color:#111;font-size:28px;z-index:5}
 .m-nav{flex:none;display:flex;overflow-x:auto;gap:8px;padding:10px 8px;border-top:1px solid #29292d;scrollbar-width:none}
 .m-editor .m-nav button{flex:1 0 auto;min-width:60px;font-size:11px}
