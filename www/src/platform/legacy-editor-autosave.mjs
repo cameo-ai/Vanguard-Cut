@@ -280,7 +280,7 @@ export async function connectLegacyEditorAutosave({
       onStatus(expected && matches ? 'Identidad del vídeo verificada · guardando' : expected ? 'Vídeo reemplazado · nueva identidad guardada' : 'Vídeo importado · huella SHA-256 guardada');
       let registeredMediaId = 'media-' + projectId;
       if (projectOverride) {
-        let mediaRecord = projectOverride.media[0];
+        let mediaRecord = projectOverride.media.find(item => String(item.mimeType || '').startsWith('video/'));
         if (!mediaRecord) {
           mediaRecord = {
             id: 'media-' + projectOverride.id,
@@ -396,18 +396,21 @@ export async function connectLegacyEditorAutosave({
     documentRef.querySelectorAll('[data-filter]').forEach(button => button.classList.toggle('selected', button.dataset.filter === (effects.filter || 'none')));
     const durationFrames = videoClip?.durationFrames || 0;
     const fps = project.settings.frameRate.numerator / project.settings.frameRate.denominator;
-    loadedDuration = Math.max(0, ...project.sequences.flatMap(sequence => sequence.tracks.flatMap(track => track.clips.map(clip => ((clip.sourceOutFrame ?? clip.durationFrames ?? 0) / fps)))));
+    loadedDuration = Math.max(0, ...project.sequences.flatMap(sequence => sequence.tracks
+      .filter(track => track.type === 'video')
+      .flatMap(track => track.clips.map(clip => ((clip.sourceOutFrame ?? clip.durationFrames ?? 0) / fps)))));
     const start = (videoClip?.sourceInFrame || 0) / fps;
     const end = (videoClip?.sourceOutFrame || 0) / fps;
     setValue('trimStart', Math.round(start * 10));
     setValue('trimEnd', Math.round(end * 10));
-    currentMedia = project.media?.[0] ? {
-      name: project.media[0].name,
-      type: project.media[0].mimeType,
-      size: project.media[0].size,
-      lastModified: project.media[0].lastModified,
-      sha256: project.media[0].source?.sha256 || null,
-      expectedSha256: project.media[0].source?.sha256 || null,
+    const videoMedia = project.media?.find(media => String(media.mimeType || '').startsWith('video/')) || null;
+    currentMedia = videoMedia ? {
+      name: videoMedia.name,
+      type: videoMedia.mimeType,
+      size: videoMedia.size,
+      lastModified: videoMedia.lastModified,
+      sha256: videoMedia.source?.sha256 || null,
+      expectedSha256: videoMedia.source?.sha256 || null,
       needsRelink: true,
     } : null;
     const relinkButton = element('relinkMediaBtn');
