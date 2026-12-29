@@ -41,4 +41,14 @@ public class NativePcm16LowPassTest {
         }
         assertArrayEquals(whole, chunked);
     }
+
+    @Test
+    public void rejectsInputRatesBelowSupportedRange() {
+        try {
+            new NativePcm16LowPass(4000, 8000);
+            throw new AssertionError("Expected unsupported input rate to be rejected.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("downsampling"));
+        }
+    }
 }
