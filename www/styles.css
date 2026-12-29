@@ -76,3 +76,72 @@
 }
 .vcut-track-delete:hover:not(:disabled) { background: rgba(255,255,255,.12); opacity: 1; }
 .vcut-track-delete:disabled { opacity: .22; cursor: not-allowed; }
+
+/* Mobile editor shell: safe areas, compact CapCut-inspired hierarchy */
+@media(max-width:650px){
+  :root{--mobile-safe-top:env(safe-area-inset-top,0px);--mobile-safe-bottom:env(safe-area-inset-bottom,0px)}
+  html,body{min-height:100%;min-height:100dvh;overscroll-behavior-y:contain}
+  body{padding-top:0;background:#0d1017}
+  .topbar{
+    position:relative;top:auto;z-index:8;
+    height:calc(58px + var(--mobile-safe-top));
+    min-height:calc(58px + var(--mobile-safe-top));
+    padding:var(--mobile-safe-top) 10px 0;
+    gap:7px;background:#11151e;
+    display:flex;align-items:center;
+  }
+  .brand{flex:0 1 auto;min-width:0;white-space:nowrap;flex-wrap:nowrap;font-size:15px;letter-spacing:-.45px;gap:5px}
+  .brandmark{font-size:19px;flex:0 0 auto}
+  .top-actions{min-width:0;flex:1;gap:6px;justify-content:flex-end}
+  .top-actions>.secondary,.top-actions>#undoBtn{display:none!important}
+  .top-actions select{width:100px;max-width:31vw;min-width:0;padding:8px 5px;font-size:10px}
+  .top-actions>.primary{white-space:nowrap;min-width:88px;padding:9px 10px;font-size:11px;border-radius:9px}
+  .app-shell{min-height:calc(100dvh - 58px - var(--mobile-safe-top));padding-bottom:calc(68px + var(--mobile-safe-bottom));grid-template-columns:minmax(0,1fr)}
+  .workspace{padding:10px 10px calc(14px + var(--mobile-safe-bottom));overflow:visible}
+  .preview-head{margin-bottom:9px}
+  .preview-head h2{font-size:14px}
+  .preview-stage{height:clamp(190px,34svh,330px);min-height:190px;border-radius:13px;background:#080b11}
+  .video-frame{height:94%;max-width:86%;border-radius:7px}
+  .video-frame.wide{width:92%;height:auto}
+  .transport{padding:9px 1px 11px;gap:8px}
+  .play-btn{height:38px;width:42px;border-radius:11px}
+  .timeline-header{align-items:center;gap:8px;margin:5px 0 9px}
+  .timeline-header h2{white-space:nowrap;font-size:14px}
+  .timeline-actions{min-width:0;max-width:calc(100vw - 112px);overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;justify-content:flex-start;scrollbar-width:none}
+  .timeline-actions::-webkit-scrollbar{display:none}
+  .timeline-actions .secondary{display:inline-flex;flex:0 0 auto;font-size:9px;padding:6px 7px}
+  .timeline-actions .icon-btn{flex:0 0 auto;min-width:27px;padding:5px}
+  #zoomLabel{flex:0 0 auto}
+  .timeline{border-radius:9px;grid-template-columns:52px minmax(0,1fr)}
+  .track-labels{padding-top:28px}
+  .track-labels .vcut-track-label{height:44px;padding:0 6px;font-size:9px}
+  #timelineTracks{overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x}
+  .vcut-track-lane{height:44px;min-width:600px}
+  .vcut-clip{height:34px;top:4px;font-size:10px}
+  .trim-controls{margin-top:10px}
+  .rail{
+    position:fixed;left:0;right:0;bottom:0;top:auto;
+    z-index:30;height:calc(64px + var(--mobile-safe-bottom));
+    padding:5px 9px calc(5px + var(--mobile-safe-bottom));
+    display:flex;flex-direction:row;align-items:center;justify-content:space-around;
+    background:rgba(17,21,30,.97);border-top:1px solid #2a3240;
+    border-right:0;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  }
+  .rail-btn{flex:1;min-width:0;height:100%;padding:4px 1px;gap:4px;border-radius:9px;font-size:9px}
+  .rail-btn b{font-size:19px;line-height:1.1}
+  .rail-btn.active{background:#202b40;color:#91adff}
+  .sidebar{position:relative;z-index:4;max-height:42dvh;overflow:auto}
+  .sidebar.mobile-open{display:block}
+  .toast{bottom:calc(76px + var(--mobile-safe-bottom))}
+  .modal{padding:calc(18px + var(--mobile-safe-top)) 14px calc(18px + var(--mobile-safe-bottom))}
+}
+@media(max-width:380px){
+  .topbar{padding-left:8px;padding-right:8px;gap:5px}
+  .brand{font-size:13px;letter-spacing:-.5px}
+  .brandmark{font-size:17px}
+  .top-actions{gap:4px}
+  .top-actions select{width:88px}
+  .top-actions>.primary{min-width:78px;padding:8px 7px;font-size:10px}
+  .timeline-actions{max-width:calc(100vw - 100px)}
+}
+
