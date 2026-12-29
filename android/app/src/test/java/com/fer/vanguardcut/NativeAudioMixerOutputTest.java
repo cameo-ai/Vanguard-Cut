@@ -39,6 +39,35 @@ public class NativeAudioMixerOutputTest {
         }
     }
 
+    private static final class PauseGatePcmOutput implements NativeAudioMixerOutput.PcmOutput {
+        final CountDownLatch firstWriteEntered = new CountDownLatch(1);
+        final CountDownLatch pauseReleasedWrite = new CountDownLatch(1);
+        final CountDownLatch secondWrite = new CountDownLatch(1);
+        private int writes;
+
+        @Override public void play() {}
+        @Override public void pause() { pauseReleasedWrite.countDown(); }
+        @Override public void flush() {}
+        @Override public void release() {}
+
+        @Override
+        public synchronized int write(short[] source, int offset, int count) {
+            writes++;
+            if (writes == 1) {
+                firstWriteEntered.countDown();
+                try {
+                    if (!pauseReleasedWrite.await(2, TimeUnit.SECONDS)) return 0;
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return 0;
+                }
+            } else {
+                secondWrite.countDown();
+            }
+            return count;
+        }
+    }
+
     private static final class BlockingPcmOutput implements NativeAudioMixerOutput.PcmOutput {
         final CountDownLatch writeEntered = new CountDownLatch(1);
         final CountDownLatch pauseCalled = new CountDownLatch(1);
@@ -58,6 +87,30 @@ public class NativeAudioMixerOutputTest {
                 return 0;
             }
             return 0;
+        }
+    }
+
+    @Test
+    public void pauseStopsMixerFromConsumingFurtherQueuedBlocksUntilResume() throws Exception {
+        PauseGatePcmOutput fake = new PauseGatePcmOutput();
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 1, fake);
+        try {
+            assertEquals(2, output.enqueueFramesAt(
+                0, 0L, new short[] {100, 100, 200, 200}, 0, 2
+            ));
+            output.start();
+            assertTrue("worker did not enter first output write",
+                fake.firstWriteEntered.await(2, TimeUnit.SECONDS));
+
+            output.pause();
+
+            assertFalse("worker consumed another block while paused",
+                fake.secondWrite.await(100, TimeUnit.MILLISECONDS));
+            output.resume();
+            assertTrue("worker did not continue after resume",
+                fake.secondWrite.await(2, TimeUnit.SECONDS));
+        } finally {
+            output.release();
         }
     }
 
