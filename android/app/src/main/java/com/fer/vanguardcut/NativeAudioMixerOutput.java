@@ -188,6 +188,7 @@ public final class NativeAudioMixerOutput {
         }
         synchronized (producerLocks[trackIndex]) {
             synchronized (stateLock) {
+                if (mixer.isSourceActive(trackIndex) == active) return;
                 mixer.setSourceActive(trackIndex, active);
                 nextTimelineFrame[trackIndex] = timelineFrame;
                 stateLock.notifyAll();
