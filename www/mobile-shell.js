@@ -48,7 +48,7 @@
   const panel = (name, then) => () => { const railButton = q(`.rail-btn[data-panel="${name}"]`); if (!railButton) return; railButton.click(); open(sidebar); then?.(); };
   for (const [label, d, action] of [
     ['Ediciones', 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM8 8l12 10M8 16L20 6', () => open(edits)],
-    ['Audio', 'M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z', panel('media', () => $('addAudioMediaBtn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))],
+    ['Audio', 'M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z', panel('audio', () => $('addAudioMediaBtn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))],
     ['Texto', 'M5 6V4h14v2M12 4v16M9 20h6', panel('text')],
     ['Efectos', 'M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z', panel('filters')],
     ['Superposición', 'M4 4h16v16H4zM12 12h6v6h-6z', panel('pip')],
