@@ -139,11 +139,11 @@ function initialize(project) {
 }
 const videoThumbnailCache = new Map();
 
-async function getVideoThumbnailFrames(mediaId, sourceInFrame, durationFrames, fps) {
-  const key = [mediaId, sourceInFrame, durationFrames, fps].join(':');
+async function getVideoThumbnailFrames(clip, fps) {
+  const key = [clip.mediaId, clip.sourceInFrame ?? 0, clip.sourceOutFrame ?? '', clip.durationFrames, JSON.stringify(clip.timeRemap ?? null), fps].join(':');
   if (videoThumbnailCache.has(key)) return videoThumbnailCache.get(key);
   const task = (async () => {
-    const media = globalThis.vanguardAutosave?.mediaRegistry?.resolve?.(mediaId);
+    const media = globalThis.vanguardAutosave?.mediaRegistry?.resolve?.(clip.mediaId);
     if (!media?.url || typeof document === 'undefined') return [];
     const source = document.createElement('video');
     source.muted = true; source.playsInline = true; source.preload = 'auto'; source.src = media.url;
@@ -158,7 +158,9 @@ async function getVideoThumbnailFrames(mediaId, sourceInFrame, durationFrames, f
       if (!Number.isFinite(source.duration) || source.duration <= 0) return [];
       const frames = [];
       for (let i = 0; i < 6; i += 1) {
-        const time = Math.max(0, Math.min(source.duration, (sourceInFrame + durationFrames * (i + 0.5) / 6) / fps));
+        const relativeFrame = clip.durationFrames * (i + 0.5) / 6;
+        const sourceFrame = evaluateClipSourceFrame(clip, relativeFrame);
+        const time = Math.max(0, Math.min(source.duration, sourceFrame / fps));
         if (Math.abs(source.currentTime - time) > 0.04) { const seek = waitFor('seeked'); source.currentTime = time; await seek; }
         else if (source.readyState < 2) await waitFor('loadeddata');
         const canvas = document.createElement('canvas'); canvas.width = 112; canvas.height = 56;
@@ -186,7 +188,7 @@ function attachVideoThumbnails(block, clip, fps) {
   const strip = document.createElement('span'); strip.className = 'vcut-video-thumbnails'; strip.setAttribute('aria-hidden', 'true');
   const caption = document.createElement('span'); caption.className = 'vcut-clip-caption';
   caption.textContent = mediaName(history.state.project, clip); block.append(strip, caption);
-  getVideoThumbnailFrames(clip.mediaId, clip.sourceInFrame ?? 0, clip.durationFrames, fps).then(frames => {
+  getVideoThumbnailFrames(clip, fps).then(frames => {
     if (!block.isConnected || !frames.length) return;
     strip.replaceChildren(...frames.map(src => { const frame = document.createElement('span'); frame.className = 'vcut-video-thumbnail'; frame.style.backgroundImage = 'url("' + src + '")'; return frame; }));
     block.classList.add('has-video-thumbnails');
