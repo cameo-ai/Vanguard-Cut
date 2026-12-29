@@ -261,27 +261,27 @@ public class NativeAudioMixerOutputTest {
     @Test
     public void reactivatedOutputTrackRequiresFreshPcmAtSharedCursor() throws Exception {
         FakePcmOutput fake = new FakePcmOutput(8);
-        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 1, fake);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 2, 8, 2, fake);
         try {
-            assertEquals(1, output.enqueueFramesAt(
-                0, 0L, new short[] {1000, 1000}, 0, 1
+            assertEquals(2, output.enqueueFramesAt(
+                0, 0L, new short[] {1000, 1000, 2000, 2000}, 0, 2
             ));
-            assertEquals(1, output.enqueueFramesAt(
-                1, 0L, new short[] {9000, 9000}, 0, 1
+            assertEquals(2, output.enqueueFramesAt(
+                1, 0L, new short[] {9000, 9000, 9000, 9000}, 0, 2
             ));
 
             output.setTrackActive(1, false);
             output.setTrackActive(1, true);
 
-            // The stale 9000-frame was cleared and the source cursor is reset.
-            assertEquals(1, output.enqueueFramesAt(
-                1, 0L, new short[] {500, 500}, 0, 1
+            // The stale samples were cleared and the source cursor is reset.
+            assertEquals(2, output.enqueueFramesAt(
+                1, 0L, new short[] {500, 500, 500, 500}, 0, 2
             ));
             output.start();
 
             assertTrue("reactivated source did not reach the output",
                 fake.wroteBlock.await(2, TimeUnit.SECONDS));
-            assertArrayEquals(new short[] {1500, 1500}, fake.snapshot());
+            assertArrayEquals(new short[] {1500, 1500, 2500, 2500}, fake.snapshot());
         } finally {
             output.release();
         }
