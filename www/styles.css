@@ -206,3 +206,141 @@
   .rail { height:72px; min-height:72px; }
   .sidebar { bottom:72px; }
 }
+
+
+/* Mobile editor redesign v2 — preview-first, touch navigation and layered timeline */
+@media (max-width:650px) {
+  body { background:#08090d; }
+  .topbar {
+    height:54px; min-height:54px; padding:0 12px; gap:8px;
+    background:#090a0e; border-bottom:1px solid #20232b;
+  }
+  .brand { flex:1 1 auto; font-size:15px; font-weight:800; }
+  .brandmark { color:#27d4e5; font-size:21px; margin-right:5px; }
+  .top-actions { gap:7px; }
+  .top-actions select {
+    width:76px; max-width:none; padding:8px 5px;
+    background:#20232a; border:0; border-radius:9px;
+    color:#f4f6fa; font-size:10px;
+  }
+  .top-actions>.primary {
+    padding:9px 13px; border-radius:9px;
+    background:#20c8dc; color:#071014; font-size:11px; font-weight:800;
+  }
+  .app-shell { min-height:calc(100dvh - 54px); padding-bottom:82px; background:#08090d; }
+  .workspace { padding:7px 9px 18px; background:#08090d; }
+  .preview-head { min-height:25px; margin:0 3px 6px; }
+  .preview-head h2 { font-size:12px; color:#e7eaf0; }
+  .preview-head .muted { font-size:9px; }
+  .preview-head #fitBtn { min-width:30px; min-height:28px; padding:4px; }
+  .preview-stage {
+    height:clamp(210px,34svh,330px); min-height:210px;
+    border:1px solid #1b2029; border-radius:7px;
+    background:#030406;
+  }
+  .video-frame { height:96%; max-width:82%; border-radius:2px; background:#111722; }
+  .video-frame.wide { width:96%; height:auto; }
+  .empty-state { gap:8px; }
+  .empty-state strong { font-size:13px; }
+  .empty-state span { font-size:10px; }
+  .empty-icon { width:44px; height:44px; font-size:22px; }
+  .transport {
+    min-height:55px; padding:8px 3px 10px; gap:10px;
+    color:#e8eaf0; font-size:10px;
+  }
+  .play-btn {
+    flex:0 0 38px; width:38px; height:38px;
+    border-radius:50%; background:#f4f5f7; color:#101319;
+    font-size:15px;
+  }
+  .transport .icon-btn { min-width:33px; border:0; background:transparent; color:#aeb5c1; }
+  .scrub input { accent-color:#20c8dc; }
+  .timeline-header {
+    min-height:36px; margin:3px 0 7px; padding:0 2px;
+    border-top:1px solid #1c2028;
+  }
+  .timeline-header h2 { font-size:13px; font-weight:750; }
+  .timeline-actions { max-width:58vw; gap:3px; }
+  .timeline-actions .secondary, .timeline-actions #zoomLabel { display:none!important; }
+  .timeline-actions .icon-btn { min-width:29px; flex-basis:29px; border:0; background:#191d25; }
+  .timeline {
+    grid-template-columns:52px minmax(0,1fr);
+    border:1px solid #252a34; border-radius:8px; background:#101319;
+  }
+  .track-labels { padding-top:28px; background:#101319; border-color:#252a34; }
+  .track-labels .legacy-track-labels { display:none; }
+  #trackLabels .vcut-track-label {
+    position:relative; display:flex; align-items:center;
+    height:54px; min-height:54px; padding:0 4px;
+    color:#aeb8c7; font-size:8px; line-height:1.1;
+    border-top:1px solid #242a34; overflow:hidden;
+  }
+  #trackLabels .vcut-track-label.selected { color:#fff; background:#1a202a; }
+  #trackLabels .vcut-track-delete { margin-left:auto; padding:0 2px; font-size:12px; }
+  #timelineTracks {
+    min-width:0; width:100%; overflow-x:auto!important; overflow-y:hidden!important;
+    background:#101319; scrollbar-color:#3a4655 #151922;
+  }
+  #ruler {
+    height:28px; min-height:28px; background:#11151d;
+    border-bottom:1px solid #2a303b; color:#a0a9b8; font-size:9px;
+  }
+  #timelineTracks .vcut-track-lane {
+    height:54px; min-height:54px;
+    border-bottom:1px solid #242a34;
+    background-image:linear-gradient(to right,transparent calc(25% - 1px),#242a34 25%,transparent calc(25% + 1px));
+  }
+  #timelineTracks .vcut-clip {
+    top:7px; height:39px; min-height:39px;
+    border:1px solid #4b82f4; border-radius:5px;
+    background:#2857a9; color:#fff; font-size:10px;
+  }
+  #timelineTracks .vcut-clip[data-track-type="audio"],
+  #timelineTracks [data-track-type="audio"] .vcut-clip {
+    background:linear-gradient(180deg,#075c64,#073d48);
+    border-color:#087d89;
+  }
+  #timelineTracks .vcut-playhead, #timelineTracks .playhead { z-index:9; }
+  .trim-controls,.audio-clip-controls,.audio-track-controls,.audio-automation-controls {
+    grid-template-columns:1fr; gap:12px; margin-top:10px; padding:12px;
+    border:1px solid #292f3b; border-radius:9px; background:#121720;
+  }
+  .rail {
+    position:fixed; z-index:40; inset:auto 0 0;
+    height:78px; min-height:78px; width:100%;
+    display:flex; flex-direction:row; justify-content:space-around; align-items:stretch;
+    gap:2px; padding:6px 7px max(7px,env(safe-area-inset-bottom));
+    background:rgba(22,24,30,.98); border-top:1px solid #30343d;
+    box-shadow:0 -9px 26px #0008; backdrop-filter:blur(18px);
+  }
+  .rail-btn {
+    flex:1 1 0; min-width:0; height:100%; padding:4px 1px;
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    gap:5px; border-radius:8px; color:#aeb4c0; font-size:9px;
+  }
+  .rail-btn b { font-size:21px; line-height:1; font-weight:500; }
+  .rail-btn.active { color:#22d2e4; background:#252a33; box-shadow:inset 0 0 0 1px #343c48; }
+  .sidebar {
+    position:fixed; z-index:35; left:0; right:0; bottom:78px;
+    max-height:55dvh; overflow:auto; padding:15px 16px 20px;
+    background:#171b23; border:1px solid #343b48; border-radius:15px 15px 0 0;
+    box-shadow:0 -16px 38px #0009;
+  }
+  .sidebar.mobile-open { display:block; }
+  .panel-heading h2 { font-size:15px; }
+  .upload,.secondary.full { min-height:42px; }
+  .toast { bottom:88px; }
+  .modal { z-index:70; }
+}
+@media (max-width:380px) {
+  .topbar { height:52px; min-height:52px; padding:0 8px; }
+  .brand { font-size:13px; }
+  .brandmark { font-size:18px; }
+  .top-actions select { width:68px; font-size:9px; }
+  .top-actions>.primary { padding:8px 9px; font-size:10px; }
+  .preview-stage { height:30svh; min-height:185px; }
+  .timeline { grid-template-columns:46px minmax(0,1fr); }
+  #trackLabels .vcut-track-label, #timelineTracks .vcut-track-lane { height:50px; min-height:50px; }
+  .rail { height:74px; min-height:74px; }
+  .sidebar { bottom:74px; }
+}
