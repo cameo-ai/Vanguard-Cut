@@ -99,6 +99,21 @@ test("builds a complete audio schedule including clips not yet active", () => {
   assert.equal(schedule.audioLayers[1].source.uri, "content://audio/2");
 });
 
+test("audio schedule converts fractional retimed source origins to microseconds", () => {
+  const project = fixture();
+  const audio = project.sequences[0].tracks.find(track => track.type === "audio");
+  audio.clips[0].timelineStartFrame = 15;
+  audio.clips[0].timeRemap = [
+    { timelineFrame: 0, sourceFrame: 200.5, interpolation: "linear" },
+    { timelineFrame: 60, sourceFrame: 230.5 },
+  ];
+
+  const layer = createTimelineAudioSchedule(project).audioLayers[0];
+  assert.equal(layer.sourceFrame, 200.5);
+  assert.equal(layer.sourceStartTimeUs, 6_693_350);
+  assert.equal(layer.timelineStartTimeUs, 500_500);
+});
+
 test("audio schedule applies solo, mute and disabled-track rules", () => {
   const project = fixture();
   const first = project.sequences[0].tracks.find(track => track.type === "audio");
