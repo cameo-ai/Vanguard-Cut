@@ -175,3 +175,15 @@
   .rail { padding-bottom:max(7px,env(safe-area-inset-bottom)); }
   .toast { bottom:calc(86px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); }
 }
+
+/* Real source-frame thumbnails inside video timeline clips */
+.vcut-video-clip { overflow:hidden; isolation:isolate; padding:0!important; background:#182232; }
+.vcut-video-thumbnails { position:absolute; inset:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); overflow:hidden; pointer-events:none; }
+.vcut-video-thumbnail { min-width:0; height:100%; background-position:center; background-size:cover; border-right:1px solid #1118; }
+.vcut-clip-caption { position:absolute; z-index:2; left:4px; right:4px; bottom:2px; overflow:hidden; color:#fff; font-size:9px; line-height:13px; text-align:left; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 3px #000; background:linear-gradient(90deg,#0009,#0003); border-radius:3px; padding:0 3px; pointer-events:none; }
+.vcut-video-clip.has-video-thumbnails { border-color:#3986d8!important; }
+@media(max-width:650px) {
+  #timelineTracks .vcut-video-clip { height:48px; min-height:48px; top:5px; border-radius:5px; }
+  #timelineTracks .vcut-video-thumbnail { border-right-color:#10151d88; }
+  #timelineTracks .vcut-clip-caption { font-size:8px; bottom:1px; }
+}
