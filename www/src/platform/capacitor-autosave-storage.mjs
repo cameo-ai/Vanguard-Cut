@@ -38,6 +38,8 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
   const base = root.replace(/^\/+|\/+$/g, '');
   if (!base || base.split('/').some(part => part === '.' || part === '..')) throw new TypeError('Invalid storage root.');
   const options = relative => ({ path: base + '/' + relative, directory });
+  // Without an encoding the native plugin returns base64, which never matches the written text.
+  const readText = fileOptions => filesystem.readFile({ ...fileOptions, encoding: 'utf8' });
   const writeLocks = new Map();
   const recoveryLocks = new Map();
 
@@ -58,7 +60,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
 
   async function fileExists(fileOptions) {
     try {
-      await filesystem.readFile(fileOptions);
+      await readText(fileOptions);
       return true;
     } catch (error) {
       if (isMissingFileError(error)) return false;
@@ -87,7 +89,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     const previous = options(relativePath + '.previous');
     const [targetExists, previousExists] = await Promise.all([fileExists(target), fileExists(previous)]);
     if (!previousExists) return;
-    const previousData = await filesystem.readFile(previous);
+    const previousData = await readText(previous);
     const previousValid = isValidStoredContents(relativePath, previousData.data);
     if (!targetExists) {
       if (previousValid) {
@@ -95,7 +97,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
       }
       return;
     }
-    const targetData = await filesystem.readFile(target);
+    const targetData = await readText(target);
     if (isValidStoredContents(relativePath, targetData.data)) {
       await filesystem.deleteFile(previous);
     } else if (previousValid) {
@@ -120,14 +122,14 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
       await filesystem.writeFile({ ...temporary, data: contents, encoding: 'utf8', recursive: true });
       let hadTarget = false;
       try {
-        const staged = await filesystem.readFile(temporary);
+        const staged = await readText(temporary);
         if (staged.data !== contents) throw new Error('Autosave staging verification failed.');
         hadTarget = await fileExists(target);
         if (hadTarget) {
           await filesystem.rename({ from: target.path, to: previous.path, directory, toDirectory: directory });
         }
         await filesystem.rename({ from: temporary.path, to: target.path, directory, toDirectory: directory });
-        const published = await filesystem.readFile(target);
+        const published = await readText(target);
         if (published.data !== contents) throw new Error('Autosave publish verification failed.');
         if (hadTarget) await filesystem.deleteFile(previous);
       } catch (error) {
@@ -209,7 +211,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
         if (entry.type && entry.type !== 'file') continue;
         if (!entry.name.toLowerCase().endsWith('.vcut')) continue;
         try {
-          const result = await filesystem.readFile(options(entryPath));
+          const result = await readText(options(entryPath));
           const project = JSON.parse(result.data);
           assertProjectId(project.id);
           if (project.format !== 'vanguard-cut' || project.schemaVersion !== 1) continue;
@@ -232,7 +234,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     const safePath = safeRelativePath(relativePath);
     const projectName = safePath.startsWith('projects/') ? safePath.slice('projects/'.length) : safePath;
     await restorePrevious('projects/' + projectName);
-    const result = await filesystem.readFile(options('projects/' + projectName));
+    const result = await readText(options('projects/' + projectName));
     const project = JSON.parse(result.data);
     assertProjectId(project.id);
     if (project.format !== 'vanguard-cut' || project.schemaVersion !== 1) throw new Error('Unsupported project document.');
@@ -249,7 +251,7 @@ export function createCapacitorAutosaveStorage({ filesystem, directory = filesys
     for (const file of listing.files || []) {
       if (!/^\d{16}\.json$/.test(file.name)) continue;
       try {
-        const result = await filesystem.readFile(options(folder + '/' + file.name));
+        const result = await readText(options(folder + '/' + file.name));
         const record = JSON.parse(result.data);
         if (record.schemaVersion !== 1 || record.projectId !== projectId || !Number.isSafeInteger(record.revision)) continue;
         assertRecord(record);
