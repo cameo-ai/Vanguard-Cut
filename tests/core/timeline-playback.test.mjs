@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createProject } from "../../www/src/core/project-model.mjs";
 import {
   createTimelineRenderPlan,
+  createTimelineAudioSchedule,
   getSequenceFrameBounds,
   timelineFrameAtTime,
   resolvePlayheadFrame,
@@ -70,6 +71,48 @@ test("preserves video track order and filters disabled and muted tracks", () => 
   assert.deepEqual(plan.videoLayers.map(layer => layer.trackIndex), [0, 1]);
   assert.equal(plan.audioLayers.length, 0);
   assert.equal(plan.textLayers.length, 0);
+});
+
+test("builds a complete audio schedule including clips not yet active", () => {
+  const project = fixture();
+  const audioTrack = project.sequences[0].tracks.find(track => track.type === "audio");
+  audioTrack.gain = 0.8;
+  audioTrack.pan = -0.25;
+  audioTrack.clips.push({
+    id: "a2", mediaId: "media-a2", timelineStartFrame: 120,
+    sourceInFrame: 300, sourceOutFrame: 360, durationFrames: 60,
+    gain: 0.5, pan: 0.25, source: { kind: "android-content-uri", uri: "content://audio/2" },
+  });
+
+  const schedule = createTimelineAudioSchedule(project);
+  assert.equal(schedule.audioLayers.length, 2);
+  assert.deepEqual(schedule.audioLayers.map(layer => layer.clipId), ["a1", "a2"]);
+  assert.equal(schedule.audioLayers[1].timelineStartFrame, 120);
+  assert.equal(schedule.audioLayers[1].timelineEndFrame, 180);
+  assert.equal(schedule.audioLayers[1].sourceFrame, 300);
+  assert.equal(schedule.audioLayers[1].trackGain, 0.8);
+  assert.equal(schedule.audioLayers[1].trackPan, -0.25);
+  assert.equal(schedule.audioLayers[1].gain, 0.5);
+  assert.equal(schedule.audioLayers[1].clipPan, 0.25);
+  assert.equal(schedule.audioLayers[1].source.uri, "content://audio/2");
+});
+
+test("audio schedule applies solo, mute and disabled-track rules", () => {
+  const project = fixture();
+  const first = project.sequences[0].tracks.find(track => track.type === "audio");
+  first.solo = true;
+  const second = {
+    id: "audio-secondary", name: "Audio 2", type: "audio",
+    enabled: true, muted: false, solo: false, gain: 1, pan: 0,
+    clips: [{ id: "a2", mediaId: "media-a2", timelineStartFrame: 120,
+      sourceInFrame: 0, sourceOutFrame: 60, durationFrames: 60 }],
+  };
+  project.sequences[0].tracks.push(second);
+  assert.deepEqual(createTimelineAudioSchedule(project).audioLayers.map(layer => layer.clipId), ["a1"]);
+  first.muted = true;
+  assert.deepEqual(createTimelineAudioSchedule(project).audioLayers.map(layer => layer.clipId), ["a2"]);
+  second.enabled = false;
+  assert.deepEqual(createTimelineAudioSchedule(project).audioLayers, []);
 });
 
 test("returns sequence bounds and converts seconds using rational frame rate", () => {
