@@ -306,4 +306,64 @@ public class NativeAudioMixerGroupTest {
         }
     }
 
+
+    @Test
+    public void concurrentGroupStartAndReleaseCompletesWithSingleOutputRelease() throws Exception {
+        final java.util.concurrent.atomic.AtomicInteger releaseCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.CountDownLatch startGate =
+            new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch finished =
+            new java.util.concurrent.CountDownLatch(2);
+        final java.util.concurrent.atomic.AtomicReference<Throwable> unexpected =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        NativeAudioMixerOutput.PcmOutput output = new NativeAudioMixerOutput.PcmOutput() {
+            @Override public void play() {}
+            @Override public void pause() {}
+            @Override public void flush() {}
+            @Override public void release() { releaseCount.incrementAndGet(); }
+            @Override public int write(short[] samples, int offset, int count) { return count; }
+        };
+        final NativeAudioMixerGroup group = new NativeAudioMixerGroup(48000, 1, 64, 16, output);
+        Thread starter = new Thread(() -> {
+            try {
+                startGate.await();
+                try { group.start(); } catch (IllegalStateException expectedAfterRelease) {
+                    if (!expectedAfterRelease.getMessage().contains("released")) throw expectedAfterRelease;
+                }
+            } catch (Throwable error) {
+                unexpected.compareAndSet(null, error);
+            } finally {
+                finished.countDown();
+            }
+        });
+        Thread releaser = new Thread(() -> {
+            try {
+                startGate.await();
+                group.release();
+            } catch (Throwable error) {
+                unexpected.compareAndSet(null, error);
+            } finally {
+                finished.countDown();
+            }
+        });
+        try {
+            starter.start();
+            releaser.start();
+            startGate.countDown();
+            assertTrue("concurrent lifecycle operations did not finish",
+                finished.await(2, TimeUnit.SECONDS));
+            if (unexpected.get() != null) throw new AssertionError(unexpected.get());
+            assertEquals("the group must release its single output once", 1, releaseCount.get());
+            try {
+                group.start();
+                fail("a released group must not restart");
+            } catch (IllegalStateException expected) {
+                assertTrue(expected.getMessage().contains("released"));
+            }
+        } finally {
+            group.release();
+        }
+    }
+
 }
