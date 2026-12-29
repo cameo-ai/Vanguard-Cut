@@ -202,3 +202,120 @@
 .sticker-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:14px 0; }
 .sticker-choice { display:grid; place-items:center; aspect-ratio:1; border:1px solid #353d4a; border-radius:10px; background:#222833; color:#fff; font-size:24px; cursor:pointer; }
 .sticker-choice.selected { border-color:#20c8dc; background:#18343b; }
+
+
+/* Mobile workspace correction: safe areas + real editor proportions */
+@media (max-width:650px) {
+  :root {
+    --vcut-safe-top: env(safe-area-inset-top, 0px);
+    --vcut-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --vcut-nav-height: calc(68px + var(--vcut-safe-bottom));
+  }
+  html, body {
+    min-height:100%;
+    min-height:100dvh;
+    padding-top:0;
+    scroll-padding-top:var(--vcut-safe-top);
+  }
+  body { padding-top:var(--vcut-safe-top); }
+  .topbar {
+    position:relative;
+    inset:auto;
+    height:56px;
+    min-height:56px;
+    padding-top:0;
+    padding-bottom:0;
+    flex-shrink:0;
+  }
+  .app-shell {
+    min-height:calc(100dvh - var(--vcut-safe-top) - 56px);
+    padding-bottom:var(--vcut-nav-height);
+  }
+  .workspace {
+    order:0;
+    display:flex;
+    flex-direction:column;
+    gap:0;
+    padding:8px 10px 12px;
+    overflow:visible;
+  }
+  .preview-head { margin:0 2px 7px; min-height:27px; }
+  .preview-stage {
+    height:clamp(230px, 39svh, 390px);
+    min-height:230px;
+    flex:0 0 auto;
+    border-radius:12px;
+    border-color:#2b3340;
+    background:radial-gradient(ellipse at center,#151b26 0%,#080a0f 72%);
+  }
+  .video-frame {
+    height:94%;
+    max-height:100%;
+    max-width:92%;
+    border:1px solid #303847;
+    border-radius:5px;
+    box-shadow:0 8px 28px #0008;
+  }
+  .video-frame.wide { width:96%; height:auto; }
+  .video-frame.square { height:94%; width:auto; }
+  .transport {
+    min-height:54px;
+    padding:7px 3px 9px;
+    margin-bottom:2px;
+    border-bottom:1px solid #242b36;
+  }
+  .timeline-header {
+    min-height:42px;
+    margin:5px 0 7px;
+    padding:0 2px;
+  }
+  .timeline {
+    grid-template-columns:58px minmax(0,1fr);
+    border-radius:9px;
+    max-width:100%;
+  }
+  .track-labels { padding-top:28px; }
+  #trackLabels .vcut-track-label {
+    height:54px;
+    min-height:54px;
+    padding:0 5px;
+    font-size:9px;
+  }
+  #timelineTracks .vcut-track-lane {
+    height:54px;
+    min-height:54px;
+  }
+  #timelineTracks .vcut-clip {
+    top:7px;
+    height:40px;
+    min-height:40px;
+    font-size:9px;
+  }
+  #timelineTracks .vcut-video-clip {
+    top:5px;
+    height:44px;
+    min-height:44px;
+  }
+  .rail {
+    bottom:0;
+    height:var(--vcut-nav-height);
+    min-height:var(--vcut-nav-height);
+    padding:6px 5px calc(6px + var(--vcut-safe-bottom));
+    box-sizing:border-box;
+  }
+  .rail-btn { min-height:0; }
+  .sidebar {
+    bottom:var(--vcut-nav-height);
+    max-height:58dvh;
+    padding-bottom:calc(16px + var(--vcut-safe-bottom));
+  }
+  .toast { bottom:calc(var(--vcut-nav-height) + 10px); }
+  .modal { padding-top:calc(16px + var(--vcut-safe-top)); padding-bottom:calc(16px + var(--vcut-safe-bottom)); }
+}
+@media (max-width:380px) {
+  .preview-stage { height:clamp(210px, 36svh, 330px); min-height:210px; }
+  .timeline { grid-template-columns:54px minmax(0,1fr); }
+  .rail { gap:1px; }
+  .rail-btn { font-size:8px; gap:4px; }
+  .rail-btn b { font-size:18px; }
+}
