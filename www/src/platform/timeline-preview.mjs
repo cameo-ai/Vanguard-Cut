@@ -5,7 +5,7 @@ import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
 import { importAudioFiles } from "./audio-media-import-controller.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
-import { canReuseTimelinePreviewEngine, canStartContinuousPreview } from "../core/timeline-preview-policy.mjs";
+import { canReuseTimelinePreviewEngine, canStartContinuousPreview, hasTimelinePreviewContent } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
 import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
 import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
@@ -143,14 +143,18 @@ function initialize(project, { forceRecreate = false } = {}) {
   const videoClips = sequence.tracks
     .filter(track => track.type === "video" && track.enabled !== false)
     .flatMap(track => track.clips);
+  const audioClips = sequence.tracks
+    .filter(track => track.type === "audio" && track.enabled !== false)
+    .flatMap(track => track.clips);
   const registry = globalThis.vanguardAutosave?.mediaRegistry;
   const mediaById = new Map((project.media || []).map(media => [media.id, media]));
-  const hasRegisteredSources = videoClips.some(clip => clip.mediaId && registry?.resolve(clip.mediaId));
+  const hasRegisteredSources = [...videoClips, ...audioClips]
+    .some(clip => clip.mediaId && registry?.resolve(clip.mediaId));
   const hasAndroidSources = androidMediaEngine.isAvailable() && videoClips.some(clip =>
     mediaById.get(clip.mediaId)?.source?.kind === "android-content-uri" &&
     typeof mediaById.get(clip.mediaId)?.source?.uri === "string"
   );
-  if (!videoClips.length || (!hasRegisteredSources && !hasAndroidSources)) {
+  if (!hasTimelinePreviewContent({ videoClips, audioClips }) || (!hasRegisteredSources && !hasAndroidSources)) {
     if (active || controller) disposeEngine();
     return;
   }
