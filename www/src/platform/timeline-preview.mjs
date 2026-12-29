@@ -330,7 +330,7 @@ $("addPipMediaBtn")?.addEventListener("click", () => {
   }
   pipImportTrackId = pipTrack.id;
   if (androidMediaEngine.isAvailable()) {
-    void importAndroidMedia("video", { trackId: pipImportTrackId }).finally(() => { pipImportTrackId = null; });
+    void importAndroidMedia("video", { trackId: pipImportTrackId }).catch(error => { const toast = $("toast"); if (toast) { toast.textContent = error?.message || "No se pudo importar el vídeo PIP."; toast.classList.add("show"); } }).finally(() => { pipImportTrackId = null; });
   } else $("multiMediaInput")?.click();
 });
 $("addMultipleMediaBtn")?.addEventListener("click", () => {
