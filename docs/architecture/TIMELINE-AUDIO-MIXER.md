@@ -100,3 +100,10 @@ The resampler is currently a tested primitive; `NativeAudioMixerCoordinator` doe
 `NativePcmTimelineMixer` now supports explicit source activation. Inactive sources are excluded from the common-ready-frame calculation and contribute silence, so a paused or not-yet-started source does not stall unrelated active sources. A source activation transition clears its queued PCM; reactivation therefore requires fresh samples and cannot replay stale audio from before the pause. `NativeAudioMixerOutput.setTrackActive()` serializes the transition with the output worker and resets that producer cursor to the next mixed-timeline boundary. The coordinator exposes the same operation.
 
 This is a scheduler primitive and regression-tested worker behavior, not yet plugin integration: `AudioDecoderSession` still owns its own `AudioTrack` and does not register/unregister with one plugin-wide output. The plugin must call the activation API from its session lifecycle and move Audio Focus and clock ownership to the shared engine before claiming cross-session playback.
+
+
+## End-of-stream scheduling for completed sources
+
+`NativePcmTimelineMixer.setSourceEnded()` marks a source complete without discarding its queued tail. The mixer continues to align and consume that tail with live sources; once the completed queue is empty, that source contributes silence and is removed from readiness checks. Longer live sources can therefore continue without waiting for a decoder that has reached EOS. Reactivating a source clears its old queue and resets the ended state. `NativeAudioMixerOutput.setTrackEnded()` serializes this transition with producers and the output worker, and the coordinator exposes the same operation.
+
+This is an explicit EOS scheduling primitive, not yet connected to `AudioDecoderSession`. A future plugin-wide engine must call it only after the decoder has delivered its final PCM block, preserve that block's timeline placement, and wait for the shared output drain before releasing the shared device. Live-source starvation still applies backpressure; this change does not silently skip missing PCM from a decoder that has not declared EOS.
