@@ -115,4 +115,60 @@ public class NativePcmTimelineMixerTest {
             assertTrue(expected.getMessage().contains("Output"));
         }
     }
+
+    @Test
+    public void inactiveSourceDoesNotBlockActiveTimelineAndContributesSilence() {
+        NativePcmRingBuffer active = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer inactive = new NativePcmRingBuffer(4);
+        active.writeFrames(new short[] {1000, 1000, 2000, 2000}, 0, 2);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {active, inactive},
+            new float[] {1f, 1f}, new float[] {0f, 0f}, 2
+        );
+        mixer.setSourceActive(1, false);
+        short[] output = new short[4];
+
+        assertEquals(2, mixer.mixNext(output, 2));
+        assertArrayEquals(new short[] {1000, 1000, 2000, 2000}, output);
+        assertEquals(0, inactive.availableFrames());
+    }
+
+    @Test
+    public void reactivatedSourceMustSupplyFreshFramesInsteadOfReplayingStalePcm() {
+        NativePcmRingBuffer first = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer second = new NativePcmRingBuffer(4);
+        first.writeFrames(new short[] {1000, 1000}, 0, 1);
+        second.writeFrames(new short[] {9000, 9000}, 0, 1);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {first, second},
+            new float[] {1f, 1f}, new float[] {0f, 0f}, 1
+        );
+        mixer.setSourceActive(1, false);
+        mixer.setSourceActive(1, true);
+        short[] output = new short[2];
+
+        assertEquals(0, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {0, 0}, output);
+        assertEquals(1, first.availableFrames());
+
+        second.writeFrames(new short[] {500, 500}, 0, 1);
+        assertEquals(1, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {1500, 1500}, output);
+    }
+
+    @Test
+    public void allInactiveSourcesDoNotAdvanceTimeline() {
+        NativePcmRingBuffer source = new NativePcmRingBuffer(2);
+        source.writeFrames(new short[] {1000, 1000}, 0, 1);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {source},
+            new float[] {1f}, new float[] {0f}, 1
+        );
+        mixer.setSourceActive(0, false);
+        short[] output = new short[] {7, 7};
+
+        assertEquals(0, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {0, 0}, output);
+        assertEquals(0, source.availableFrames());
+    }
 }
