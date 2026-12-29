@@ -93,3 +93,10 @@ This coordinator deliberately rejects source sample rates that differ from the s
 `NativePcm16Resampler` adds stateful linear resampling for interleaved stereo PCM16 across decoder block boundaries. It preserves fractional source position, carries the previous sample needed for interpolation, and reports both consumed input frames and produced output frames so callers can bound output memory and retain unconsumed input. It supports explicit reset for seek/discontinuity handling. Unit tests cover equal-rate passthrough, upsampling continuity, downsampling, bounded output, and reset.
 
 The resampler is currently a tested primitive; `NativeAudioMixerCoordinator` does not yet own per-track resampler state or pending output. Its decoded-PCM enqueue path continues to reject mismatched sample rates until that stateful backpressure handoff is integrated.
+
+
+## Inactive source scheduling in the shared output worker
+
+`NativePcmTimelineMixer` now supports explicit source activation. Inactive sources are excluded from the common-ready-frame calculation and contribute silence, so a paused or not-yet-started source does not stall unrelated active sources. A source activation transition clears its queued PCM; reactivation therefore requires fresh samples and cannot replay stale audio from before the pause. `NativeAudioMixerOutput.setTrackActive()` serializes the transition with the output worker and resets that producer cursor to the next mixed-timeline boundary. The coordinator exposes the same operation.
+
+This is a scheduler primitive and regression-tested worker behavior, not yet plugin integration: `AudioDecoderSession` still owns its own `AudioTrack` and does not register/unregister with one plugin-wide output. The plugin must call the activation API from its session lifecycle and move Audio Focus and clock ownership to the shared engine before claiming cross-session playback.
