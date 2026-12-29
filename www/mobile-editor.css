@@ -38,3 +38,5 @@ body.m-editor{--bg:#141416;height:100dvh;min-height:0;margin:0;overflow:hidden;b
 .m-editor .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .m-editor .track{min-height:46px;height:auto;margin:6px 0;min-width:520px}
 .m-editor .track .clip-block{min-height:46px}
+.m-editor .m-sheet-shortcut{display:inline-flex;align-items:center;gap:8px;min-height:42px;margin-top:12px;padding:8px 12px;border:1px solid #39393f;border-radius:10px;background:#29292e;color:#eee;font-weight:600}
+.m-editor .m-sheet-shortcut svg{width:18px;height:18px}
