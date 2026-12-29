@@ -36,6 +36,14 @@ export async function restoreRecoverySnapshot({ snapshot, parse, apply, dismiss,
   return result;
 }
 
+/** Keep the active session only after its pending edits are durably flushed. */
+export async function keepCurrentSession({ snapshot, flush = async () => {}, dismiss }) {
+  if (!snapshot) return false;
+  await flush({ reason: 'before-dismiss-recovery' });
+  dismiss(snapshot);
+  return true;
+}
+
 /** Connect the existing single-clip editor UI to the versioned project model and autosave core. */
 export async function connectLegacyEditorAutosave({
   documentRef = globalThis.document,
@@ -204,11 +212,17 @@ export async function connectLegacyEditorAutosave({
   listen(element('saveRecoveryCopy'), 'click', () => {
     saveRecoveryCopy().catch(error => onError(error, 'save-recovery-copy'));
   });
-  listen(element('keepCurrentSession'), 'click', () => {
-    dismissRecoverySnapshot(pendingRecoverySnapshot);
-    pendingRecoverySnapshot = null;
-    element('recoveryModal')?.classList.add('hidden');
-    onStatus('Sesión actual conservada');
+  listen(element('keepCurrentSession'), 'click', async () => {
+    try {
+      await keepCurrentSession({
+        snapshot: pendingRecoverySnapshot,
+        flush: options => coordinator.flush(options),
+        dismiss: dismissRecoverySnapshot,
+      });
+      pendingRecoverySnapshot = null;
+      element('recoveryModal')?.classList.add('hidden');
+      onStatus('Sesión actual conservada');
+    } catch (error) { onError(error, 'keep-current-session'); }
   });
   listen(element('restoreRecovery'), 'click', async () => {
     if (!pendingRecoverySnapshot) return;
