@@ -10,8 +10,20 @@ export function canReuseTimelinePreviewEngine({ currentProjectId, nextProjectId,
  * MediaMetadataRetriever is suitable for frame inspection, not continuous
  * playback. Keep the transport stopped until a native streaming decoder exists.
  */
-export function canStartContinuousPreview({ hasAndroidFrameOnlyVideo }) {
-  return hasAndroidFrameOnlyVideo !== true;
+export function canStartContinuousPreview({ hasAndroidFrameOnlyVideo, hasAndroidNativeAudioPending }) {
+  return hasAndroidFrameOnlyVideo !== true && hasAndroidNativeAudioPending !== true;
+}
+
+/**
+ * Android content URIs are not browser-registry entries. Keep audio sources
+ * explicitly classified so they can initialize the timeline without being
+ * sent to the browser Web Audio mixer or falsely treated as playable.
+ */
+export function hasAndroidContentUriAudioSources(audioClips = [], mediaById = new Map()) {
+  return audioClips.some(clip => {
+    const source = mediaById.get(clip.mediaId)?.source;
+    return source?.kind === "android-content-uri" && typeof source.uri === "string";
+  });
 }
 
 /**
