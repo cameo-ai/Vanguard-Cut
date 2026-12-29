@@ -47,15 +47,17 @@
   const panel = (name, then) => () => { q(`.rail-btn[data-panel="${name}"]`).click(); open(sidebar); then?.(); };
   for (const [label, d, action] of [
     ['Ediciones', 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM8 8l12 10M8 16L20 6', () => open(edits)],
-    ['Audio', 'M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z', panel('media')],
+    ['Audio', 'M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z', panel('media', () => $('addAudioMediaBtn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))],
     ['Texto', 'M5 6V4h14v2M12 4v16M9 20h6', panel('text')],
     ['Efectos', 'M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z', panel('filters')],
-    ['Stickers', 'M12 21a9 9 0 110-18 9 9 0 010 18zM8 14c2 3 6 3 8 0M9 9h.01M15 9h.01', panel('stickers')],
     ['Superposición', 'M4 4h16v16H4zM12 12h6v6h-6z', panel('pip')],
     ['Subtítulos', 'M3 5h18v14H3zM7 12h4M13 12h4M7 16h10', panel('text', () => {
       $('textPosition').value = 'bottom'; $('textPosition').dispatchEvent(new Event('change', { bubbles: true }));
     })],
   ]) nav.append(button('', label, icon(d) + `<small>${label}</small>`, action));
+
+  const stickersShortcut = button('m-sheet-shortcut', 'Abrir stickers', icon('M12 21a9 9 0 110-18 9 9 0 010 18zM8 14c2 3 6 3 8 0M9 9h.01M15 9h.01') + '<span>Stickers</span>', panel('stickers'));
+  $('panel-text').append(stickersShortcut);
 
   document.body.classList.add('m-editor');
   workspace.prepend(top);
