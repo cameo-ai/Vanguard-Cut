@@ -34,13 +34,13 @@ public class NativeAudioMixerGroupTest {
     @Test
     public void refusesToReuseEndedLaneWhileGroupMayStillBeDraining() {
         NativeAudioMixerGroup group = new NativeAudioMixerGroup(
-            48000, 2, 64, 16, new SilentOutput()
+            48000, 3, 64, 16, new SilentOutput()
         );
         try {
             assertEquals(0, group.registerSession("decoder-a"));
             assertEquals(1, group.registerSession("decoder-b"));
             group.endSession("decoder-a");
-            assertEquals(1, group.registerSession("decoder-c"));
+            assertEquals(2, group.registerSession("decoder-c"));
             try {
                 group.registerSession("decoder-d");
                 fail("An ended lane must remain reserved until group teardown.");
