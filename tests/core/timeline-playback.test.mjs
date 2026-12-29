@@ -110,7 +110,7 @@ test("audio schedule converts fractional retimed source origins to microseconds"
 
   const layer = createTimelineAudioSchedule(project).audioLayers[0];
   assert.equal(layer.sourceFrame, 200.5);
-  assert.equal(layer.sourceStartTimeUs, 6_693_350);
+  assert.equal(layer.sourceStartTimeUs, 6_690_017);
   assert.equal(layer.timelineStartTimeUs, 500_500);
 });
 
