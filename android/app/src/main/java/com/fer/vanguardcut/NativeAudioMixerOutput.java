@@ -17,6 +17,8 @@ public final class NativeAudioMixerOutput {
     }
 
     private final Object stateLock = new Object();
+    // Serialize teardown without holding stateLock while joining the worker.
+    private final Object releaseLock = new Object();
     private final NativePcmRingBuffer[] queues;
     private final NativePcmTimelineMixer mixer;
     private final PcmOutput output;
@@ -323,13 +325,15 @@ public final class NativeAudioMixerOutput {
     }
 
     public void release() {
-        synchronized (stateLock) {
-            if (released) return;
-        }
-        stop();
-        output.release();
-        synchronized (stateLock) {
-            released = true;
+        synchronized (releaseLock) {
+            synchronized (stateLock) {
+                if (released) return;
+            }
+            stop();
+            output.release();
+            synchronized (stateLock) {
+                released = true;
+            }
         }
     }
 
