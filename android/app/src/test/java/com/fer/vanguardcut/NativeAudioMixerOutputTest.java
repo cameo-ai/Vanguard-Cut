@@ -308,4 +308,35 @@ public class NativeAudioMixerOutputTest {
             output.release();
         }
     }
+
+    @Test
+    public void timestampedCoordinatorPreservesPtsGapsAsSilence() throws Exception {
+        FakePcmOutput fake = new FakePcmOutput(16);
+        NativeAudioMixerCoordinator coordinator = new NativeAudioMixerCoordinator(
+            48000, 1, 8, 4, fake
+        );
+        java.nio.ByteBuffer first = java.nio.ByteBuffer.wrap(new byte[] {100, 0});
+        java.nio.ByteBuffer second = java.nio.ByteBuffer.wrap(new byte[] {(byte) 200, 0});
+        short[] conversion = new short[8];
+        try {
+            assertEquals(1, coordinator.enqueueDecodedPcmAtTimestamp(
+                0, 0L, 0L, 0L, first, 0, first.remaining(),
+                48000, 1, android.media.AudioFormat.ENCODING_PCM_16BIT,
+                conversion, 0, 4
+            ));
+            assertEquals(1, coordinator.enqueueDecodedPcmAtTimestamp(
+                0, 62500L, 0L, 0L, second, 0, second.remaining(),
+                48000, 1, android.media.AudioFormat.ENCODING_PCM_16BIT,
+                conversion, 0, 4
+            ));
+            coordinator.start();
+            assertTrue("timestamped PCM did not reach the shared output",
+                fake.wroteBlock.await(2, TimeUnit.SECONDS));
+            assertArrayEquals(new short[] {
+                100, 100, 0, 0, 0, 0, 200, 200
+            }, fake.snapshot());
+        } finally {
+            coordinator.release();
+        }
+    }
 }
