@@ -113,6 +113,14 @@ public final class NativeAudioMixerCoordinator {
         mixerOutput.stop();
     }
 
+    public long getWrittenFrames() {
+        return mixerOutput.getWrittenFrames();
+    }
+
+    public boolean isDrained() {
+        return mixerOutput.isDrained();
+    }
+
     public String getLastError() {
         return mixerOutput.getLastError();
     }
