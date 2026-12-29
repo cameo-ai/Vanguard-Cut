@@ -92,6 +92,25 @@ public final class NativeAudioMixerGroup {
         );
     }
 
+    /**
+     * Enqueues decoded PCM using the decoder's presentation timestamp and the
+     * clip's source-in/timeline placement. All sessions in a group therefore
+     * target the same absolute output-frame clock.
+     */
+    public int enqueueDecodedPcmAtTimestamp(String sessionId, long presentationTimeUs,
+                                            long sourceStartTimeUs, long timelineStartFrame,
+                                            ByteBuffer pcm, int offsetBytes, int sizeBytes,
+                                            int sourceSampleRate, int channelCount, int pcmEncoding,
+                                            short[] conversionBuffer, int conversionOffsetFrames,
+                                            int maxFrames) {
+        int trackIndex = getTrackIndex(sessionId);
+        return coordinator.enqueueDecodedPcmAtTimestamp(
+            trackIndex, presentationTimeUs, sourceStartTimeUs, timelineStartFrame,
+            pcm, offsetBytes, sizeBytes, sourceSampleRate, channelCount, pcmEncoding,
+            conversionBuffer, conversionOffsetFrames, maxFrames
+        );
+    }
+
     public int enqueueSilenceUntil(String sessionId, long timelineEndFrame) {
         return coordinator.enqueueSilenceUntil(getTrackIndex(sessionId), timelineEndFrame);
     }
