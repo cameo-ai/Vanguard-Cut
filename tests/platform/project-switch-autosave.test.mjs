@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectLegacyEditorAutosave } from '../../www/src/platform/legacy-editor-autosave.mjs';
+import { connectLegacyEditorAutosave, restoreRecoverySnapshot } from '../../www/src/platform/legacy-editor-autosave.mjs';
 import { createProject, serializeProject } from '../../www/src/core/project-model.mjs';
 
 test('opening another project first saves the pending edits of the current one', async t => {
@@ -41,4 +41,41 @@ test('opening another project first saves the pending edits of the current one',
   await api.flush();
 
   assert.deepEqual(writes, ['Edited before switching', 'Other']);
+});
+
+
+test('recovery restore flushes the active project before applying and dismissing the candidate', async () => {
+  const events = [];
+  const snapshot = { contents: 'recovery-project', savedAt: '2026-12-28T00:00:00.000Z' };
+  const result = await restoreRecoverySnapshot({
+    snapshot,
+    parse: contents => { events.push('parse'); return { contents }; },
+    flush: async options => { events.push('flush:' + options.reason); },
+    apply: project => { events.push('apply:' + project.contents); return 'restored'; },
+    dismiss: candidate => { events.push('dismiss:' + candidate.contents); },
+  });
+
+  assert.equal(result, 'restored');
+  assert.deepEqual(events, [
+    'parse',
+    'flush:before-recovery-restore',
+    'apply:recovery-project',
+    'dismiss:recovery-project',
+  ]);
+});
+
+test('failed recovery pre-restore flush leaves the active project and recovery candidate untouched', async () => {
+  const events = [];
+  const snapshot = { contents: 'recovery-project' };
+  await assert.rejects(
+    restoreRecoverySnapshot({
+      snapshot,
+      parse: contents => ({ contents }),
+      flush: async () => { events.push('flush'); throw new Error('disk write failed'); },
+      apply: () => { events.push('apply'); },
+      dismiss: () => { events.push('dismiss'); },
+    }),
+    /disk write failed/,
+  );
+  assert.deepEqual(events, ['flush']);
 });
