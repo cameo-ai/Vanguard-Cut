@@ -219,10 +219,10 @@ export function createAndroidMediaEngine({
     return Object.freeze({ ...result });
   }
 
-  async function startAudioPlayback(sessionId) {
+  async function startAudioPlayback(sessionId, { useNativeMixer = false } = {}) {
     if (typeof sessionId !== "string" || !sessionId) throw new TypeError("A decoder session ID is required.");
     requireNativeAudioPlayback();
-    const result = await plugin.startAudioPlayback({ sessionId });
+    const result = await plugin.startAudioPlayback({ sessionId, ...(useNativeMixer === true ? { useNativeMixer: true } : {}) });
     if (!result || result.sessionId !== sessionId ||
         !["preparing", "playing"].includes(result.state)) {
       throw new Error("The Android media engine returned an invalid native audio playback start result.");
