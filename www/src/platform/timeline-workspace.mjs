@@ -63,7 +63,7 @@ function syncAutosave() {
 function updateHistoryButtons() {
   $("undoEdit").disabled = !history?.canUndo;
   $("redoEdit").disabled = !history?.canRedo;
-  $("splitAtPlayhead").disabled = !selected || selectedClips.length > 1;
+  $("splitAtPlayhead").disabled = !history;
   $("rippleDeleteSelected").disabled = !history || selectedClips.length === 0 && !selected;
   const linkButton = $("linkSelectedClips");
   if (linkButton) linkButton.disabled = selectedClips.length < 2;
@@ -448,7 +448,7 @@ function render() {
 
   const playhead = document.createElement("div");
   playhead.className = "vcut-playhead";
-  playhead.style.left = ((video?.currentTime || 0) * pxPerSecond()) + "px";
+  playhead.style.left = (currentPlayheadFrame() / frameRate() * pxPerSecond()) + "px";
   tracksHost.append(playhead);
 
   (state.project.markers || []).forEach(marker => {
@@ -594,9 +594,14 @@ function rippleDeleteSelected() {
   execute(commands.length === 1 ? commands[0] : { type: "batch", commands });
 }
 function splitSelected() {
-  if (!history || !selected) return;
-  const item = allClips(history.state).find(entry => entry.clip.id === selected.clipId);
-  if (!item) return;
+  if (!history) return;
+  // Split the selected clip if the playhead is inside it, otherwise whatever is under the playhead (video first).
+  const at = currentPlayheadFrame();
+  const under = allClips(history.state).filter(({ track, clip }) => track.type !== "text" &&
+    at > clip.timelineStartFrame && at < clip.timelineStartFrame + clip.durationFrames);
+  const item = under.find(entry => entry.clip.id === selected?.clipId) ||
+    under.find(entry => entry.track.type === "video") || under[0];
+  if (!item) { notify("Coloca el cursor dentro de un clip para dividirlo."); return; }
   if (item.track.type === "text" || !Number.isSafeInteger(item.clip.sourceInFrame) || !Number.isSafeInteger(item.clip.sourceOutFrame)) {
     notify("El corte de clips de texto se habilitará en una próxima iteración.");
     return;
@@ -673,7 +678,10 @@ video?.addEventListener("timeupdate", () => {
 document.addEventListener("keydown", event => {
   const target = event.target;
   if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+    event.preventDefault();
+    splitSelected();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
     event.preventDefault();
     event.shiftKey ? redo() : undo();
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
@@ -690,3 +698,19 @@ document.addEventListener("vanguard:media-ready", initializeFromAutosave);
 document.addEventListener("vanguard:project-loaded", event => initialize(event.detail?.project || currentProject()));
 if (globalThis.vanguardAutosave) initializeFromAutosave();
 if (video?.readyState >= 1) initializeFromAutosave();
+
+function showPlayhead() {
+  const playhead = tracksHost?.querySelector(".vcut-playhead");
+  if (playhead && history) playhead.style.left = currentPlayheadFrame() / frameRate() * pxPerSecond() + "px";
+}
+document.addEventListener("vanguard:timeline-frame", showPlayhead);
+// Tapping the ruler or a track moves the playhead there, so Split acts where you tapped.
+tracksHost?.addEventListener("click", event => {
+  const ruler = $("ruler");
+  if (!history || !ruler || event.target.closest("button, input, select")) return;
+  const seconds = Math.max(0, (event.clientX - ruler.getBoundingClientRect().left) / pxPerSecond());
+  const frame = Math.round(seconds * frameRate());
+  globalThis.vanguardTimelineFrame = frame;
+  showPlayhead();
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-seek", { detail: { frame } }));
+}, true);

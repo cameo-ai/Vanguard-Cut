@@ -67,8 +67,6 @@ function updateTransport(plan) {
   $("duration").textContent = formatTime(duration);
   $("seek").value = duration ? Math.round(seconds / duration * 1000) : 0;
   $("playBtn").textContent = controller?.isPlaying ? "Ⅱ" : "▶";
-  const playhead = document.querySelector(".vcut-playhead");
-  if (playhead) playhead.style.left = seconds * 70 + "px";
 }
 
 function showLegacyFallback(error) {
@@ -431,3 +429,7 @@ window.addEventListener("resize", () => {
   if (active && latestPlan) queueRender(latestPlan);
 });
 window.addEventListener("beforeunload", disposeEngine);
+
+document.addEventListener("vanguard:timeline-seek", event => {
+  if (controller && !failed) controller.seek(Math.min(event.detail.frame, controller.endFrame));
+});
