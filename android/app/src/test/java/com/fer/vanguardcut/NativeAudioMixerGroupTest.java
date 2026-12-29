@@ -264,4 +264,25 @@ public class NativeAudioMixerGroupTest {
         }
     }
 
+
+    @Test
+    public void lifecycleOperationsRejectUseAfterRelease() {
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(
+            48000, 1, 64, 16, new SilentOutput()
+        );
+        group.release();
+        try {
+            group.start();
+            fail("A released mixer group must not restart its coordinator.");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("released"));
+        }
+        try {
+            group.getTrackCount();
+            fail("A released mixer group must not expose active track state.");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("released"));
+        }
+    }
+
 }
