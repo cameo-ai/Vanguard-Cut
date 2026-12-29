@@ -576,8 +576,8 @@ function rippleDeleteSelected() {
   const clips = allClips(history.state);
   const refs = selectedClips.length ? selectedClips : (selected ? [selected] : []);
   const seen = new Set();
-  const targets = refs.map(ref => clips.find(item => item.clip.id === ref.clipId))
-    .filter(Boolean)
+  const chosen = refs.map(ref => clips.find(item => item.clip.id === ref.clipId)).filter(Boolean);
+  const targets = [...new Map(chosen.flatMap(item => [item, ...companionsOf(item)]).map(item => [item.clip.id, item])).values()]
     .filter(item => {
       const key = item.clip.linkedGroupId
         ? "group:" + item.clip.linkedGroupId
@@ -608,7 +608,9 @@ function splitSelected() {
   }
   const frame = currentPlayheadFrame();
   try {
-    history.execute({ type: "split-clip", trackId: item.track.id, clipId: item.clip.id, splitFrame: frame, newClipId: makeId("clip") });
+    const commands = [item, ...companionsOf(item).filter(({ clip }) => frame > clip.timelineStartFrame && frame < clip.timelineStartFrame + clip.durationFrames)].map(entry => ({
+      type: "split-clip", trackId: entry.track.id, clipId: entry.clip.id, splitFrame: frame, newClipId: makeId("clip") }));
+    history.execute(commands.length === 1 ? commands[0] : { type: "batch", commands });
     render();
     syncAutosave();
     document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
@@ -714,3 +716,10 @@ tracksHost?.addEventListener("click", event => {
   showPlayhead();
   document.dispatchEvent(new CustomEvent("vanguard:timeline-seek", { detail: { frame } }));
 }, true);
+
+function companionsOf(item) {
+  const nameOf = clip => history.state.project.media?.find(media => media.id === clip.mediaId)?.name ?? clip.mediaId;
+  return allClips(history.state).filter(({ track, clip }) => clip.id !== item.clip.id && track.type !== "text" &&
+    !track.locked && !item.clip.linkedGroupId && !clip.linkedGroupId && nameOf(clip) === nameOf(item.clip) &&
+    clip.timelineStartFrame === item.clip.timelineStartFrame && Math.abs(clip.durationFrames - item.clip.durationFrames) <= 30); // decoded audio length differs slightly
+}

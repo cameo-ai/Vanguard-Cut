@@ -334,3 +334,6 @@ body.d-editor{height:100vh;overflow:hidden;margin:0}
 .d-editor .d-timeline .timeline{flex:1;min-height:0;overflow:auto;margin:0}
 .d-editor .d-timeline .timeline-actions{flex:none;max-width:none;padding:6px}
 .d-editor .d-timeline .trim-controls{display:none}
+body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-ui,sans-serif;font-style:normal}
+.d-details *{min-width:0;max-width:100%}
+.d-details{overflow-x:hidden}
