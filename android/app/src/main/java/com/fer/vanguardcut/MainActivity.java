@@ -1,5 +1,6 @@
 package com.fer.vanguardcut;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 
@@ -7,6 +8,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -16,14 +18,35 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VanguardMediaEnginePlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Android 15+ enforces edge-to-edge for targetSdk 35+. Keep the
-        // WebView content below system bars instead of drawing the editor
-        // underneath the status icons and notification area.
+        // Keep the editor edge-to-edge, but inset the native content root so
+        // the WebView never places its toolbar beneath status/navigation bars.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+
+        WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(false);
+        bars.setAppearanceLightNavigationBars(false);
+
         final View content = findViewById(android.R.id.content);
+        content.setBackgroundColor(Color.rgb(8, 10, 15));
+        final int initialLeft = content.getPaddingLeft();
+        final int initialTop = content.getPaddingTop();
+        final int initialRight = content.getPaddingRight();
+        final int initialBottom = content.getPaddingBottom();
+
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            Insets safeInsets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+            );
+            view.setPadding(
+                    initialLeft + safeInsets.left,
+                    initialTop + safeInsets.top,
+                    initialRight + safeInsets.right,
+                    initialBottom + safeInsets.bottom
+            );
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(content);
