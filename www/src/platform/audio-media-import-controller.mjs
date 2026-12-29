@@ -31,7 +31,13 @@ export async function importAudioFiles(files, {
     try {
       if (!isAudioFile(file)) throw new TypeError("Selecciona un archivo de audio compatible.");
       const sha256 = await hashFile(file);
-      mediaId = createMediaId();
+      const project = autosave.getProjectSnapshot();
+      const previousMedia = project.media.find(media =>
+        String(media.mimeType || "").startsWith("audio/") &&
+        media.source?.sha256 === sha256 &&
+        !autosave.mediaRegistry.resolve(media.id)
+      );
+      mediaId = previousMedia?.id || createMediaId();
       const registered = autosave.mediaRegistry.register(mediaId, file, {
         name: file.name,
         type: file.type || "audio/*",
@@ -39,8 +45,13 @@ export async function importAudioFiles(files, {
         lastModified: file.lastModified,
         sha256,
       });
+      if (previousMedia) {
+        documentRef?.dispatchEvent?.(new CustomEvent("vanguard:project-loaded", { detail: { project } }));
+        imported.push({ mediaId, clipId: null, durationFrames: null, relinked: true });
+        continue;
+      }
       const durationSeconds = await readDuration(registered.url, { documentRef });
-      const result = appendAudioMediaToProject(autosave.getProjectSnapshot(), {
+      const result = appendAudioMediaToProject(project, {
         id: mediaId,
         name: file.name,
         mimeType: file.type || "audio/*",
@@ -58,7 +69,13 @@ export async function importAudioFiles(files, {
       failed.push({ name: file?.name || "Audio", error });
     }
   }
-  if (imported.length && failed.length === 0) notify(imported.length === 1 ? "Audio añadido a la línea de tiempo." : imported.length + " archivos de audio añadidos a la línea de tiempo.");
+  const relinkedCount = imported.filter(item => item.relinked).length;
+  const addedCount = imported.length - relinkedCount;
+  if (imported.length && failed.length === 0) {
+    if (relinkedCount && addedCount) notify(addedCount + " clips añadidos y " + relinkedCount + " audios vinculados.");
+    else if (relinkedCount) notify(relinkedCount === 1 ? "Audio del proyecto vinculado correctamente." : relinkedCount + " audios del proyecto vinculados.");
+    else notify(addedCount === 1 ? "Audio añadido a la línea de tiempo." : addedCount + " archivos de audio añadidos a la línea de tiempo.");
+  }
   else if (imported.length) notify(imported.length + " archivos añadidos; " + failed.length + " no se pudieron importar.");
   else if (failed.length) notify("No se pudo importar el audio: " + (failed[0].error?.message || "error desconocido"));
   return { imported, failed };
