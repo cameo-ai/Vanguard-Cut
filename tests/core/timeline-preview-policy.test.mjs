@@ -41,3 +41,10 @@ test("recreates the preview adapter when imported media or project sources chang
     hasController: true, failed: false, forceRecreate: true,
   }), false);
 });
+
+test("allows audio-only timelines to initialize the preview transport", async () => {
+  const { hasTimelinePreviewContent } = await import("../../www/src/core/timeline-preview-policy.mjs");
+  assert.equal(hasTimelinePreviewContent({ videoClips: [], audioClips: [{ id: "audio-1" }] }), true);
+  assert.equal(hasTimelinePreviewContent({ videoClips: [{ id: "video-1" }], audioClips: [] }), true);
+  assert.equal(hasTimelinePreviewContent({ videoClips: [], audioClips: [] }), false);
+});
