@@ -196,6 +196,23 @@ public final class NativeAudioMixerOutput {
         }
     }
 
+    /**
+     * Marks a producer complete. Its already-queued tail is preserved; after
+     * that tail drains it contributes silence and no longer blocks live tracks.
+     */
+    public void setTrackEnded(int trackIndex) {
+        ensureActive();
+        if (trackIndex < 0 || trackIndex >= queues.length) {
+            throw new IllegalArgumentException("Track index is out of range.");
+        }
+        synchronized (producerLocks[trackIndex]) {
+            synchronized (stateLock) {
+                mixer.setSourceEnded(trackIndex);
+                stateLock.notifyAll();
+            }
+        }
+    }
+
     public void start() {
         synchronized (stateLock) {
             ensureActive();
