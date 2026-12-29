@@ -16,6 +16,7 @@ public final class NativePcmTimelineMixer {
     private final float[] gains;
     private final float[] pans;
     private final boolean[] active;
+    private final boolean[] ended;
     private final int maxBlockFrames;
 
     public NativePcmTimelineMixer(NativePcmRingBuffer[] sources, float[] gains, float[] pans, int maxBlockFrames) {
@@ -31,6 +32,7 @@ public final class NativePcmTimelineMixer {
         this.scratch = new short[sources.length][maxBlockFrames * 2];
         this.channelCounts = new int[sources.length];
         this.active = new boolean[sources.length];
+        this.ended = new boolean[sources.length];
         Arrays.fill(this.channelCounts, 2);
         Arrays.fill(this.active, true);
         this.gains = gains.clone();
@@ -42,10 +44,9 @@ public final class NativePcmTimelineMixer {
     }
 
     /**
-     * Mixes frames available from every active source. Inactive sources do not
-     * block the shared timeline and contribute silence. If no source is active,
-     * or an active source has no aligned frames, returns zero without consuming
-     * any active source queue.
+     * Mixes frames available from every active, non-ended source. An ended
+     * source contributes its queued tail, then silence without blocking longer
+     * sources. A live source with no aligned frames still applies backpressure.
      */
     public synchronized int mixNext(short[] outputStereo, int maxBlockFrames) {
         if (outputStereo == null || maxBlockFrames < 0 ||
@@ -58,24 +59,27 @@ public final class NativePcmTimelineMixer {
             return 0;
         }
 
-        int activeCount = 0;
+        int participatingCount = 0;
         int alignedFrames = maxBlockFrames;
         for (int i = 0; i < sources.length; i++) {
             if (!active[i]) continue;
-            activeCount++;
-            alignedFrames = Math.min(alignedFrames, sources[i].availableFrames());
-            if (alignedFrames == 0) {
+            int available = sources[i].availableFrames();
+            if (ended[i] && available == 0) continue;
+            participatingCount++;
+            alignedFrames = Math.min(alignedFrames, available);
+            if (!ended[i] && available == 0) {
                 Arrays.fill(outputStereo, 0, maxBlockFrames * 2, (short) 0);
                 return 0;
             }
         }
-        if (activeCount == 0) {
+        if (participatingCount == 0 || alignedFrames == 0) {
             Arrays.fill(outputStereo, 0, maxBlockFrames * 2, (short) 0);
             return 0;
         }
 
         for (int i = 0; i < sources.length; i++) {
-            if (active[i]) {
+            int available = sources[i].availableFrames();
+            if (active[i] && (!ended[i] || available > 0)) {
                 int read = sources[i].readFrames(scratch[i], 0, alignedFrames);
                 if (read != alignedFrames) {
                     throw new IllegalStateException("A timeline source changed while an aligned PCM block was being consumed.");
@@ -100,6 +104,25 @@ public final class NativePcmTimelineMixer {
         if (active[sourceIndex] == sourceActive) return;
         sources[sourceIndex].clear();
         active[sourceIndex] = sourceActive;
+        ended[sourceIndex] = false;
+    }
+
+    /** Marks a source complete: its queued tail is mixed, then it contributes silence. */
+    public synchronized void setSourceEnded(int sourceIndex) {
+        if (sourceIndex < 0 || sourceIndex >= sources.length) {
+            throw new IllegalArgumentException("Timeline source index is out of range.");
+        }
+        if (!active[sourceIndex]) {
+            throw new IllegalStateException("An inactive timeline source cannot be marked ended.");
+        }
+        ended[sourceIndex] = true;
+    }
+
+    public synchronized boolean isSourceEnded(int sourceIndex) {
+        if (sourceIndex < 0 || sourceIndex >= sources.length) {
+            throw new IllegalArgumentException("Timeline source index is out of range.");
+        }
+        return ended[sourceIndex];
     }
 
     public synchronized boolean isSourceActive(int sourceIndex) {
