@@ -84,18 +84,18 @@
   body{padding-top:0;background:#0d1017}
   .topbar{
     position:relative;top:auto;z-index:8;
-    height:calc(58px + var(--mobile-safe-top));
-    min-height:calc(58px + var(--mobile-safe-top));
-    padding:var(--mobile-safe-top) 10px 0;
-    gap:7px;background:#11151e;
-    display:flex;align-items:center;
+    height:calc(54px + var(--mobile-safe-top));
+    min-height:calc(54px + var(--mobile-safe-top));
+    padding:var(--mobile-safe-top) 9px 0;
+    gap:6px;background:#11151e;
+    display:flex;align-items:center;overflow:hidden;
   }
-  .brand{flex:0 1 auto;min-width:0;white-space:nowrap;flex-wrap:nowrap;font-size:15px;letter-spacing:-.45px;gap:5px}
-  .brandmark{font-size:19px;flex:0 0 auto}
-  .top-actions{min-width:0;flex:1;gap:6px;justify-content:flex-end}
+  .brand{display:block;flex:1 1 0;min-width:0;max-width:43%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;letter-spacing:-.45px}
+  .brandmark{font-size:18px;vertical-align:middle}
+  .top-actions{min-width:0;flex:0 0 auto;gap:5px;justify-content:flex-end}
   .top-actions>.secondary,.top-actions>#undoBtn{display:none!important}
-  .top-actions select{width:100px;max-width:31vw;min-width:0;padding:8px 5px;font-size:10px}
-  .top-actions>.primary{white-space:nowrap;min-width:88px;padding:9px 10px;font-size:11px;border-radius:9px}
+  .top-actions select{width:clamp(78px,25vw,104px);max-width:27vw;min-width:0;padding:8px 4px;font-size:10px}
+  .top-actions>.primary{white-space:nowrap;min-width:0;padding:9px 8px;font-size:10px;border-radius:9px}
   .app-shell{min-height:calc(100dvh - 58px - var(--mobile-safe-top));padding-bottom:calc(68px + var(--mobile-safe-bottom));grid-template-columns:minmax(0,1fr)}
   .workspace{padding:10px 10px calc(14px + var(--mobile-safe-bottom));overflow:visible}
   .preview-head{margin-bottom:9px}
@@ -114,9 +114,9 @@
   #zoomLabel{flex:0 0 auto}
   .timeline{border-radius:9px;grid-template-columns:52px minmax(0,1fr)}
   .track-labels{padding-top:28px}
-  .track-labels .vcut-track-label{height:44px;padding:0 6px;font-size:9px}
-  #timelineTracks{overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x}
-  .vcut-track-lane{height:44px;min-width:600px}
+  #trackLabels .vcut-track-label{height:44px;padding:0 6px;font-size:9px;overflow:hidden;text-overflow:ellipsis}
+  #timelineTracks{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;min-width:0}
+  #timelineTracks .vcut-track-lane{height:44px;min-width:600px}
   .vcut-clip{height:34px;top:4px;font-size:10px}
   .trim-controls{margin-top:10px}
   .rail{
@@ -136,12 +136,12 @@
   .modal{padding:calc(18px + var(--mobile-safe-top)) 14px calc(18px + var(--mobile-safe-bottom))}
 }
 @media(max-width:380px){
-  .topbar{padding-left:8px;padding-right:8px;gap:5px}
-  .brand{font-size:13px;letter-spacing:-.5px}
+  .topbar{padding-left:7px;padding-right:7px;gap:4px}
+  .brand{font-size:12px;letter-spacing:-.5px;max-width:40%}
   .brandmark{font-size:17px}
   .top-actions{gap:4px}
-  .top-actions select{width:88px}
-  .top-actions>.primary{min-width:78px;padding:8px 7px;font-size:10px}
+  .top-actions select{width:78px;max-width:25vw}
+  .top-actions>.primary{min-width:0;padding:8px 6px;font-size:9px}
   .timeline-actions{max-width:calc(100vw - 100px)}
 }
 
