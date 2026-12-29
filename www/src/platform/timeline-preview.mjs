@@ -2,7 +2,8 @@ import { TimelinePlaybackController } from "../core/timeline-playback-controller
 import { createBrowserFrameDecoder } from "./browser-frame-decoder.mjs";
 import { renderBrowserTimelinePlanToCanvas } from "./browser-timeline-renderer.mjs";
 import { calculateMediaSha256 } from "../core/media-integrity.mjs";
-import { appendVideoMediaToProject, readBrowserVideoDuration, appendAudioMediaToProject, readBrowserAudioDuration } from "./timeline-media-import.mjs";
+import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
+import { importAudioFiles } from "./audio-media-import-controller.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
 import { canReuseTimelinePreviewEngine, canStartContinuousPreview } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
@@ -256,18 +257,13 @@ async function importAndroidMedia(kind, { trackId = null } = {}) {
 }
 
 async function importAdditionalAudio(files) {
-  const api=globalThis.vanguardAutosave,registry=api?.mediaRegistry;
-  if(!api||!registry){$("toast").textContent="El sistema de proyectos todavía se está iniciando.";$("toast").classList.add("show");return;}
-  let project=api.getProjectSnapshot();const imported=[],failures=[];
-  for(const file of files){let mediaId=null;try{
-    if(!file.type.startsWith("audio/"))throw new Error("No es un archivo de audio compatible.");
-    const sha256=await calculateMediaSha256(file);mediaId="media-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8));
-    const registered=registry.register(mediaId,file,{name:file.name,type:file.type,size:file.size,lastModified:file.lastModified,sha256});
-    const duration=await readBrowserAudioDuration(registered.url);
-    project=appendAudioMediaToProject(project,{id:mediaId,name:file.name,mimeType:file.type,size:file.size,lastModified:file.lastModified,sha256},duration).project;imported.push(mediaId);
-  }catch(error){if(mediaId){try{registry.remove(mediaId,{force:true});}catch{}}failures.push(file.name+": "+(error?.message||"error de importación"));}}
-  if(imported.length){api.setProjectSnapshot(project);document.dispatchEvent(new CustomEvent("vanguard:media-ready",{detail:{mediaIds:imported}}));}
-  const toast=$("toast");toast.textContent=imported.length?imported.length+" archivo(s) de audio añadido(s) a la línea de tiempo"+(failures.length?". "+failures.join(" · "):"."):"No se importó ningún audio. "+failures.join(" · ");toast.classList.add("show");
+  const api = globalThis.vanguardAutosave;
+  if (!api) {
+    const toast = $("toast");
+    if (toast) { toast.textContent = "El sistema de proyectos todavía se está iniciando."; toast.classList.add("show"); }
+    return;
+  }
+  return importAudioFiles(files, { autosave: api, documentRef: document });
 }
 
 async function importAdditionalVideos(files, { trackId = null } = {}) {
