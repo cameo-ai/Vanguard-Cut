@@ -339,4 +339,35 @@ public class NativeAudioMixerOutputTest {
             coordinator.release();
         }
     }
+
+    @Test
+    public void timestampGapCanResumeAfterQueueBackpressure() throws Exception {
+        FakePcmOutput fake = new FakePcmOutput(8);
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 2, 1, fake);
+        try {
+            assertEquals(0, output.enqueueFramesAt(
+                0, 3L, new short[] {200, 200}, 0, 1
+            ));
+            output.start();
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            int accepted = 0;
+            while (accepted == 0 && System.nanoTime() < deadline) {
+                accepted = output.enqueueFramesAt(
+                    0, 3L, new short[] {200, 200}, 0, 1
+                );
+                if (accepted == 0) Thread.sleep(2L);
+            }
+            assertEquals("PCM block was not accepted after its timeline gap drained", 1, accepted);
+
+            while (fake.snapshot().length < 8 && System.nanoTime() < deadline) {
+                Thread.sleep(2L);
+            }
+            assertArrayEquals(new short[] {
+                0, 0, 0, 0, 0, 0, 200, 200
+            }, fake.snapshot());
+        } finally {
+            output.release();
+        }
+    }
 }
