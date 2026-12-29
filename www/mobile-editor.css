@@ -92,3 +92,55 @@
     .rail-btn b { font-size:18px; }
   }
 }
+
+/* Reference-driven mobile editor composition: quick tools + real multipista timeline. */
+@media (max-width:650px) {
+  .app-shell { padding-bottom:var(--vc-toolbar-h); }
+  .workspace { padding:8px 10px 10px; gap:0; }
+  .preview-head { display:none; }
+  .preview-stage { height:clamp(230px,36svh,330px); min-height:230px; border-radius:10px; }
+  .video-frame { height:96%; }
+  .transport { min-height:48px; padding:5px 2px 7px; }
+  .mobile-editor-lower {
+    display:grid; grid-template-columns:112px minmax(0,1fr); gap:8px;
+    min-height:220px; align-items:stretch; margin-top:5px;
+  }
+  .mobile-quick-tools {
+    display:flex; flex-direction:column; justify-content:space-between; gap:7px;
+    min-width:0; padding:8px 7px; border:1px solid var(--vc-line);
+    border-radius:10px; background:#10151d;
+  }
+  .mobile-tool-card {
+    position:relative; display:flex; flex:1 1 0; min-height:43px;
+    flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    border:1px solid #303846; border-radius:8px; background:#1a222e;
+    color:#f3f5f8; font:inherit; cursor:pointer;
+  }
+  .mobile-tool-card span { font-size:19px; line-height:1; }
+  .mobile-tool-card small { color:#c2cbd8; font-size:9px; line-height:1.1; text-align:center; }
+  .mobile-mini-tools { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .mobile-mini-tools button {
+    min-width:0; height:34px; border:1px solid #303846; border-radius:7px;
+    background:#1a222e; color:#f3f5f8; font-size:17px;
+  }
+  .mobile-magic {
+    align-self:center; width:42px; height:42px; border-radius:50%;
+    border:1px solid #287d8a; background:#152a33; color:var(--vc-accent); font-size:21px;
+    box-shadow:0 0 14px #20c8dc22;
+  }
+  .mobile-timeline-column { min-width:0; overflow:hidden; }
+  .timeline-header { min-height:34px; margin:0 0 5px; }
+  .timeline-header h2 { font-size:12px; }
+  .timeline-actions { max-width:48vw; }
+  .timeline { grid-template-columns:44px minmax(0,1fr); }
+  .track-labels { padding-top:28px; }
+  #trackLabels .vcut-track-label { padding:0 3px; font-size:8px; }
+  #timelineTracks { min-width:0; }
+  .rail { z-index:60; }
+  .sidebar { z-index:55; }
+}
+@media (max-width:380px) {
+  .mobile-editor-lower { grid-template-columns:98px minmax(0,1fr); gap:6px; }
+  .mobile-quick-tools { padding:6px 5px; }
+  .timeline { grid-template-columns:40px minmax(0,1fr); }
+}
