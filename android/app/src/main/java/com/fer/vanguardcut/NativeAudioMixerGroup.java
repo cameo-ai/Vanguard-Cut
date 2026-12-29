@@ -65,12 +65,12 @@ public final class NativeAudioMixerGroup {
         sessionTracks.remove(sessionId);
     }
 
-    public void setTrackMix(String sessionId, float gain, float pan) {
+    public synchronized void setTrackMix(String sessionId, float gain, float pan) {
         coordinator.setTrackMix(getTrackIndex(sessionId), gain, pan);
     }
 
     /** Enables or disables one source at the shared output timeline boundary. */
-    public void setTrackActive(String sessionId, boolean active) {
+    public synchronized void setTrackActive(String sessionId, boolean active) {
         coordinator.setTrackActive(getTrackIndex(sessionId), active);
     }
 
@@ -80,7 +80,7 @@ public final class NativeAudioMixerGroup {
         return allocated.length;
     }
 
-    public int enqueueDecodedPcm(String sessionId, long timelineStartFrame,
+    public synchronized int enqueueDecodedPcm(String sessionId, long timelineStartFrame,
                                  ByteBuffer pcm, int offsetBytes, int sizeBytes,
                                  int sourceSampleRate, int channelCount, int pcmEncoding,
                                  short[] conversionBuffer, int conversionOffsetFrames,
@@ -97,7 +97,7 @@ public final class NativeAudioMixerGroup {
      * clip's source-in/timeline placement. All sessions in a group therefore
      * target the same absolute output-frame clock.
      */
-    public int enqueueDecodedPcmAtTimestamp(String sessionId, long presentationTimeUs,
+    public synchronized int enqueueDecodedPcmAtTimestamp(String sessionId, long presentationTimeUs,
                                             long sourceStartTimeUs, long timelineStartFrame,
                                             ByteBuffer pcm, int offsetBytes, int sizeBytes,
                                             int sourceSampleRate, int channelCount, int pcmEncoding,
@@ -111,7 +111,7 @@ public final class NativeAudioMixerGroup {
         );
     }
 
-    public int enqueueSilenceUntil(String sessionId, long timelineEndFrame) {
+    public synchronized int enqueueSilenceUntil(String sessionId, long timelineEndFrame) {
         return coordinator.enqueueSilenceUntil(getTrackIndex(sessionId), timelineEndFrame);
     }
 
