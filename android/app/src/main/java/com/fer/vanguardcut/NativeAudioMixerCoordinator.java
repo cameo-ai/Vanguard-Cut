@@ -98,6 +98,11 @@ public final class NativeAudioMixerCoordinator {
         mixerOutput.setTrackActive(trackIndex, active);
     }
 
+    /** Marks a decoded source complete while preserving its queued PCM tail. */
+    public void setTrackEnded(int trackIndex) {
+        mixerOutput.setTrackEnded(trackIndex);
+    }
+
     public void start() {
         mixerOutput.start();
     }
