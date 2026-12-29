@@ -117,6 +117,8 @@ export function createTimelineAudioSchedule(project, sequenceId = project?.seque
         durationFrames: clip.durationFrames,
         sourceFrame,
         sourceTimeSeconds: sourceFrame * rate.denominator / rate.numerator,
+        sourceStartTimeUs: Math.round(sourceFrame * rate.denominator * 1_000_000 / rate.numerator),
+        timelineStartTimeUs: Math.round(clip.timelineStartFrame * rate.denominator * 1_000_000 / rate.numerator),
         playbackRate: evaluateClipPlaybackRate(clip, 0),
         gain: audioEnvelopeGain(clip, 0, rate) * evaluateAutomation(clip.automationGain, 0, 1),
         clipPan: evaluateAutomation(clip.automationPan, 0, Number.isFinite(clip.pan) ? clip.pan : 0),
