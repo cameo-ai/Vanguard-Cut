@@ -6,6 +6,8 @@ import { secondsToFrames } from "../core/timebase.mjs";
  */
 export function appendVideoMediaToProject(project, media, durationSeconds, {
   sequenceId = project?.sequences?.[0]?.id,
+  trackId = null,
+  timelineStartFrame: requestedStartFrame = null,
   idFactory = prefix => prefix + "-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8)),
 } = {}) {
   if (!project || !Array.isArray(project.sequences) || !Array.isArray(project.media)) {
@@ -21,7 +23,8 @@ export function appendVideoMediaToProject(project, media, durationSeconds, {
     : JSON.parse(JSON.stringify(project));
   const sequence = next.sequences.find(item => item.id === sequenceId);
   if (!sequence) throw new RangeError("Sequence does not exist.");
-  let track = sequence.tracks.find(item => item.type === "video");
+  let track = trackId ? sequence.tracks.find(item => item.id === trackId && item.type === "video") : sequence.tracks.find(item => item.type === "video");
+  if (trackId && !track) throw new RangeError("Target video track does not exist.");
   if (!track) {
     track = {
       id: idFactory("track"), name: "V1", type: "video",
@@ -31,9 +34,9 @@ export function appendVideoMediaToProject(project, media, durationSeconds, {
   }
   const durationFrames = secondsToFrames(durationSeconds, next.settings.frameRate, "ceil");
   if (durationFrames < 1) throw new RangeError("Video is shorter than one timeline frame.");
-  const timelineStartFrame = track.clips.reduce(
-    (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames), 0,
-  );
+  const timelineStartFrame = Number.isSafeInteger(requestedStartFrame) && requestedStartFrame >= 0
+    ? requestedStartFrame
+    : track.clips.reduce((end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames), 0);
 
   next.media.push({
     id: media.id,
