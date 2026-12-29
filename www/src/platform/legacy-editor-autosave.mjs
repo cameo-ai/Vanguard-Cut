@@ -25,9 +25,12 @@ function element(id) {
  * Apply a recovery candidate before marking it as dismissed.
  * If parsing or applying fails, the candidate remains available on next launch.
  */
-export function restoreRecoverySnapshot({ snapshot, parse, apply, dismiss }) {
+export async function restoreRecoverySnapshot({ snapshot, parse, apply, dismiss, flush = async () => {} }) {
   if (!snapshot) return null;
   const project = parse(snapshot.contents);
+  // Preserve edits from the active project before replacing it with recovery data.
+  // If flushing fails, do not apply or dismiss the recovery candidate.
+  await flush({ reason: 'before-recovery-restore' });
   const result = apply(project);
   dismiss(snapshot);
   return result;
@@ -207,14 +210,15 @@ export async function connectLegacyEditorAutosave({
     element('recoveryModal')?.classList.add('hidden');
     onStatus('Sesión actual conservada');
   });
-  listen(element('restoreRecovery'), 'click', () => {
+  listen(element('restoreRecovery'), 'click', async () => {
     if (!pendingRecoverySnapshot) return;
     try {
-      restoreRecoverySnapshot({
+      await restoreRecoverySnapshot({
         snapshot: pendingRecoverySnapshot,
         parse: contents => parseProject(contents),
         apply: applyProject,
         dismiss: dismissRecoverySnapshot,
+        flush: options => coordinator.flush(options),
       });
       pendingRecoverySnapshot = null;
       element('recoveryModal')?.classList.add('hidden');
