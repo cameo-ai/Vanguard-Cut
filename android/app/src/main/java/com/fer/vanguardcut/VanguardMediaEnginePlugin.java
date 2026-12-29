@@ -350,7 +350,8 @@ public class VanguardMediaEnginePlugin extends Plugin {
             );
             // Codec PTS values are quantized to microseconds; tolerate a one-frame
             // rounding overlap while rejecting genuinely out-of-order PCM blocks.
-            if (timestampFrame + 1L < mixerCursorFrame) {
+            if (timestampFrame < mixerCursorFrame &&
+                mixerCursorFrame - timestampFrame > 1L) {
                 throw new IllegalStateException("Decoded PCM presentation timestamps moved backwards.");
             }
             long targetFrame = Math.max(timestampFrame, mixerCursorFrame);
