@@ -18,6 +18,7 @@ function harness() {
         registered.set(id, { file, metadata });
         return { mediaId: id, url: "blob:test/" + id };
       },
+      resolve: id => registered.has(id) ? { url: "blob:test/" + id } : null,
       remove: (id) => { removed.push(id); registered.delete(id); },
     },
   };
@@ -74,4 +75,28 @@ test("rejects non-audio files without registering them", async () => {
   assert.equal(result.failed.length, 1);
   assert.equal(h.registered.size, 0);
   assert.equal(h.project.media.length, 0);
+});
+
+test("relinks an existing audio source by matching its stored SHA-256 without adding a duplicate clip", async () => {
+  const h = harness();
+  const { appendAudioMediaToProject } = await import("../../www/src/platform/timeline-media-import.mjs");
+  const existing = appendAudioMediaToProject(h.project, {
+    id: "existing-audio", name: "saved.wav", mimeType: "audio/wav",
+    size: 100, lastModified: 1, sha256: digest,
+  }, 3);
+  h.autosave.setProjectSnapshot(existing.project);
+  const before = h.project.sequences[0].tracks.find(track => track.type === "audio").clips.length;
+  const result = await importAudioFiles([
+    { name: "saved.wav", type: "audio/wav", size: 100, lastModified: 1 },
+  ], {
+    autosave: h.autosave,
+    hashFile: async () => digest,
+    readDuration: async () => { throw new Error("duration should not be read when relinking"); },
+    notify: () => {},
+  });
+  assert.equal(result.imported.length, 1);
+  assert.equal(result.imported[0].relinked, true);
+  assert.equal(result.imported[0].mediaId, "existing-audio");
+  assert.equal(h.project.sequences[0].tracks.find(track => track.type === "audio").clips.length, before);
+  assert.ok(h.registered.has("existing-audio"));
 });
