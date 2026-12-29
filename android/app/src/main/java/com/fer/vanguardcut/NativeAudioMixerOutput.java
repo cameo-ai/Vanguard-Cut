@@ -32,6 +32,8 @@ public final class NativeAudioMixerOutput {
     private volatile String lastError;
     private volatile boolean blockInFlight;
     private volatile long writtenFrames;
+    // Absolute output-frame cursor, including a block already mixed but not fully written.
+    private long timelineFrame;
 
     public NativeAudioMixerOutput(int sampleRate, int trackCount, int queueCapacityFrames,
                                   int blockFrames, PcmOutput output) {
@@ -158,6 +160,9 @@ public final class NativeAudioMixerOutput {
                 nextTimelineFrame[i] = startFrame;
             }
         }
+        synchronized (stateLock) {
+            timelineFrame = startFrame;
+        }
     }
 
     private void notifyOutputWorker() {
@@ -169,6 +174,25 @@ public final class NativeAudioMixerOutput {
     public void setTrackMix(int trackIndex, float gain, float pan) {
         ensureActive();
         mixer.setTrackMix(trackIndex, gain, pan);
+    }
+
+    /**
+     * Enables or disables a source at the current mixed-timeline boundary.
+     * Buffered PCM is discarded on either transition to prevent stale audio
+     * from being replayed after a pause or delayed decoder resumes.
+     */
+    public void setTrackActive(int trackIndex, boolean active) {
+        ensureActive();
+        if (trackIndex < 0 || trackIndex >= queues.length) {
+            throw new IllegalArgumentException("Track index is out of range.");
+        }
+        synchronized (producerLocks[trackIndex]) {
+            synchronized (stateLock) {
+                mixer.setSourceActive(trackIndex, active);
+                nextTimelineFrame[trackIndex] = timelineFrame;
+                stateLock.notifyAll();
+            }
+        }
     }
 
     public void start() {
@@ -238,6 +262,9 @@ public final class NativeAudioMixerOutput {
                 nextTimelineFrame[i] = 0L;
             }
         }
+        synchronized (stateLock) {
+            timelineFrame = 0L;
+        }
         blockInFlight = false;
         writtenFrames = 0L;
     }
@@ -286,8 +313,12 @@ public final class NativeAudioMixerOutput {
                 }
                 if (!running) break;
 
-                blockInFlight = true;
-                int frames = mixer.mixNext(outputBlock, blockFrames);
+                int frames;
+                synchronized (stateLock) {
+                    blockInFlight = true;
+                    frames = mixer.mixNext(outputBlock, blockFrames);
+                    if (frames > 0) timelineFrame += frames;
+                }
                 if (frames == 0) {
                     blockInFlight = false;
                     synchronized (stateLock) {
