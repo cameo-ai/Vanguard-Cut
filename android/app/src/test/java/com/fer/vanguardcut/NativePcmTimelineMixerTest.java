@@ -171,4 +171,55 @@ public class NativePcmTimelineMixerTest {
         assertArrayEquals(new short[] {0, 0}, output);
         assertEquals(0, source.availableFrames());
     }
+
+    @Test
+    public void endedSourceDrainsItsTailThenStopsBlockingLongerSources() {
+        NativePcmRingBuffer shortTrack = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer longTrack = new NativePcmRingBuffer(4);
+        shortTrack.writeFrames(new short[] {100, 100}, 0, 1);
+        longTrack.writeFrames(new short[] {1000, 1000, 2000, 2000}, 0, 2);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {shortTrack, longTrack},
+            new float[] {1f, 1f}, new float[] {0f, 0f}, 1
+        );
+        mixer.setSourceEnded(0);
+        short[] output = new short[2];
+
+        assertEquals(1, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {1100, 1100}, output);
+        assertEquals(0, shortTrack.availableFrames());
+
+        assertEquals(1, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {2000, 2000}, output);
+        assertEquals(0, longTrack.availableFrames());
+    }
+
+    @Test
+    public void endedSourceWithNoQueuedTailContributesSilenceImmediately() {
+        NativePcmRingBuffer ended = new NativePcmRingBuffer(4);
+        NativePcmRingBuffer live = new NativePcmRingBuffer(4);
+        live.writeFrames(new short[] {700, 700}, 0, 1);
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {ended, live},
+            new float[] {1f, 1f}, new float[] {0f, 0f}, 1
+        );
+        mixer.setSourceEnded(0);
+        short[] output = new short[2];
+
+        assertEquals(1, mixer.mixNext(output, 1));
+        assertArrayEquals(new short[] {700, 700}, output);
+    }
+
+    @Test
+    public void reactivatingSourceClearsItsEndedState() {
+        NativePcmTimelineMixer mixer = new NativePcmTimelineMixer(
+            new NativePcmRingBuffer[] {new NativePcmRingBuffer(2)},
+            new float[] {1f}, new float[] {0f}, 1
+        );
+        mixer.setSourceEnded(0);
+        assertTrue(mixer.isSourceEnded(0));
+        mixer.setSourceActive(0, false);
+        mixer.setSourceActive(0, true);
+        assertFalse(mixer.isSourceEnded(0));
+    }
 }
