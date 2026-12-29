@@ -29,6 +29,8 @@ public final class NativeAudioMixerGroup {
         coordinator = new NativeAudioMixerCoordinator(
             outputSampleRate, trackCount, queueCapacityFrames, blockFrames, output
         );
+        // The mixer waits for every active lane, so a lane must stay inactive until a session owns it.
+        for (int i = 0; i < trackCount; i++) coordinator.setTrackActive(i, false);
     }
 
     /** Allocates one stable lane per decoder session; repeated registration is idempotent. */
@@ -41,6 +43,7 @@ public final class NativeAudioMixerGroup {
         if (existing != null) return existing;
         for (int i = 0; i < allocated.length; i++) {
             if (!allocated[i]) {
+                coordinator.setTrackActive(i, true);
                 allocated[i] = true;
                 sessionTracks.put(sessionId, i);
                 return i;
