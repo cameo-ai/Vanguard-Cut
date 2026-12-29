@@ -90,6 +90,8 @@ test("builds a complete audio schedule including clips not yet active", () => {
   assert.equal(schedule.audioLayers[1].timelineStartFrame, 120);
   assert.equal(schedule.audioLayers[1].timelineEndFrame, 180);
   assert.equal(schedule.audioLayers[1].sourceFrame, 300);
+  assert.equal(schedule.audioLayers[1].sourceStartTimeUs, 10_010_000);
+  assert.equal(schedule.audioLayers[1].timelineStartTimeUs, 4_004_000);
   assert.equal(schedule.audioLayers[1].trackGain, 0.8);
   assert.equal(schedule.audioLayers[1].trackPan, -0.25);
   assert.equal(schedule.audioLayers[1].gain, 0.5);
