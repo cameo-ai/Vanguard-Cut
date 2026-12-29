@@ -187,3 +187,18 @@
   #timelineTracks .vcut-video-thumbnail { border-right-color:#10151d88; }
   #timelineTracks .vcut-clip-caption { font-size:8px; bottom:1px; }
 }
+
+/* Six-item mobile tool rail and contextual sticker/PIP panels */
+@media(max-width:650px) {
+  .rail { justify-content:space-between; gap:2px; padding-left:5px; padding-right:5px; }
+  .rail-btn { flex:1 1 0; min-width:0; padding-left:0; padding-right:0; font-size:9px; letter-spacing:-.2px; }
+  .rail-btn b { font-size:20px; }
+  .sidebar.mobile-open { padding-bottom:max(18px,env(safe-area-inset-bottom)); }
+  .sticker-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:9px; margin:14px 0; }
+  .sticker-choice { min-width:0; aspect-ratio:1; display:grid; place-items:center; padding:3px; border:1px solid #353d4a; border-radius:12px; background:#222833; color:#fff; font-size:25px; }
+  .sticker-choice.selected { border-color:#20c8dc; background:#18343b; box-shadow:0 0 0 1px #20c8dc55; }
+  #panel-pip .primary.full { min-height:48px; }
+}
+.sticker-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:14px 0; }
+.sticker-choice { display:grid; place-items:center; aspect-ratio:1; border:1px solid #353d4a; border-radius:10px; background:#222833; color:#fff; font-size:24px; cursor:pointer; }
+.sticker-choice.selected { border-color:#20c8dc; background:#18343b; }
