@@ -13,3 +13,11 @@ export function canReuseTimelinePreviewEngine({ currentProjectId, nextProjectId,
 export function canStartContinuousPreview({ hasAndroidFrameOnlyVideo }) {
   return hasAndroidFrameOnlyVideo !== true;
 }
+
+/**
+ * Audio-only sequences are valid preview projects. A missing video clip must
+ * not prevent the audio transport and its audio-master clock from initializing.
+ */
+export function hasTimelinePreviewContent({ videoClips = [], audioClips = [] } = {}) {
+  return videoClips.length > 0 || audioClips.length > 0;
+}
