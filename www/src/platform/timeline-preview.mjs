@@ -5,7 +5,7 @@ import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
 import { importAudioFiles } from "./audio-media-import-controller.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
-import { canReuseTimelinePreviewEngine, canStartContinuousPreview, hasTimelinePreviewContent } from "../core/timeline-preview-policy.mjs";
+import { canReuseTimelinePreviewEngine, canStartContinuousPreview, hasTimelinePreviewContent, hasAndroidContentUriAudioSources } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
 import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
 import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } from "./timeline-media-import.mjs";
@@ -154,7 +154,11 @@ function initialize(project, { forceRecreate = false } = {}) {
     mediaById.get(clip.mediaId)?.source?.kind === "android-content-uri" &&
     typeof mediaById.get(clip.mediaId)?.source?.uri === "string"
   );
-  if (!hasTimelinePreviewContent({ videoClips, audioClips }) || (!hasRegisteredSources && !hasAndroidSources)) {
+  const hasAndroidAudioSources = androidMediaEngine.isAvailable() &&
+    hasAndroidContentUriAudioSources(audioClips, mediaById);
+  const hasAndroidNativeAudioPending = hasAndroidAudioSources;
+  if (!hasTimelinePreviewContent({ videoClips, audioClips }) ||
+      (!hasRegisteredSources && !hasAndroidSources && !hasAndroidAudioSources)) {
     if (active || controller) disposeEngine();
     return;
   }
@@ -215,7 +219,9 @@ function initialize(project, { forceRecreate = false } = {}) {
     setActive(true);
     controller.seek(0);
     legacyVideo?.pause();
-    $("previewSubtitle").textContent = (hasAndroidSources ? "Fotograma nativo Android · reproducción continua pendiente" : "Vista previa multipista") + " · " + videoClips.length + " clip(s)";
+    $("previewSubtitle").textContent = (hasAndroidSources || hasAndroidAudioSources
+      ? "Medios Android · reproducción continua pendiente"
+      : "Vista previa multipista") + " · " + videoClips.length + " clip(s)";
   } catch (error) {
     showLegacyFallback(error);
   }
@@ -378,10 +384,15 @@ $("playBtn")?.addEventListener("click", event => {
     $("playBtn").textContent = "▶";
     return;
   }
-  if (!canStartContinuousPreview({ hasAndroidFrameOnlyVideo: androidFrameOnlyPlayback })) {
+  if (!canStartContinuousPreview({
+    hasAndroidFrameOnlyVideo: androidFrameOnlyPlayback,
+    hasAndroidNativeAudioPending: Boolean(latestPlan?.audioLayers?.some(layer =>
+      layer.source?.kind === "android-content-uri"
+    )),
+  })) {
     const toast = $("toast");
     if (toast) {
-      toast.textContent = "La vista Android permite inspeccionar y buscar fotogramas. La reproducción continua se habilitará al integrar el decodificador nativo MediaCodec.";
+      toast.textContent = "La reproducción continua de medios Android todavía no está integrada. Los archivos Android se conservan en el proyecto, pero no se envían al mezclador de audio del navegador.";
       toast.classList.add("show");
     }
     return;
