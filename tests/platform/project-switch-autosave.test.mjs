@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectLegacyEditorAutosave, restoreRecoverySnapshot } from '../../www/src/platform/legacy-editor-autosave.mjs';
+import { connectLegacyEditorAutosave, keepCurrentSession, restoreRecoverySnapshot } from '../../www/src/platform/legacy-editor-autosave.mjs';
 import { createProject, serializeProject } from '../../www/src/core/project-model.mjs';
 
 test('opening another project first saves the pending edits of the current one', async t => {
@@ -73,6 +73,33 @@ test('failed recovery pre-restore flush leaves the active project and recovery c
       parse: contents => ({ contents }),
       flush: async () => { events.push('flush'); throw new Error('disk write failed'); },
       apply: () => { events.push('apply'); },
+      dismiss: () => { events.push('dismiss'); },
+    }),
+    /disk write failed/,
+  );
+  assert.deepEqual(events, ['flush']);
+});
+
+
+test('keeping the current session flushes it before dismissing the recovery candidate', async () => {
+  const events = [];
+  const snapshot = { contents: 'older-recovery' };
+  const kept = await keepCurrentSession({
+    snapshot,
+    flush: async options => { events.push('flush:' + options.reason); },
+    dismiss: candidate => { events.push('dismiss:' + candidate.contents); },
+  });
+  assert.equal(kept, true);
+  assert.deepEqual(events, ['flush:before-dismiss-recovery', 'dismiss:older-recovery']);
+});
+
+test('failed current-session flush does not dismiss the recovery candidate', async () => {
+  const events = [];
+  const snapshot = { contents: 'older-recovery' };
+  await assert.rejects(
+    keepCurrentSession({
+      snapshot,
+      flush: async () => { events.push('flush'); throw new Error('disk write failed'); },
       dismiss: () => { events.push('dismiss'); },
     }),
     /disk write failed/,
