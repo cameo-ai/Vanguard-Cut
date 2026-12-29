@@ -175,21 +175,23 @@ public class NativeAudioMixerGroupTest {
                 return count;
             }
         };
-        NativeAudioMixerGroup group = new NativeAudioMixerGroup(48000, 1, 8, 2, output);
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(8000, 1, 8, 2, output);
         short[] scratch = new short[2];
         try {
             group.registerSession("decoder-a");
             assertEquals(1, group.enqueueDecodedPcmAtTimestamp(
-                "decoder-a", 0L, 0L, 0L,
+                "decoder-a", 10_000_125L, 10_000_000L, 0L,
                 ByteBuffer.wrap(new byte[] {(byte) 0xe8, 0x03}),
-                0, 2, 48000, 1, AudioFormat.ENCODING_PCM_16BIT,
+                0, 2, 8000, 1, AudioFormat.ENCODING_PCM_16BIT,
                 scratch, 0, 1
             ));
             group.start();
             assertTrue("timestamp-aligned PCM did not reach shared output", wrote.await(2, TimeUnit.SECONDS));
-            assertEquals(2, captured.size());
-            assertEquals(1000, (int) captured.get(0));
-            assertEquals(1000, (int) captured.get(1));
+            assertEquals(4, captured.size());
+            assertEquals(0, (int) captured.get(0));
+            assertEquals(0, (int) captured.get(1));
+            assertEquals(1000, (int) captured.get(2));
+            assertEquals(1000, (int) captured.get(3));
         } finally {
             group.release();
         }
