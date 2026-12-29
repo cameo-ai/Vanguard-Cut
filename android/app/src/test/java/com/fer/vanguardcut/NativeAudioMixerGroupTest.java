@@ -266,6 +266,27 @@ public class NativeAudioMixerGroupTest {
 
 
     @Test
+    public void releasesTheSingleSharedOutputExactlyOnce() {
+        final java.util.concurrent.atomic.AtomicInteger releaseCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+        NativeAudioMixerOutput.PcmOutput output = new NativeAudioMixerOutput.PcmOutput() {
+            @Override public void play() {}
+            @Override public void pause() {}
+            @Override public void flush() {}
+            @Override public void release() { releaseCount.incrementAndGet(); }
+            @Override public int write(short[] samples, int offset, int count) { return count; }
+        };
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(48000, 2, 64, 16, output);
+        group.registerSession("decoder-a");
+        group.registerSession("decoder-b");
+
+        group.release();
+        group.release();
+
+        assertEquals("one group must own and release exactly one PCM output", 1, releaseCount.get());
+    }
+
+    @Test
     public void lifecycleOperationsRejectUseAfterRelease() {
         NativeAudioMixerGroup group = new NativeAudioMixerGroup(
             48000, 1, 64, 16, new SilentOutput()
