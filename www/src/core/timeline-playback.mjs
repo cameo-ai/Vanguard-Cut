@@ -79,6 +79,57 @@ export function createTimelineRenderPlan(project, frame, sequenceId = project?.s
   };
 }
 
+/**
+ * Build a deterministic schedule of every audible timeline clip.
+ *
+ * Unlike createTimelineRenderPlan(), this includes clips that have not started
+ * yet or are not active at the current playhead. Platform audio engines can use
+ * it to open and schedule source decoders before their timeline start.
+ */
+export function createTimelineAudioSchedule(project, sequenceId = project?.sequences?.[0]?.id) {
+  assertProject(project);
+  const sequence = project.sequences.find(item => item.id === sequenceId);
+  if (!sequence) throw new RangeError("Sequence does not exist.");
+
+  const rate = createFrameRate(
+    project.settings?.frameRate?.numerator,
+    project.settings?.frameRate?.denominator,
+  );
+  const audioTracks = sequence.tracks.filter(track => track.type === "audio");
+  const hasSoloAudioTrack = audioTracks.some(track =>
+    track.solo === true && track.muted !== true && track.enabled !== false
+  );
+  const audioLayers = [];
+
+  sequence.tracks.forEach((track, trackIndex) => {
+    if (track.type !== "audio" || track.enabled === false || track.muted === true) return;
+    if (hasSoloAudioTrack && track.solo !== true) return;
+    for (const clip of track.clips) {
+      if (clip.muted === true) continue;
+      const sourceFrame = evaluateClipSourceFrame(clip, 0);
+      audioLayers.push({
+        clipId: clip.id,
+        trackId: track.id,
+        trackIndex,
+        mediaId: clip.mediaId ?? null,
+        timelineStartFrame: clip.timelineStartFrame,
+        timelineEndFrame: clip.timelineStartFrame + clip.durationFrames,
+        durationFrames: clip.durationFrames,
+        sourceFrame,
+        sourceTimeSeconds: sourceFrame * rate.denominator / rate.numerator,
+        playbackRate: evaluateClipPlaybackRate(clip, 0),
+        gain: audioEnvelopeGain(clip, 0, rate) * evaluateAutomation(clip.automationGain, 0, 1),
+        clipPan: evaluateAutomation(clip.automationPan, 0, Number.isFinite(clip.pan) ? clip.pan : 0),
+        trackGain: Number.isFinite(track.gain) ? Math.max(0, Math.min(4, track.gain)) : 1,
+        trackPan: Number.isFinite(track.pan) ? Math.max(-1, Math.min(1, track.pan)) : 0,
+        source: clip.source ?? null,
+      });
+    }
+  });
+
+  return { sequenceId: sequence.id, frameRate: rate, audioLayers };
+}
+
 /** Convert a media-clock time to the nearest timeline frame using the project's rational rate. */
 export function timelineFrameAtTime(seconds, project, rounding = "nearest") {
   assertProject(project);
