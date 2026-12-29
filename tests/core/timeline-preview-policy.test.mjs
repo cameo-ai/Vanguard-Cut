@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canReuseTimelinePreviewEngine } from "../../www/src/core/timeline-preview-policy.mjs";
+import { canReuseTimelinePreviewEngine, getContinuousPreviewBlockReason } from "../../www/src/core/timeline-preview-policy.mjs";
 
 test("reuses a healthy engine for the same project", () => {
   assert.equal(canReuseTimelinePreviewEngine({
@@ -67,4 +67,12 @@ test("blocks continuous playback while Android audio native playback is not inte
   const { canStartContinuousPreview } = await import("../../www/src/core/timeline-preview-policy.mjs");
   assert.equal(canStartContinuousPreview({ hasAndroidNativeAudioPending: true }), false);
   assert.equal(canStartContinuousPreview({ hasAndroidFrameOnlyVideo: true, hasAndroidNativeAudioPending: false }), false);
+});
+
+
+test("reports the exact Android playback capability that blocks continuous preview", () => {
+  assert.equal(getContinuousPreviewBlockReason({ hasAndroidNativeAudioPending: true }), "android-native-audio-pending");
+  assert.equal(getContinuousPreviewBlockReason({ hasAndroidFrameOnlyVideo: true }), "android-frame-only-video");
+  assert.equal(getContinuousPreviewBlockReason({}), null);
+  assert.equal(getContinuousPreviewBlockReason({ hasAndroidFrameOnlyVideo: true, hasAndroidNativeAudioPending: true }), "android-native-audio-pending");
 });
