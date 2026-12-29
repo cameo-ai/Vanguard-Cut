@@ -11,6 +11,7 @@ import { appendAndroidVideoMediaToProject, appendAndroidAudioMediaToProject } fr
 
 const $ = id => document.getElementById(id);
 const androidMediaEngine = createAndroidMediaEngine();
+let pipImportTrackId = null;
 const frame = $("videoFrame");
 const legacyVideo = $("video");
 const canvas = document.createElement("canvas");
@@ -217,7 +218,7 @@ function initialize(project, { forceRecreate = false } = {}) {
 
 
 
-async function importAndroidMedia(kind) {
+async function importAndroidMedia(kind, { trackId = null } = {}) {
   const api = globalThis.vanguardAutosave;
   if (!api) throw new Error("El sistema de proyectos todavía se está iniciando.");
   const selected = await androidMediaEngine.pickMedia({ kind });
@@ -243,7 +244,7 @@ async function importAndroidMedia(kind) {
   const project = api.getProjectSnapshot();
   if (!project) throw new Error("No hay un proyecto activo para importar el medio.");
   const result = kind === "video"
-    ? appendAndroidVideoMediaToProject(project, media, durationUs / 1_000_000)
+    ? appendAndroidVideoMediaToProject(project, media, durationUs / 1_000_000, trackId ? { trackId, timelineStartFrame: 0 } : {})
     : appendAndroidAudioMediaToProject(project, media, durationUs / 1_000_000);
   api.setProjectSnapshot(result.project);
   document.dispatchEvent(new CustomEvent("vanguard:media-ready", { detail: { mediaIds: [mediaId] } }));
@@ -269,7 +270,7 @@ async function importAdditionalAudio(files) {
   const toast=$("toast");toast.textContent=imported.length?imported.length+" archivo(s) de audio añadido(s) a la línea de tiempo"+(failures.length?". "+failures.join(" · "):"."):"No se importó ningún audio. "+failures.join(" · ");toast.classList.add("show");
 }
 
-async function importAdditionalVideos(files) {
+async function importAdditionalVideos(files, { trackId = null } = {}) {
   const api = globalThis.vanguardAutosave;
   const registry = api?.mediaRegistry;
   if (!api || !registry) {
@@ -294,7 +295,7 @@ async function importAdditionalVideos(files) {
       const result = appendVideoMediaToProject(project, {
         id: mediaId, name: file.name, mimeType: file.type,
         size: file.size, lastModified: file.lastModified, sha256,
-      }, duration);
+      }, duration, trackId ? { trackId, timelineStartFrame: 0 } : {});
       project = result.project;
       imported.push({ mediaId, name: file.name });
     } catch (error) {
@@ -318,6 +319,20 @@ async function importAdditionalVideos(files) {
   toast.classList.add("show");
 }
 
+$("addPipMediaBtn")?.addEventListener("click", () => {
+  $("addVideoTrack")?.click();
+  const project = globalThis.vanguardAutosave?.getProjectSnapshot?.();
+  const sequence = project?.sequences?.find(item => item.id === project.activeSequenceId) || project?.sequences?.[0];
+  const pipTrack = [...(sequence?.tracks || [])].reverse().find(track => track.type === "video" && track.clips.length === 0);
+  if (!pipTrack) {
+    const toast = $("toast"); if (toast) { toast.textContent = "No se pudo crear la pista PIP."; toast.classList.add("show"); }
+    return;
+  }
+  pipImportTrackId = pipTrack.id;
+  if (androidMediaEngine.isAvailable()) {
+    void importAndroidMedia("video", { trackId: pipImportTrackId }).finally(() => { pipImportTrackId = null; });
+  } else $("multiMediaInput")?.click();
+});
 $("addMultipleMediaBtn")?.addEventListener("click", () => {
   if (androidMediaEngine.isAvailable()) {
     void importAndroidMedia("video").catch(error => {
@@ -335,11 +350,12 @@ $("addAudioMediaBtn")?.addEventListener("click", () => {
 $("audioMediaInput")?.addEventListener("change",event=>{const files=Array.from(event.target.files||[]);if(files.length)importAdditionalAudio(files).catch(error=>{const toast=$("toast");toast.textContent=error?.message||"No se pudo importar el audio.";toast.classList.add("show");}).finally(()=>{event.target.value="";});});
 $("multiMediaInput")?.addEventListener("change", event => {
   const files = Array.from(event.target.files || []);
-  if (files.length) importAdditionalVideos(files).catch(error => {
+  const targetTrackId = pipImportTrackId;
+  if (files.length) importAdditionalVideos(files, { trackId: targetTrackId }).catch(error => {
     const toast = $("toast");
     toast.textContent = error?.message || "No se pudieron importar los vídeos.";
     toast.classList.add("show");
-  }).finally(() => { event.target.value = ""; });
+  }).finally(() => { event.target.value = ""; pipImportTrackId = null; });
 });
 
 function refresh(event) {
