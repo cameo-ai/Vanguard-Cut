@@ -119,4 +119,22 @@ public class NativeAudioMixerGroupTest {
         }
     }
 
+
+    @Test
+    public void exposesTrackCountAndPerSessionActivation() {
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(
+            48000, 2, 64, 16, new SilentOutput()
+        );
+        try {
+            assertEquals(2, group.getTrackCount());
+            group.registerSession("decoder-a");
+            group.registerSession("decoder-b");
+            group.setTrackActive("decoder-a", false);
+            group.setTrackActive("decoder-a", true);
+            group.setTrackActive("decoder-b", false);
+        } finally {
+            group.release();
+        }
+    }
+
 }
