@@ -1,0 +1,106 @@
+package com.fer.vanguardcut;
+
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Owns one native timeline mixer and assigns stable mixer lanes to decoder
+ * sessions. A lane is not recycled after a session ends: queued tail PCM may
+ * still be draining, and reusing it could mix a new source into that tail.
+ *
+ * Decoder workers remain responsible for supplying timeline-aligned PCM and
+ * honoring enqueue backpressure. This class centralizes lane ownership and
+ * group-level output lifecycle; it does not itself own MediaCodec sessions.
+ */
+public final class NativeAudioMixerGroup {
+    private final NativeAudioMixerCoordinator coordinator;
+    private final Map<String, Integer> sessionTracks = new HashMap<>();
+    private final boolean[] allocated;
+    private boolean released;
+
+    public NativeAudioMixerGroup(int outputSampleRate, int trackCount,
+                                 int queueCapacityFrames, int blockFrames,
+                                 NativeAudioMixerOutput.PcmOutput output) {
+        if (trackCount < 1 || trackCount > 64) {
+            throw new IllegalArgumentException("A native audio mixer group must contain between 1 and 64 tracks.");
+        }
+        allocated = new boolean[trackCount];
+        coordinator = new NativeAudioMixerCoordinator(
+            outputSampleRate, trackCount, queueCapacityFrames, blockFrames, output
+        );
+    }
+
+    /** Allocates one stable lane per decoder session; repeated registration is idempotent. */
+    public synchronized int registerSession(String sessionId) {
+        ensureActive();
+        if (sessionId == null || sessionId.trim().isEmpty()) {
+            throw new IllegalArgumentException("A non-empty decoder session ID is required.");
+        }
+        Integer existing = sessionTracks.get(sessionId);
+        if (existing != null) return existing;
+        for (int i = 0; i < allocated.length; i++) {
+            if (!allocated[i]) {
+                allocated[i] = true;
+                sessionTracks.put(sessionId, i);
+                return i;
+            }
+        }
+        throw new IllegalStateException("The shared native audio mixer has no free decoder tracks.");
+    }
+
+    public synchronized int getTrackIndex(String sessionId) {
+        ensureActive();
+        Integer index = sessionTracks.get(sessionId);
+        if (index == null) throw new IllegalStateException("The decoder session is not registered with this mixer group.");
+        return index;
+    }
+
+    /** Marks the lane ended but keeps it reserved until the group is released. */
+    public synchronized void endSession(String sessionId) {
+        ensureActive();
+        Integer index = sessionTracks.get(sessionId);
+        if (index == null) return;
+        coordinator.setTrackEnded(index);
+        sessionTracks.remove(sessionId);
+    }
+
+    public void setTrackMix(String sessionId, float gain, float pan) {
+        coordinator.setTrackMix(getTrackIndex(sessionId), gain, pan);
+    }
+
+    public int enqueueDecodedPcm(String sessionId, long timelineStartFrame,
+                                 ByteBuffer pcm, int offsetBytes, int sizeBytes,
+                                 int sourceSampleRate, int channelCount, int pcmEncoding,
+                                 short[] conversionBuffer, int conversionOffsetFrames,
+                                 int maxFrames) {
+        return coordinator.enqueueDecodedPcm(
+            getTrackIndex(sessionId), timelineStartFrame, pcm, offsetBytes, sizeBytes,
+            sourceSampleRate, channelCount, pcmEncoding,
+            conversionBuffer, conversionOffsetFrames, maxFrames
+        );
+    }
+
+    public int enqueueSilenceUntil(String sessionId, long timelineEndFrame) {
+        return coordinator.enqueueSilenceUntil(getTrackIndex(sessionId), timelineEndFrame);
+    }
+
+    public void start() { ensureActive(); coordinator.start(); }
+    public void pause() { ensureActive(); coordinator.pause(); }
+    public void resume() { ensureActive(); coordinator.resume(); }
+    public void resetTimeline(long startFrame) { ensureActive(); coordinator.resetTimeline(startFrame); }
+    public boolean isDrained() { ensureActive(); return coordinator.isDrained(); }
+    public long getWrittenFrames() { ensureActive(); return coordinator.getWrittenFrames(); }
+    public String getLastError() { ensureActive(); return coordinator.getLastError(); }
+
+    public synchronized void release() {
+        if (released) return;
+        released = true;
+        sessionTracks.clear();
+        coordinator.release();
+    }
+
+    private synchronized void ensureActive() {
+        if (released) throw new IllegalStateException("The shared native audio mixer group has been released.");
+    }
+}
