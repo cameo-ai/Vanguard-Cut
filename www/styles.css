@@ -139,3 +139,70 @@
   .rail-btn{font-size:8px}
 }
 
+
+
+/* Mobile editor polish — compact, touch-first CapCut-inspired workspace */
+@media (max-width:650px) {
+  :root { --mobile-gutter: 12px; }
+  html, body { min-height:100%; background:#080a0f; }
+  .topbar {
+    height:56px; min-height:56px; padding:0 var(--mobile-gutter);
+    background:#10131a; border-bottom:1px solid #252b36;
+  }
+  .brand { font-size:14px; letter-spacing:-.35px; }
+  .brandmark { font-size:17px; }
+  .top-actions select { width:82px; font-size:9px; }
+  .top-actions>.primary { padding:9px 10px; font-size:10px; }
+  .app-shell { min-height:calc(100dvh - 56px); padding-bottom:76px; }
+  .workspace { padding:10px var(--mobile-gutter) 18px; background:#080a0f; }
+  .preview-head { margin:0 1px 8px; min-height:30px; }
+  .preview-head h2 { font-size:13px; letter-spacing:.1px; }
+  .preview-head .muted { font-size:9px; }
+  .preview-stage {
+    height:clamp(190px,30svh,290px); min-height:190px;
+    border:1px solid #202633; border-radius:10px;
+    background:radial-gradient(ellipse at center,#151a24 0%,#080a0f 72%);
+  }
+  .video-frame { height:94%; max-width:78%; border-radius:3px; box-shadow:0 8px 30px #0008; }
+  .transport { min-height:48px; padding:7px 2px 9px; gap:9px; }
+  .play-btn { width:36px; height:36px; flex-basis:36px; border-radius:50%; }
+  .timeline-header { margin:8px 0 9px; min-height:30px; }
+  .timeline-header h2 { font-size:13px; }
+  .timeline-actions { max-width:calc(100vw - 105px); gap:5px; }
+  .timeline-actions .icon-btn { min-width:28px; flex-basis:28px; border-radius:7px; }
+  .timeline {
+    grid-template-columns:46px minmax(0,1fr);
+    border-radius:9px; border-color:#272e3a; background:#11151d;
+  }
+  .track-labels { background:#11151d; }
+  #trackLabels .vcut-track-label {
+    height:48px; min-height:48px; padding:0 5px;
+    font-size:9px; letter-spacing:-.2px;
+  }
+  #timelineTracks .vcut-track-lane { height:48px; min-height:48px; }
+  #timelineTracks .vcut-clip { top:6px; height:35px; border-radius:5px; }
+  #ruler { background:#0e1219; }
+  .trim-controls,.audio-clip-controls,.audio-track-controls,.audio-automation-controls {
+    background:#11151d; border-color:#272e3a; border-radius:9px;
+  }
+  .rail {
+    height:76px; min-height:76px; padding:6px 8px max(7px,env(safe-area-inset-bottom));
+    background:rgba(15,18,25,.98); border-top:1px solid #303744;
+    box-shadow:0 -10px 28px #0007;
+  }
+  .rail-btn { gap:5px; border-radius:9px; font-size:9px; }
+  .rail-btn b { font-size:20px; }
+  .rail-btn.active { color:#fff; background:#273246; box-shadow:inset 0 0 0 1px #394967; }
+  .sidebar { bottom:76px; border-radius:14px 14px 0 0; }
+  .toast { bottom:86px; }
+}
+@media (max-width:380px) {
+  .topbar { height:54px; min-height:54px; }
+  .brand { font-size:12px; }
+  .top-actions select { width:74px; }
+  .top-actions>.primary { padding:8px 7px; font-size:9px; }
+  .preview-stage { height:27svh; min-height:178px; }
+  .timeline { grid-template-columns:42px minmax(0,1fr); }
+  .rail { height:72px; min-height:72px; }
+  .sidebar { bottom:72px; }
+}
