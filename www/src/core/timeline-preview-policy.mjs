@@ -10,8 +10,14 @@ export function canReuseTimelinePreviewEngine({ currentProjectId, nextProjectId,
  * MediaMetadataRetriever is suitable for frame inspection, not continuous
  * playback. Keep the transport stopped until a native streaming decoder exists.
  */
-export function canStartContinuousPreview({ hasAndroidFrameOnlyVideo, hasAndroidNativeAudioPending }) {
-  return hasAndroidFrameOnlyVideo !== true && hasAndroidNativeAudioPending !== true;
+export function getContinuousPreviewBlockReason({ hasAndroidFrameOnlyVideo, hasAndroidNativeAudioPending }) {
+  if (hasAndroidNativeAudioPending === true) return "android-native-audio-pending";
+  if (hasAndroidFrameOnlyVideo === true) return "android-frame-only-video";
+  return null;
+}
+
+export function canStartContinuousPreview(options = {}) {
+  return getContinuousPreviewBlockReason(options) === null;
 }
 
 /**
