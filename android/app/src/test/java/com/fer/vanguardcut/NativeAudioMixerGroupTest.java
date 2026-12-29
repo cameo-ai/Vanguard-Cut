@@ -197,4 +197,47 @@ public class NativeAudioMixerGroupTest {
         }
     }
 
+
+    @Test
+    public void alignsTwoSessionsWithDifferentPtsAndClipOriginsOnOneTimeline() throws Exception {
+        final CountDownLatch wrote = new CountDownLatch(1);
+        final java.util.List<Short> captured = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        NativeAudioMixerOutput.PcmOutput output = new NativeAudioMixerOutput.PcmOutput() {
+            @Override public void play() {}
+            @Override public void pause() {}
+            @Override public void flush() {}
+            @Override public void release() {}
+            @Override public int write(short[] samples, int offset, int count) {
+                for (int i = 0; i < count; i++) captured.add(samples[offset + i]);
+                wrote.countDown();
+                return count;
+            }
+        };
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(8000, 2, 8, 2, output);
+        short[] scratch = new short[2];
+        try {
+            group.registerSession("decoder-a");
+            group.registerSession("decoder-b");
+            assertEquals(1, group.enqueueDecodedPcmAtTimestamp(
+                "decoder-a", 10_000_125L, 10_000_000L, 0L,
+                ByteBuffer.wrap(new byte[] {(byte) 0xe8, 0x03}),
+                0, 2, 8000, 1, AudioFormat.ENCODING_PCM_16BIT, scratch, 0, 1
+            ));
+            assertEquals(1, group.enqueueDecodedPcmAtTimestamp(
+                "decoder-b", 20_000_000L, 20_000_000L, 1L,
+                ByteBuffer.wrap(new byte[] {(byte) 0xd0, 0x07}),
+                0, 2, 8000, 1, AudioFormat.ENCODING_PCM_16BIT, scratch, 0, 1
+            ));
+            group.start();
+            assertTrue("aligned sessions did not reach shared output", wrote.await(2, TimeUnit.SECONDS));
+            assertEquals(4, captured.size());
+            assertEquals(0, (int) captured.get(0));
+            assertEquals(0, (int) captured.get(1));
+            assertEquals(3000, (int) captured.get(2));
+            assertEquals(3000, (int) captured.get(3));
+        } finally {
+            group.release();
+        }
+    }
+
 }
