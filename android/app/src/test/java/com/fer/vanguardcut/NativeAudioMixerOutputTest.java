@@ -91,6 +91,35 @@ public class NativeAudioMixerOutputTest {
     }
 
     @Test
+    public void concurrentReleaseCallsReleaseUnderlyingOutputOnlyOnce() throws Exception {
+        final CountDownLatch pauseCalls = new CountDownLatch(2);
+        final java.util.concurrent.atomic.AtomicInteger releaseCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+        NativeAudioMixerOutput.PcmOutput fake = new NativeAudioMixerOutput.PcmOutput() {
+            @Override public void play() {}
+            @Override public void pause() {
+                pauseCalls.countDown();
+                try { pauseCalls.await(300, TimeUnit.MILLISECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+            @Override public void flush() {}
+            @Override public int write(short[] source, int offset, int count) { return count; }
+            @Override public void release() { releaseCount.incrementAndGet(); }
+        };
+        NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 2, fake);
+        Thread first = new Thread(output::release, "mixer-release-a");
+        Thread second = new Thread(output::release, "mixer-release-b");
+        first.start();
+        second.start();
+        first.join(2000);
+        second.join(2000);
+
+        assertFalse("first release call did not finish", first.isAlive());
+        assertFalse("second release call did not finish", second.isAlive());
+        assertEquals("concurrent release must free the underlying output once", 1, releaseCount.get());
+    }
+
+    @Test
     public void pauseStopsMixerFromConsumingFurtherQueuedBlocksUntilResume() throws Exception {
         PauseGatePcmOutput fake = new PauseGatePcmOutput();
         NativeAudioMixerOutput output = new NativeAudioMixerOutput(48000, 1, 8, 1, fake);
