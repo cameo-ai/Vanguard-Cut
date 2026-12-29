@@ -32,6 +32,7 @@ let activeAbort = null;
 let active = false;
 let failed = false;
 let androidFrameOnlyPlayback = false;
+let androidNativeAudioPlaybackPending = false;
 
 function setActive(value) {
   active = value;
@@ -133,6 +134,7 @@ function disposeEngine() {
   rendering = false;
   failed = false;
   androidFrameOnlyPlayback = false;
+  androidNativeAudioPlaybackPending = false;
   projectId = null;
   setActive(false);
 }
@@ -164,6 +166,7 @@ function initialize(project, { forceRecreate = false } = {}) {
   }
   if (canReuseTimelinePreviewEngine({ currentProjectId: projectId, nextProjectId: project.id, hasController: Boolean(controller), failed, forceRecreate })) {
     androidFrameOnlyPlayback = hasAndroidSources;
+    androidNativeAudioPlaybackPending = hasAndroidAudioSources;
     const previousFrame = controller.currentFrame;
     controller.setProject(project, sequence.id);
     controller.seek(Math.min(previousFrame, controller.endFrame));
@@ -171,6 +174,7 @@ function initialize(project, { forceRecreate = false } = {}) {
   }
   disposeEngine();
   androidFrameOnlyPlayback = hasAndroidSources;
+  androidNativeAudioPlaybackPending = hasAndroidAudioSources;
   try {
     const browserDecoder = hasRegisteredSources
       ? createBrowserFrameDecoder({ registry, maxCachedFrames: 18, maxCacheBytes: 48 * 1024 * 1024 })
@@ -386,9 +390,7 @@ $("playBtn")?.addEventListener("click", event => {
   }
   if (!canStartContinuousPreview({
     hasAndroidFrameOnlyVideo: androidFrameOnlyPlayback,
-    hasAndroidNativeAudioPending: Boolean(latestPlan?.audioLayers?.some(layer =>
-      layer.source?.kind === "android-content-uri"
-    )),
+    hasAndroidNativeAudioPending: androidNativeAudioPlaybackPending,
   })) {
     const toast = $("toast");
     if (toast) {
