@@ -325,7 +325,7 @@ public class NativeAudioMixerOutputTest {
                 conversion, 0, 4
             ));
             assertEquals(1, coordinator.enqueueDecodedPcmAtTimestamp(
-                0, 62500L, 0L, 0L, second, 0, second.remaining(),
+                0, 63L, 0L, 0L, second, 0, second.remaining(),
                 48000, 1, android.media.AudioFormat.ENCODING_PCM_16BIT,
                 conversion, 0, 4
             ));
