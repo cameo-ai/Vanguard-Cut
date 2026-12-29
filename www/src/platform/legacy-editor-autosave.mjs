@@ -150,7 +150,7 @@ export async function connectLegacyEditorAutosave({
           effects.saturation = Number(element('saturation')?.value) || 100;
         }
       }
-      if (audioClip && endFrame > startFrame) {
+      if (audioClip?.source === 'embedded-video-audio' && endFrame > startFrame) {
         audioClip.sourceInFrame = startFrame;
         audioClip.sourceOutFrame = endFrame;
         audioClip.durationFrames = endFrame - startFrame;
