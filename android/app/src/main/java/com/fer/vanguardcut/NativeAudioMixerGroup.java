@@ -75,7 +75,7 @@ public final class NativeAudioMixerGroup {
     }
 
     /** Returns the fixed number of decoder lanes owned by this group. */
-    public int getTrackCount() {
+    public synchronized int getTrackCount() {
         ensureActive();
         return allocated.length;
     }
@@ -115,13 +115,13 @@ public final class NativeAudioMixerGroup {
         return coordinator.enqueueSilenceUntil(getTrackIndex(sessionId), timelineEndFrame);
     }
 
-    public void start() { ensureActive(); coordinator.start(); }
-    public void pause() { ensureActive(); coordinator.pause(); }
-    public void resume() { ensureActive(); coordinator.resume(); }
-    public void resetTimeline(long startFrame) { ensureActive(); coordinator.resetTimeline(startFrame); }
-    public boolean isDrained() { ensureActive(); return coordinator.isDrained(); }
-    public long getWrittenFrames() { ensureActive(); return coordinator.getWrittenFrames(); }
-    public String getLastError() { ensureActive(); return coordinator.getLastError(); }
+    public synchronized void start() { ensureActive(); coordinator.start(); }
+    public synchronized void pause() { ensureActive(); coordinator.pause(); }
+    public synchronized void resume() { ensureActive(); coordinator.resume(); }
+    public synchronized void resetTimeline(long startFrame) { ensureActive(); coordinator.resetTimeline(startFrame); }
+    public synchronized boolean isDrained() { ensureActive(); return coordinator.isDrained(); }
+    public synchronized long getWrittenFrames() { ensureActive(); return coordinator.getWrittenFrames(); }
+    public synchronized String getLastError() { ensureActive(); return coordinator.getLastError(); }
 
     public synchronized void release() {
         if (released) return;
