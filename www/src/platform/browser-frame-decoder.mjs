@@ -192,9 +192,11 @@ function waitForPresentedFrame(video, signal) {
     const onAbort = () => { cleanup(); reject(abortError()); };
     signal?.addEventListener("abort", onAbort, { once: true });
     timer = setTimeout(() => {
+      // Android WebView may never fire this callback for an off-screen video. The seek
+      // has already completed, so draw the current frame instead of failing the preview.
       cleanup();
-      reject(new Error("Timed out waiting for a decoded video frame."));
-    }, 10000);
+      resolve();
+    }, 500);
     callbackId = video.requestVideoFrameCallback(() => {
       cleanup();
       resolve();
