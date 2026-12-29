@@ -69,6 +69,17 @@ public final class NativeAudioMixerGroup {
         coordinator.setTrackMix(getTrackIndex(sessionId), gain, pan);
     }
 
+    /** Enables or disables one source at the shared output timeline boundary. */
+    public void setTrackActive(String sessionId, boolean active) {
+        coordinator.setTrackActive(getTrackIndex(sessionId), active);
+    }
+
+    /** Returns the fixed number of decoder lanes owned by this group. */
+    public int getTrackCount() {
+        ensureActive();
+        return allocated.length;
+    }
+
     public int enqueueDecodedPcm(String sessionId, long timelineStartFrame,
                                  ByteBuffer pcm, int offsetBytes, int sizeBytes,
                                  int sourceSampleRate, int channelCount, int pcmEncoding,
