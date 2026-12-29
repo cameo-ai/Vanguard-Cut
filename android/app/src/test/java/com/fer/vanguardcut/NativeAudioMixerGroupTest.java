@@ -240,4 +240,28 @@ public class NativeAudioMixerGroupTest {
         }
     }
 
+
+    @Test
+    public void endedSessionCannotEnqueueMorePcm() {
+        NativeAudioMixerGroup group = new NativeAudioMixerGroup(
+            48000, 1, 64, 16, new SilentOutput()
+        );
+        short[] scratch = new short[2];
+        try {
+            group.registerSession("decoder-a");
+            group.endSession("decoder-a");
+            try {
+                group.enqueueDecodedPcm(
+                    "decoder-a", 0L, ByteBuffer.wrap(new byte[] {0, 0}),
+                    0, 2, 48000, 1, AudioFormat.ENCODING_PCM_16BIT, scratch, 0, 1
+                );
+                fail("An ended decoder session must not enqueue additional PCM.");
+            } catch (IllegalStateException expected) {
+                assertTrue(expected.getMessage().contains("not registered"));
+            }
+        } finally {
+            group.release();
+        }
+    }
+
 }
