@@ -289,6 +289,7 @@ public class VanguardMediaEnginePlugin extends Plugin {
                             if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                                 playbackRequested.set(false);
                                 playbackState = "draining";
+                                if (mixer != null) mixer.setTrackEnded(0);
                             } else if (!playbackPaused) {
                                 playbackState = "playing";
                             }
