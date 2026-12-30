@@ -3,40 +3,82 @@
   const $ = id => document.getElementById(id), frame = $('videoFrame'), video = $('video');
   const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
   const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
-  const looks = { Clásico: ['#fff', '#000', ''], Amarillo: ['#ffe000', '#000', ''], Caja: ['#fff', '', '#000000cc'], Karaoke: ['#ffffff66', '#000', '', '#3dff8b'], Palabra: ['#fff', '#000', '', '', 1] };
-  let look = 'Clásico', captions = [], stickers = [];
-  const now = () => (window.vanguardTimelineFrame ?? 0) / (window.vanguardFps || 30) || video.currentTime || 0;
-  // Words shown at a time, and how many have already been sung.
-  const state = (cue, t) => {
-    const words = cue.text.split(/\s+/), done = Math.min(words.length, Math.floor((t - cue.start) / (cue.end - cue.start) * words.length) + 1);
-    return looks[look][4] ? { words: [words[done - 1]], done: 1 } : { words, done };
+  const base = { font: 'system-ui', color: '#ffffff', stroke: '#000000', outline: 15, box: '#000000', boxed: false, accent: '#3dff8b', mode: '', anim: '', size: 100, spacing: 0, lineGap: 12, y: 82, upper: false };
+  const templates = {
+    Limpio: {}, Impacto: { font: 'vc-anton', upper: true, size: 130, anim: 'pop' }, Amarillo: { font: 'vc-archivo-black', color: '#ffe000', anim: 'pop' },
+    Caja: { boxed: true, outline: 0 }, Etiqueta: { boxed: true, box: '#ffffff', color: '#111111', outline: 0, anim: 'rise' }, Karaoke: { mode: 'karaoke', color: '#ffffff', accent: '#3dff8b', font: 'vc-archivo-black' },
+    Resalta: { mode: 'word', accent: '#ff3d7f', font: 'vc-anton', upper: true, size: 125 }, 'Una palabra': { mode: 'single', font: 'vc-archivo-black', size: 160, anim: 'pop' },
+    Elegante: { font: 'vc-playfair-display', outline: 0, anim: 'fade' }, Cine: { font: 'vc-bebas-neue', spacing: 3, size: 120, y: 90, anim: 'fade' },
+    Manuscrito: { font: 'vc-caveat', size: 135, color: '#fff3c4' }, Cómic: { font: 'vc-bungee', color: '#ff5c50', stroke: '#ffffff', outline: 24, anim: 'pop' },
   };
+  const fonts = [['Sistema', 'system-ui'], ...['Anton', 'Archivo Black', 'Bebas Neue', 'Bungee', 'Caveat', 'Cinzel', 'Great Vibes', 'Lobster', 'Monoton', 'Orbitron', 'Pacifico', 'Permanent Marker', 'Playfair Display']
+    .map(name => [name, 'vc-' + name.toLowerCase().replaceAll(' ', '-')])];
+  let style = { ...base }, captions = [], stickers = [], shown = '';
+  const now = () => (window.vanguardTimelineFrame ?? 0) / (window.vanguardFps || 30) || video.currentTime || 0;
+  // What is visible at time t: the words, which one is being said, and the entry animation.
+  function view(cue, t) {
+    const all = (style.upper ? cue.text.toUpperCase() : cue.text).split(/\s+/);
+    const step = (cue.end - cue.start) / all.length, index = Math.max(0, Math.min(all.length - 1, Math.floor((t - cue.start) / step)));
+    const k = Math.min(1, (t - (style.mode === 'single' ? cue.start + index * step : cue.start)) / 0.18);
+    return { words: style.mode === 'single' ? [all[index]] : all, index: style.mode === 'single' ? 0 : index,
+      alpha: style.anim ? Math.max(0.05, k) : 1, scale: style.anim === 'pop' ? 0.6 + 0.4 * k : 1, rise: style.anim === 'rise' ? (1 - k) * 0.6 : 0 };
+  }
+  const colorOf = (i, index) => (style.mode === 'karaoke' && i <= index) || (style.mode === 'word' && i === index) ? style.accent : style.color;
   const layer = make('div', { className: 'c-layer' }), line = make('div', { className: 'c-line' });
   layer.append(line); frame.append(layer);
-  let shown = '';
+  const row = make('div', { className: 'c-track' });
+  function timeline() {
+    const tracks = document.querySelector('#timelineTracks');
+    if (!tracks || !window.vanguardAutosave) return;
+    const px = 0.7 * (parseFloat($('zoomLabel')?.textContent) || 100), key = px + JSON.stringify(captions);
+    if (tracks.lastElementChild !== row) tracks.append(row); // Keep it below the labelled tracks.
+    if (row.dataset.key === key) return;
+    row.dataset.key = key;
+    row.replaceChildren(...captions.map(cue => {
+      const block = button(cue.text, event => { event.stopPropagation(); seek(cue.start); });
+      Object.assign(block.style, { left: cue.start * px + 'px', width: Math.max(8, (cue.end - cue.start) * px) + 'px' });
+      return block;
+    }));
+  }
   function paint() {
-    const t = now(), cue = captions.find(item => t >= item.start && t < item.end);
-    const [color, stroke, box, sung] = looks[look];
-    const view = cue && state(cue, t), key = cue ? look + view.words.join(' ') + view.done : '';
+    const t = now(), cue = captions.find(item => t >= item.start && t < item.end), v = cue && view(cue, t);
+    const unit = frame.clientWidth / 360, key = v ? JSON.stringify([style, v, unit]) : '';
     if (key !== shown) {
       shown = key;
-      line.replaceChildren(...(view ? view.words.map((word, i) => make('span', { textContent: word + ' ', style: `color:${sung && i < view.done ? sung : color}` })) : []));
-      line.style.cssText = `-webkit-text-stroke:${stroke ? '.15em ' + stroke : '0'};background:${box && view ? box : 'none'}`;
+      line.replaceChildren(...(v ? v.words.map((word, i) => make('span', { textContent: word + ' ', style: `color:${colorOf(i, v.index)}` })) : []));
+      if (v) {
+        layer.style.top = style.y + '%';
+        Object.assign(line.style, { fontFamily: `${style.font}, sans-serif`, fontSize: 20 * unit * style.size / 100 + 'px', letterSpacing: style.spacing * unit + 'px',
+          lineHeight: 1 + style.lineGap / 100, webkitTextStroke: style.outline ? `${style.outline / 100}em ${style.stroke}` : '0',
+          background: style.boxed ? style.box : 'none', opacity: v.alpha, transform: `translateY(${v.rise}em) scale(${v.scale})` });
+      } else line.style.background = 'none';
     }
+    timeline();
     requestAnimationFrame(paint);
   }
-  requestAnimationFrame(paint);
   window.vanguardDrawLayers = (ctx, w, h, t) => {
-    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const item of stickers) { ctx.font = `${item.size * w / 360}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText(item.emoji, item.x * w, item.y * h); }
+    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const item of stickers) { ctx.font = `${item.size * w / 360}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText(item.emoji, item.x * w - item.size * w / 720, item.y * h); }
     const cue = captions.find(item => t >= item.start && t < item.end);
     if (cue) {
-      const [color, stroke, box, sung] = looks[look], view = state(cue, t), size = w / 18, text = view.words.join(' ');
-      ctx.font = `800 ${size}px system-ui`;
-      const width = Math.min(ctx.measureText(text).width, w * .9);
-      if (box) { ctx.fillStyle = box; ctx.fillRect(w / 2 - width / 2 - size * .3, h * .82 - size * .7, width + size * .6, size * 1.4); }
-      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = size * .15; ctx.strokeText(text, w / 2, h * .82, w * .9); }
-      ctx.fillStyle = sung || color; ctx.fillText(text, w / 2, h * .82, w * .9);
+      const v = view(cue, t), size = 20 * w / 360 * style.size / 100 * v.scale;
+      ctx.font = `800 ${size}px ${style.font}, sans-serif`; ctx.letterSpacing = style.spacing * w / 360 + 'px'; ctx.globalAlpha = v.alpha;
+      const lines = [[]];
+      v.words.forEach((word, i) => {
+        const current = lines.at(-1);
+        if (current.length && ctx.measureText([...current.map(item => item[0]), word].join(' ')).width > w * 0.88) lines.push([[word, i]]); else current.push([word, i]);
+      });
+      const height = size * (1 + style.lineGap / 100);
+      lines.forEach((words, n) => {
+        const total = ctx.measureText(words.map(item => item[0]).join(' ')).width, y = h * style.y / 100 + n * height + v.rise * size;
+        let x = (w - total) / 2;
+        if (style.boxed) { ctx.fillStyle = style.box; ctx.fillRect(x - size * 0.3, y - height / 2, total + size * 0.6, height); }
+        for (const [word, i] of words) {
+          if (style.outline) { ctx.strokeStyle = style.stroke; ctx.lineWidth = size * style.outline / 100; ctx.lineJoin = 'round'; ctx.strokeText(word, x, y); }
+          ctx.fillStyle = colorOf(i, v.index); ctx.fillText(word, x, y);
+          x += ctx.measureText(word + ' ').width;
+        }
+      });
     }
     ctx.restore();
   };
@@ -44,10 +86,15 @@
   const stamp = s => new Date(Math.round(s * 1000)).toISOString().slice(11, 23).replace('.', ',');
   const seconds = s => s.trim().replace(',', '.').split(':').reduce((total, part) => total * 60 + Number(part), 0);
   const list = make('div', { className: 'c-list' });
+  function seek(time) {
+    window.vanguardTimelineFrame = Math.round(time * (window.vanguardFps || 30));
+    document.dispatchEvent(new CustomEvent('vanguard:timeline-seek', { detail: { frame: window.vanguardTimelineFrame } }));
+    document.dispatchEvent(new CustomEvent('vanguard:timeline-frame', { detail: { frame: window.vanguardTimelineFrame } }));
+  }
   function render() {
     captions.sort((a, b) => a.start - b.start);
     list.replaceChildren(...captions.map(cue => make('div', { className: 'c-row' },
-      button(stamp(cue.start).slice(3, 8), () => { $('seek').value = cue.start / (Number(video.duration) || 1); window.vanguardTimelineFrame = Math.round(cue.start * (window.vanguardFps || 30)); document.dispatchEvent(new CustomEvent('vanguard:timeline-seek', { detail: { frame: window.vanguardTimelineFrame } })); }),
+      button(stamp(cue.start).slice(3, 8), () => seek(cue.start)),
       make('input', { value: cue.text, oninput: event => { cue.text = event.target.value; shown = null; } }),
       button('✕', () => { captions.splice(captions.indexOf(cue), 1); shown = null; render(); }))));
   }
@@ -65,7 +112,44 @@
     const srt = captions.map((cue, i) => `${i + 1}\n${stamp(cue.start)} --> ${stamp(cue.end)}\n${cue.text}\n`).join('\n');
     make('a', { href: URL.createObjectURL(new Blob([srt], { type: 'text/plain' })), download: 'subtitulos.srt' }).click();
   };
-  const styles = make('div', { className: 'a-grid' }, ...Object.keys(looks).map(name => button(name, () => { look = name; shown = null; })));
+  const styles = make('div', { className: 'c-design' });
+  const inputs = {};
+  const sync = () => { for (const [key, input] of Object.entries(inputs)) input[input.type === 'checkbox' ? 'checked' : 'value'] = style[key]; shown = null; };
+  function field(label, key, input) {
+    inputs[key] = input;
+    input.oninput = () => { style[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value; shown = null; };
+    return make('label', {}, make('span', { textContent: label }), input);
+  }
+  const range = (min, max) => make('input', { type: 'range', min, max });
+  const select = options => make('select', {}, ...options.map(([textContent, value]) => make('option', { textContent, value })));
+  styles.append(
+    make('div', { className: 'a-grid' }, ...Object.entries(templates).map(([name, values]) => button(name, () => { style = { ...base, ...values }; sync(); }))),
+    field('Fuente', 'font', select(fonts)), field('Color', 'color', make('input', { type: 'color' })), field('Destacado', 'accent', make('input', { type: 'color' })),
+    field('Color de contorno', 'stroke', make('input', { type: 'color' })), field('Contorno', 'outline', range(0, 30)),
+    field('Fondo', 'boxed', make('input', { type: 'checkbox' })), field('Color de fondo', 'box', make('input', { type: 'color' })),
+    field('Escala', 'size', range(60, 220)), field('Carácter', 'spacing', range(-2, 12)), field('Línea', 'lineGap', range(0, 60)), field('Posición', 'y', range(10, 92)),
+    field('Mayúsculas', 'upper', make('input', { type: 'checkbox' })),
+    field('Animación', 'anim', select([['Ninguna', ''], ['Rebote', 'pop'], ['Aparecer', 'fade'], ['Subir', 'rise']])),
+    field('Palabras', 'mode', select([['Frase', ''], ['Karaoke', 'karaoke'], ['Resaltar actual', 'word'], ['Una a la vez', 'single']])));
+  sync();
+  // Subtitles and their design are kept per project on this device.
+  let projectId = null, saved = '';
+  setInterval(() => {
+    const id = window.vanguardAutosave?.getProjectSnapshot?.().id;
+    if (!id) return;
+    try {
+      if (id !== projectId) {
+        projectId = id;
+        const data = JSON.parse(localStorage.getItem('vc-captions:' + id) || 'null');
+        captions = data?.captions || []; style = { ...base, ...data?.style }; saved = JSON.stringify({ captions, style });
+        sync(); render();
+      } else if (JSON.stringify({ captions, style }) !== saved) {
+        saved = JSON.stringify({ captions, style });
+        localStorage.setItem('vc-captions:' + id, saved);
+      }
+    } catch { /* Storage unavailable: subtitles stay for this session. */ }
+  }, 700);
+  requestAnimationFrame(paint);
   const panel = make('section', { className: 'panel', id: 'panel-captions' },
     make('h2', { textContent: 'Subtítulos' }), styles,
     button('+ Añadir en el cursor', () => { const start = now(); captions.push({ start, end: start + 2, text: 'Escribe aquí' }); render(); }),
