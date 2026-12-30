@@ -23,8 +23,7 @@
 
 
 /* Preview multipista progresivo: Canvas encima del reproductor legacy */
-#videoFrame.vcut-multipista-active #video,
-#videoFrame.vcut-multipista-active #titleOverlay { display:none!important; }
+#videoFrame.vcut-multipista-active #video { display:none!important; }
 #videoFrame .vcut-multipista-canvas {
   display:block;
   width:100%;
@@ -337,3 +336,9 @@ body.d-editor{height:100vh;overflow:hidden;margin:0}
 body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-ui,sans-serif;font-style:normal}
 .d-details *{min-width:0;max-width:100%}
 .d-details{overflow-x:hidden}
+#videoFrame #titleOverlay{z-index:6;outline:2px solid #c8ff3d;outline-offset:2px}
+#videoFrame #titleOverlay[hidden]{display:none}
+.t-handle{position:absolute;z-index:7;width:18px;height:18px;border-radius:50%;background:#c8ff3d;cursor:nwse-resize;touch-action:none}
+.t-handle[hidden]{display:none}
+.t-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+.t-gallery button{min-width:0;height:58px;border:1px solid var(--line);border-radius:8px;background:#0b0d11;font-size:15px;font-weight:800;overflow:hidden}
