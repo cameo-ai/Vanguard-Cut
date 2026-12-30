@@ -21,8 +21,8 @@ export function createBrowserAudioMixer({registry, AudioContextCtor=globalThis.A
     let chain=trackNodes.get(id);
     if(!chain){
       const gain=audio.createGain(), analyser=audio.createAnalyser?.()||null, panner=audio.createStereoPanner?.()||null;
-      if(analyser){analyser.fftSize=256;if(panner){gain.connect(panner);panner.connect(analyser);}else gain.connect(analyser);analyser.connect(audio.destination);}
-      else {if(panner){gain.connect(panner);panner.connect(audio.destination);}else gain.connect(audio.destination);}
+      if(analyser){analyser.fftSize=256;if(panner){gain.connect(panner);panner.connect(analyser);}else gain.connect(analyser);analyser.connect((globalThis.vanguardAudioBus?.(audio)||audio.destination));}
+      else {if(panner){gain.connect(panner);panner.connect((globalThis.vanguardAudioBus?.(audio)||audio.destination));}else gain.connect((globalThis.vanguardAudioBus?.(audio)||audio.destination));}
       chain={gain,panner,analyser,samples:analyser?new Float32Array(analyser.fftSize):null};trackNodes.set(id,chain);
     }
     chain.gain.gain.setTargetAtTime(Math.max(0,Math.min(4,Number.isFinite(layer.trackGain)?layer.trackGain:1)),audio.currentTime,0.015);

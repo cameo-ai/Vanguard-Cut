@@ -348,3 +348,4 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .d-details label{display:block;width:100%}
 .d-details input[type=range]{width:100%;margin:6px 0 0;box-sizing:border-box}
 .d-details :is(section,div){flex-shrink:0}
+.a-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}.a-grid button{min-width:0;height:52px;padding:2px;font-size:11px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}.a-grid button[aria-pressed=true]{background:#c8ff3d;color:#111;font-weight:700}
