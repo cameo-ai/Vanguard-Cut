@@ -362,3 +362,4 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .n-dialog button{padding:8px 14px;border:1px solid #444;border-radius:999px;background:none;color:#eee;margin-right:8px}
 .n-options button{margin:0}.n-dialog button.on{border-color:#c8ff3d;background:#2c2f24}.n-dialog .n-create{background:#eee;color:#111;margin-top:14px;font-weight:700}
 .n-error{color:#ff8a80;margin:6px 0 0}
+#recoveryModal{display:none!important}

@@ -17,6 +17,7 @@ const name = make("input", { value: "Proyecto sin título", maxLength: 80 });
 const background = make("input", { type: "color", value: choice.background, oninput: event => { choice.background = event.target.value; } });
 const error = make("p", { className: "n-error" });
 const dialog = make("dialog", { className: "n-dialog" });
+const recover = make("button", { type: "button", textContent: "Recuperar trabajo anterior", hidden: true });
 const create = make("button", { type: "button", className: "n-create", textContent: "Crear" });
 dialog.append(
   make("h2", { textContent: "Nuevo proyecto" }),
@@ -26,6 +27,7 @@ dialog.append(
   group("Fotogramas", "fps", [24, 25, 30, 50, 60], value => value + " fps"),
   make("div", { className: "n-row" }, make("span", { textContent: "Fondo" }), background),
   error, create,
+  recover,
   make("button", { type: "button", textContent: "Seguir sin crear", onclick: () => dialog.close() }),
 );
 document.body.append(dialog);
@@ -46,10 +48,18 @@ create.onclick = async () => {
   } catch (failure) { error.textContent = "No se pudo crear: " + failure.message; }
 };
 
-// Wait for the project system, and never cover the recovery question.
+// Recovery is offered inside this dialog instead of in its own window.
+const recovery = document.getElementById("recoveryModal");
+const offerRecovery = () => { recover.hidden = !recovery || recovery.classList.contains("hidden"); };
+if (recovery) new MutationObserver(offerRecovery).observe(recovery, { attributes: true, attributeFilter: ["class"] });
+recover.onclick = () => {
+  document.getElementById("restoreRecovery").click();
+  dialog.close();
+};
+
 const timer = setInterval(() => {
-  const recovery = document.getElementById("recoveryModal");
-  if (!window.vanguardAutosave || (recovery && !recovery.classList.contains("hidden"))) return;
+  if (!window.vanguardAutosave) return;
   clearInterval(timer);
+  offerRecovery();
   dialog.showModal();
-}, 800);
+}, 300);
