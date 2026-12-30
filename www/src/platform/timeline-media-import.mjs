@@ -62,12 +62,15 @@ export function appendVideoMediaToProject(project, media, durationSeconds, {
 /** Resolve duration metadata without taking ownership of the registry's object URL. */
 export function readBrowserVideoDuration(url, {
   documentRef = globalThis.document,
-  timeoutMs = 15000,
+  timeoutMs = 45000,
 } = {}) {
   if (typeof url !== "string" || !url) return Promise.reject(new TypeError("A media URL is required."));
   if (!documentRef?.createElement) return Promise.reject(new TypeError("A browser document is required."));
   const video = documentRef.createElement("video");
   video.preload = "metadata";
+  // A detached element can stall on some files in Electron, so keep it in the page while loading.
+  if (video.style) video.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+  documentRef.body?.append?.(video);
   video.muted = true;
   return new Promise((resolve, reject) => {
     let timer;
@@ -77,6 +80,7 @@ export function readBrowserVideoDuration(url, {
       video.removeEventListener("error", onError);
       video.removeAttribute("src");
       video.load?.();
+      video.remove?.();
     };
     const onReady = () => {
       const duration = video.duration;

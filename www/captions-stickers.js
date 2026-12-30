@@ -5,7 +5,7 @@
   const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
   const looks = { Clásico: ['#fff', '#000', ''], Amarillo: ['#ffe000', '#000', ''], Caja: ['#fff', '', '#000000cc'], Karaoke: ['#ffffff66', '#000', '', '#3dff8b'], Palabra: ['#fff', '#000', '', '', 1] };
   let look = 'Clásico', captions = [], stickers = [];
-  const now = () => (window.vanguardTimelineFrame ?? 0) / 30 || video.currentTime || 0;
+  const now = () => (window.vanguardTimelineFrame ?? 0) / (window.vanguardFps || 30) || video.currentTime || 0;
   // Words shown at a time, and how many have already been sung.
   const state = (cue, t) => {
     const words = cue.text.split(/\s+/), done = Math.min(words.length, Math.floor((t - cue.start) / (cue.end - cue.start) * words.length) + 1);
@@ -47,7 +47,7 @@
   function render() {
     captions.sort((a, b) => a.start - b.start);
     list.replaceChildren(...captions.map(cue => make('div', { className: 'c-row' },
-      button(stamp(cue.start).slice(3, 8), () => { $('seek').value = cue.start / (Number(video.duration) || 1); window.vanguardTimelineFrame = Math.round(cue.start * 30); document.dispatchEvent(new CustomEvent('vanguard:timeline-seek', { detail: { frame: window.vanguardTimelineFrame } })); }),
+      button(stamp(cue.start).slice(3, 8), () => { $('seek').value = cue.start / (Number(video.duration) || 1); window.vanguardTimelineFrame = Math.round(cue.start * (window.vanguardFps || 30)); document.dispatchEvent(new CustomEvent('vanguard:timeline-seek', { detail: { frame: window.vanguardTimelineFrame } })); }),
       make('input', { value: cue.text, oninput: event => { cue.text = event.target.value; shown = null; } }),
       button('✕', () => { captions.splice(captions.indexOf(cue), 1); shown = null; render(); }))));
   }

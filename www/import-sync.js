@@ -20,7 +20,7 @@
   document.addEventListener('click', () => setTimeout(decibels));
   video.addEventListener('loadedmetadata', () => {
     const ratio = video.videoWidth / video.videoHeight;
-    if (!ratio) return;
+    if (!ratio || window.vanguardShapeChosen) return;
     aspect.value = ratio > 1.2 ? '16:9' : ratio < 0.8 ? '9:16' : '1:1';
     aspect.dispatchEvent(new Event('change', { bubbles: true }));
   });

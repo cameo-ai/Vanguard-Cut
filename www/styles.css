@@ -355,3 +355,10 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .c-row{display:flex;gap:4px;margin-bottom:4px}.c-row input{flex:1;min-width:0}
 .s-item{position:absolute;z-index:7;transform:translate(-50%,-50%);cursor:move;touch-action:none;user-select:none;line-height:1}
 .s-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.s-grid button{font-size:22px;padding:4px 0;border:1px solid var(--line);border-radius:6px;background:none}
+.n-dialog{width:min(620px,94vw);max-height:92vh;overflow:auto;background:#1c1d20;color:#eee;border:1px solid #444;border-radius:14px;padding:20px}
+.n-dialog::backdrop{background:#000b}
+.n-row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #333}.n-row>span{width:92px;flex:none;color:#aaa;font-size:13px}.n-row>input:not([type=color]){flex:1;min-width:0}
+.n-options{display:flex;flex-wrap:wrap;gap:6px}
+.n-dialog button{padding:8px 14px;border:1px solid #444;border-radius:999px;background:none;color:#eee;margin-right:8px}
+.n-options button{margin:0}.n-dialog button.on{border-color:#c8ff3d;background:#2c2f24}.n-dialog .n-create{background:#eee;color:#111;margin-top:14px;font-weight:700}
+.n-error{color:#ff8a80;margin:6px 0 0}

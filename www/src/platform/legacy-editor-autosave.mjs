@@ -259,7 +259,7 @@ export async function connectLegacyEditorAutosave({
       const sha256 = await calculateMediaSha256(file);
       const expected = isValidSha256(previous?.expectedSha256) ? previous.expectedSha256.toLowerCase() : null;
       const matches = !expected || expected === sha256;
-      if (expected && !matches) {
+      if (expected && !matches && previous.needsRelink) {
         const confirmReplacement = windowRef?.confirm;
         const accepted = typeof confirmReplacement === 'function'
           ? confirmReplacement.call(windowRef, 'El archivo seleccionado no coincide con la huella SHA-256 del medio original. ¿Quieres usarlo como reemplazo?')
