@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const { createDesktopAutosaveStorage } = require('./autosave-storage.cjs');
+const { transcribe } = require('./transcribe.cjs');
 
 function assertTrustedSender(event) {
   if (event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('file://')) {
@@ -25,6 +26,8 @@ function createWindow() {
   const storage = createDesktopAutosaveStorage({ userDataPath: app.getPath('userData') });
   let closeApproved = false;
   let closeRequested = false;
+
+  ipcMain.handle('vanguard:transcribe', (_event, request) => transcribe(request, { userDataPath: app.getPath('userData') }));
 
   ipcMain.handle('vanguard:choose-project-path', async event => {
     assertTrustedSender(event);

@@ -71,6 +71,42 @@
     button('+ Añadir en el cursor', () => { const start = now(); captions.push({ start, end: start + 2, text: 'Escribe aquí' }); render(); }),
     button('Importar SRT', () => file.click()), button('Exportar SRT', save), file,
     make('h4', { textContent: 'Transcripción' }), list);
+  if (window.vanguardDesktop?.transcribe) {
+    const language = make('select', {}, ...[['spanish', 'Español'], ['portuguese', 'Português'], ['english', 'English']]
+      .map(([value, textContent]) => make('option', { value, textContent })));
+    const status = make('p', { className: 'c-status' });
+    const generate = button('Generar subtítulos', async () => {
+      generate.disabled = true;
+      try {
+        if (!video.currentSrc) throw new Error('Importa un vídeo primero.');
+        status.textContent = 'Leyendo el audio…';
+        const audio = new AudioContext({ sampleRate: 16000 });
+        const decoded = await audio.decodeAudioData(await (await fetch(video.currentSrc)).arrayBuffer());
+        const samples = new Float32Array(decoded.length);
+        for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+          decoded.getChannelData(channel).forEach((value, i) => { samples[i] += value / decoded.numberOfChannels; });
+        }
+        await audio.close();
+        status.textContent = 'Transcribiendo… La primera vez descarga el modelo y tarda más.';
+        let found = await window.vanguardDesktop.transcribe({ samples, language: language.value });
+        const project = window.vanguardAutosave?.getProjectSnapshot?.();
+        const clips = project?.sequences[0].tracks.find(track => track.type === 'video')?.clips || [];
+        if (clips.length) {
+          const { mapCaptionsToClips } = await import('./src/core/caption-mapping.mjs');
+          const rate = project.settings.frameRate;
+          // Only clips cut from the transcribed file follow its timing.
+          const name = document.getElementById('clipName')?.textContent;
+          const mine = clips.filter(clip => project.media.find(media => media.id === clip.mediaId)?.name === name);
+          found = mapCaptionsToClips(found, mine.length ? mine : clips, rate.numerator / rate.denominator);
+        }
+        captions = found; shown = null; render();
+        status.textContent = found.length ? found.length + ' subtítulos creados.' : 'No se detectó voz.';
+      } catch (error) {
+        status.textContent = 'No se pudo: ' + error.message;
+      } finally { generate.disabled = false; }
+    });
+    styles.after(language, generate, status);
+  }
   document.querySelector('.sidebar').append(panel);
   const tab = make('button', { type: 'button', className: 'rail-btn', innerHTML: '<span>▤</span>Subtítulos' });
   tab.dataset.panel = 'captions';

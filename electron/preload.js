@@ -14,4 +14,7 @@ const autosave = Object.freeze({
   confirmFlushComplete: () => ipcRenderer.send('vanguard:flush-complete')
 });
 
-contextBridge.exposeInMainWorld('vanguardDesktop', Object.freeze({ autosave }));
+contextBridge.exposeInMainWorld('vanguardDesktop', Object.freeze({
+  autosave,
+  transcribe: request => ipcRenderer.invoke('vanguard:transcribe', request)
+}));
