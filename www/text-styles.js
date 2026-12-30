@@ -56,6 +56,7 @@
       paint(sample, font, color, fx);
       button.append(sample);
       button.onclick = () => {
+        [...grid.children].forEach(other => other.setAttribute('aria-pressed', String(other === button)));
         active = { font, fx };
         window.vanguardTextStyle = active;
         if (!text.value.trim()) { text.value = 'Tu texto'; text.dispatchEvent(new Event('input', { bubbles: true })); }

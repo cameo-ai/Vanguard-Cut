@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id), frame = $('videoFrame'), video = $('video');
   const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
   const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
-  const base = { font: 'system-ui', color: '#ffffff', stroke: '#000000', outline: 15, box: '#000000', boxed: false, accent: '#3dff8b', mode: '', anim: '', size: 100, spacing: 0, lineGap: 12, y: 82, upper: false };
+  const base = { font: 'system-ui', color: '#ffffff', stroke: '#000000', outline: 15, box: '#000000', boxed: false, accent: '#3dff8b', mode: 'word', name: 'Limpio', anim: '', size: 100, spacing: 0, lineGap: 12, y: 82, upper: false };
   const templates = {
     Limpio: {}, Impacto: { font: 'vc-anton', upper: true, size: 130, anim: 'pop' }, Amarillo: { font: 'vc-archivo-black', color: '#ffe000', anim: 'pop' },
     Caja: { boxed: true, outline: 0 }, Etiqueta: { boxed: true, box: '#ffffff', color: '#111111', outline: 0, anim: 'rise' }, Karaoke: { mode: 'karaoke', color: '#ffffff', accent: '#3dff8b', font: 'vc-archivo-black' },
@@ -18,8 +18,11 @@
   // What is visible at time t: the words, which one is being said, and the entry animation.
   function view(cue, t) {
     const all = (style.upper ? cue.text.toUpperCase() : cue.text).split(/\s+/);
-    const step = (cue.end - cue.start) / all.length, index = Math.max(0, Math.min(all.length - 1, Math.floor((t - cue.start) / step)));
-    const k = Math.min(1, (t - (style.mode === 'single' ? cue.start + index * step : cue.start)) / 0.18);
+    const step = (cue.end - cue.start) / all.length;
+    // Real word timings when the voice was transcribed; evenly spread for typed or edited text.
+    const timed = cue.words?.length === all.length ? cue.words : null;
+    const index = Math.max(0, Math.min(all.length - 1, timed ? timed.findLastIndex(word => t >= word.start) : Math.floor((t - cue.start) / step)));
+    const k = Math.min(1, (t - (style.mode === 'single' ? timed?.[index].start ?? cue.start + index * step : cue.start)) / 0.18);
     return { words: style.mode === 'single' ? [all[index]] : all, index: style.mode === 'single' ? 0 : index,
       alpha: style.anim ? Math.max(0.05, k) : 1, scale: style.anim === 'pop' ? 0.6 + 0.4 * k : 1, rise: style.anim === 'rise' ? (1 - k) * 0.6 : 0 };
   }
@@ -114,7 +117,7 @@
   };
   const styles = make('div', { className: 'c-design' });
   const inputs = {};
-  const sync = () => { for (const [key, input] of Object.entries(inputs)) input[input.type === 'checkbox' ? 'checked' : 'value'] = style[key]; shown = null; };
+  const sync = () => { [...styles.querySelectorAll('.a-grid button')].forEach(item => item.setAttribute('aria-pressed', String(item.textContent === style.name))); for (const [key, input] of Object.entries(inputs)) input[input.type === 'checkbox' ? 'checked' : 'value'] = style[key]; shown = null; };
   function field(label, key, input) {
     inputs[key] = input;
     input.oninput = () => { style[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value; shown = null; };
@@ -123,14 +126,14 @@
   const range = (min, max) => make('input', { type: 'range', min, max });
   const select = options => make('select', {}, ...options.map(([textContent, value]) => make('option', { textContent, value })));
   styles.append(
-    make('div', { className: 'a-grid' }, ...Object.entries(templates).map(([name, values]) => button(name, () => { style = { ...base, ...values }; sync(); }))),
+    make('div', { className: 'a-grid' }, ...Object.entries(templates).map(([name, values]) => button(name, () => { style = { ...base, ...values, name }; sync(); }))),
     field('Fuente', 'font', select(fonts)), field('Color', 'color', make('input', { type: 'color' })), field('Destacado', 'accent', make('input', { type: 'color' })),
     field('Color de contorno', 'stroke', make('input', { type: 'color' })), field('Contorno', 'outline', range(0, 30)),
     field('Fondo', 'boxed', make('input', { type: 'checkbox' })), field('Color de fondo', 'box', make('input', { type: 'color' })),
     field('Escala', 'size', range(60, 220)), field('Carácter', 'spacing', range(-2, 12)), field('Línea', 'lineGap', range(0, 60)), field('Posición', 'y', range(10, 92)),
     field('Mayúsculas', 'upper', make('input', { type: 'checkbox' })),
     field('Animación', 'anim', select([['Ninguna', ''], ['Rebote', 'pop'], ['Aparecer', 'fade'], ['Subir', 'rise']])),
-    field('Palabras', 'mode', select([['Frase', ''], ['Karaoke', 'karaoke'], ['Resaltar actual', 'word'], ['Una a la vez', 'single']])));
+    field('Palabras', 'mode', select([['Resaltar la que se dice', 'word'], ['Karaoke', 'karaoke'], ['Sin resaltar', ''], ['Una a la vez', 'single']])));
   sync();
   // Subtitles and their design are kept per project on this device.
   let projectId = null, saved = '';
@@ -173,16 +176,18 @@
         await audio.close();
         status.textContent = 'Transcribiendo… La primera vez descarga el modelo y tarda más.';
         let found = await window.vanguardDesktop.transcribe({ samples, language: language.value });
+        const { mapCaptionsToClips, groupWords } = await import('./src/core/caption-mapping.mjs');
         const project = window.vanguardAutosave?.getProjectSnapshot?.();
         const clips = project?.sequences[0].tracks.find(track => track.type === 'video')?.clips || [];
         if (clips.length) {
-          const { mapCaptionsToClips } = await import('./src/core/caption-mapping.mjs');
+
           const rate = project.settings.frameRate;
           // Only clips cut from the transcribed file follow its timing.
           const name = document.getElementById('clipName')?.textContent;
           const mine = clips.filter(clip => project.media.find(media => media.id === clip.mediaId)?.name === name);
           found = mapCaptionsToClips(found, mine.length ? mine : clips, rate.numerator / rate.denominator);
         }
+        found = groupWords(found);
         captions = found; shown = null; render();
         status.textContent = found.length ? found.length + ' subtítulos creados.' : 'No se detectó voz.';
       } catch (error) {

@@ -2,13 +2,26 @@
 (() => {
   const single = document.getElementById('videoInput'), many = document.getElementById('multiMediaInput'),
     video = document.getElementById('video'), aspect = document.getElementById('aspect');
-  single.addEventListener('change', () => {
-    const file = single.files?.[0];
-    if (!file?.type.startsWith('video/')) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    many.files = transfer.files;
-    many.dispatchEvent(new Event('change', { bubbles: true }));
+  // Add to the timeline once the player has read the file, so its duration is already known.
+  let pending = null;
+  single.addEventListener('change', () => { pending = single.files?.[0] || null; });
+  video.addEventListener('loadedmetadata', () => {
+    const file = pending;
+    pending = null;
+    if (!file?.type.startsWith('video/') || !Number.isFinite(video.duration)) return;
+    const duration = video.duration;
+    // The classic editor may add the clip by itself; wait, and only add it if it is missing.
+    setTimeout(() => {
+      const project = window.vanguardAutosave?.getProjectSnapshot?.();
+      const onTimeline = project?.sequences[0].tracks.some(track => track.type === 'video' &&
+        track.clips.some(clip => project.media.find(media => media.id === clip.mediaId)?.name === file.name));
+      if (onTimeline) return;
+      window.vanguardNextDuration = duration;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      many.files = transfer.files;
+      many.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 1500);
   });
   // Show the clip volume in decibels as well as percent.
   const gain = document.getElementById('audioGain'), readout = document.getElementById('audioGainOut');

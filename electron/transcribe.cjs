@@ -11,11 +11,11 @@ async function transcribe({ samples, language }, { userDataPath }) {
   if (!recognizer) {
     const { pipeline, env } = await import('@huggingface/transformers');
     env.cacheDir = path.join(userDataPath, 'models');
-    recognizer = pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { dtype: 'q8' });
+    recognizer = pipeline('automatic-speech-recognition', 'onnx-community/whisper-base_timestamped', { dtype: 'q8' });
     recognizer.catch(() => { recognizer = undefined; });
   }
   const run = await recognizer;
-  const result = await run(samples, { language, task: 'transcribe', return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
+  const result = await run(samples, { language, task: 'transcribe', return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 });
   return (result.chunks || []).map(chunk => ({ start: chunk.timestamp[0], end: chunk.timestamp[1] ?? samples.length / 16000, text: chunk.text.trim() }));
 }
 

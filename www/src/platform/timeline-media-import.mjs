@@ -64,6 +64,10 @@ export function readBrowserVideoDuration(url, {
   documentRef = globalThis.document,
   timeoutMs = 45000,
 } = {}) {
+  // Used once, for the file the main player has just read.
+  const known = globalThis.vanguardNextDuration;
+  globalThis.vanguardNextDuration = undefined;
+  if (known > 0) return Promise.resolve(known);
   if (typeof url !== "string" || !url) return Promise.reject(new TypeError("A media URL is required."));
   if (!documentRef?.createElement) return Promise.reject(new TypeError("A browser document is required."));
   const video = documentRef.createElement("video");
