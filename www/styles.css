@@ -343,3 +343,8 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .t-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
 .t-gallery button{min-width:0;height:58px;border:1px solid var(--line);border-radius:8px;background:#0b0d11;font-size:15px;font-weight:800;overflow:hidden}
 .t-tabs{display:flex;gap:4px;margin-bottom:8px;overflow-x:auto}.t-tabs button{flex:none;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted)}.t-tabs .on{background:var(--panel2);color:#fff}.t-gallery button span{font-size:17px;line-height:1.2;padding:0 4px}
+/* Details panel: one control per row so nothing is cut off. */
+.d-details :is(.audio-clip-controls,.audio-track-controls,.audio-automation-controls){display:flex;flex-direction:column;align-items:stretch;gap:10px;grid-template-columns:none;margin:0 0 10px}
+.d-details label{display:block;width:100%}
+.d-details input[type=range]{width:100%;margin:6px 0 0;box-sizing:border-box}
+.d-details :is(section,div){flex-shrink:0}

@@ -10,6 +10,14 @@
     many.files = transfer.files;
     many.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  // Show the clip volume in decibels as well as percent.
+  const gain = document.getElementById('audioGain'), readout = document.getElementById('audioGainOut');
+  const decibels = () => {
+    const value = Number(gain.value) / 100;
+    readout.textContent = gain.value + '% · ' + (value ? (20 * Math.log10(value)).toFixed(1) + ' dB' : 'silencio');
+  };
+  for (const type of ['input', 'change']) document.addEventListener(type, () => queueMicrotask(decibels));
+  document.addEventListener('click', () => setTimeout(decibels));
   video.addEventListener('loadedmetadata', () => {
     const ratio = video.videoWidth / video.videoHeight;
     if (!ratio) return;

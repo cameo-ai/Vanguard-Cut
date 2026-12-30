@@ -5,6 +5,7 @@ import { calculateMediaSha256 } from "../core/media-integrity.mjs";
 import { appendVideoMediaToProject, readBrowserVideoDuration } from "./timeline-media-import.mjs";
 import { importAudioFiles } from "./audio-media-import-controller.mjs";
 import { createBrowserAudioMixer } from "./browser-audio-mixer.mjs";
+import { withVideoAudio } from "../core/video-audio.mjs";
 import { canReuseTimelinePreviewEngine, canStartContinuousPreview, getContinuousPreviewBlockReason, hasTimelinePreviewContent, hasAndroidContentUriAudioSources } from "../core/timeline-preview-policy.mjs";
 import { createAndroidMediaEngine } from "./android-media-engine.mjs";
 import { createAndroidFrameDecoder } from "./android-frame-decoder.mjs";
@@ -86,7 +87,7 @@ function queueRender(plan) {
   latestPlan = plan;
   globalThis.vanguardTimelineFrame = plan.frame;
   document.dispatchEvent(new CustomEvent("vanguard:timeline-frame", { detail: { frame: plan.frame, timeSeconds: plan.timeSeconds } }));
-  audioMixer?.update(plan);
+  audioMixer?.update(withVideoAudio(plan, globalThis.vanguardAutosave?.getProjectSnapshot?.()));
   if (audioMixer) document.dispatchEvent(new CustomEvent("vanguard:audio-meter", { detail: { levels: audioMixer.getLevels() } }));
   updateTransport(plan);
   if (rendering || !active || failed) return;
