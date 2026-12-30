@@ -9,7 +9,7 @@ export function mapCaptionsToClips(segments, clips, fps) {
 }
 
 /** Groups timed words into short subtitle phrases, keeping each word's own timing. */
-export function groupWords(words, maxWords = 5, maxSeconds = 2.8) {
+export function groupWords(words, maxWords = 4, maxSeconds = 2.8) {
   const cues = [];
   for (const word of words) {
     const cue = cues.at(-1);

@@ -61,7 +61,7 @@
   }
   window.vanguardDrawLayers = (ctx, w, h, t) => {
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    for (const item of stickers) { ctx.font = `${item.size * w / 360}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText(item.emoji, item.x * w - item.size * w / 720, item.y * h); }
+    for (const item of stickers) { const side = item.size * w / 360; ctx.drawImage(item.image, item.x * w - side / 2, item.y * h - side / 2, side, side); }
     const cue = captions.find(item => t >= item.start && t < item.end);
     if (cue) {
       const v = view(cue, t), size = 20 * w / 360 * style.size / 100 * v.scale;
@@ -205,19 +205,21 @@
   };
   document.querySelector('.rail').append(tab);
 
-  function addSticker(emoji) {
-    const item = { emoji, x: .5, y: .4, size: 56 }, el = make('div', { className: 's-item', textContent: emoji, title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
-    const place = () => Object.assign(el.style, { left: item.x * 100 + '%', top: item.y * 100 + '%', fontSize: item.size + 'px' });
+  function addSticker(src) {
+    const item = { x: .5, y: .4, size: 72, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
+    const place = () => Object.assign(el.style, { left: item.x * 100 + '%', top: item.y * 100 + '%', width: item.size + 'px' });
     el.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); el.setPointerCapture(event.pointerId); };
     el.onpointermove = event => {
       if (!el.hasPointerCapture(event.pointerId)) return;
       const box = frame.getBoundingClientRect();
       item.x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)); item.y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)); place();
     };
-    el.onwheel = event => { event.preventDefault(); item.size = Math.min(200, Math.max(20, item.size - Math.sign(event.deltaY) * 8)); place(); };
+    el.onwheel = event => { event.preventDefault(); item.size = Math.min(300, Math.max(20, item.size - Math.sign(event.deltaY) * 8)); place(); };
     el.ondblclick = () => { stickers.splice(stickers.indexOf(item), 1); el.remove(); };
-    stickers.push(item); place(); frame.append(el);
+    el.append(item.image.cloneNode()); stickers.push(item); place(); frame.append(el);
   }
-  const emojis = '😂 🤣 😍 🥰 😎 🤩 😭 😱 🤔 😴 🤯 🥳 😡 🙈 🐱 🐶 🌸 🌈 ⭐ ✨ 🔥 ❤️ 💔 💯 👍 👏 👋 🙏 👀 🎉 🎄 🎁 🎵 📣 💡 ⚡ ➡️ ⬅️ ⬇️ ⭕ ❌ ✅'.split(' ');
-  $('panel-stickers').append(make('h4', { textContent: 'Stickers libres' }), make('div', { className: 's-grid' }, ...emojis.map(emoji => button(emoji, () => addSticker(emoji)))));
+  // The owner's own emoticon set.
+  const all = Array.from({ length: 112 }, (_, i) => `stickers/${String(i + 1).padStart(3, '0')}.webp`);
+  $('panel-stickers').append(make('h4', { textContent: 'Mis emoticones' }), make('div', { className: 's-grid' },
+    ...all.map((src, i) => make('button', { type: 'button', title: 'Emoticón ' + (i + 1), onclick: () => addSticker(src) }, make('img', { src, alt: 'Emoticón ' + (i + 1), loading: 'lazy' })))));
 })();
