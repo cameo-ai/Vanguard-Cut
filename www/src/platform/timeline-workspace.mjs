@@ -723,3 +723,18 @@ function companionsOf(item) {
     !track.locked && !item.clip.linkedGroupId && !clip.linkedGroupId && nameOf(clip) === nameOf(item.clip) &&
     clip.timelineStartFrame === item.clip.timelineStartFrame && Math.abs(clip.durationFrames - item.clip.durationFrames) <= 30); // decoded audio length differs slightly
 }
+
+const muteButton = Object.assign(document.createElement("button"), { type: "button", id: "muteSelectedClip", className: "secondary", textContent: "Silenciar clip" });
+$("rippleDeleteSelected")?.after(muteButton);
+muteButton.addEventListener("click", () => {
+  const item = history && allClips(history.state).find(entry => entry.clip.id === selected?.clipId);
+  if (!item) return notify("Selecciona primero un clip.");
+  try {
+    const muted = item.clip.muted !== true;
+    history.execute({ type: "set-clip-muted", trackId: item.track.id, clipId: item.clip.id, muted });
+    render();
+    syncAutosave();
+    document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+    notify(muted ? "Clip silenciado." : "Clip con sonido.");
+  } catch (error) { notify(error.message); }
+});

@@ -54,7 +54,7 @@
     ['Texto', 'M5 6V4h14v2M12 4v16M9 20h6', panel('text')],
     ['Efectos', 'M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z', panel('filters')],
     ['Superposición', 'M4 4h16v16H4zM12 12h6v6h-6z', panel('pip')],
-    ['Subtítulos', 'M3 5h18v14H3zM7 12h4M13 12h4M7 16h10', panel('text', () => $('overlayText')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))],
+    ['Subtítulos', 'M3 5h18v14H3zM7 12h4M13 12h4M7 16h10', panel('captions')],
   ]) nav.append(button('', label, icon(d) + `<small>${label}</small>`, action));
 
   const stickersShortcut = button('m-sheet-shortcut', 'Abrir stickers', icon('M12 21a9 9 0 110-18 9 9 0 010 18zM8 14c2 3 6 3 8 0M9 9h.01M15 9h.01') + '<span>Stickers</span>', panel('stickers'));

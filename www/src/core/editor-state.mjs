@@ -307,6 +307,14 @@ export function applyEditorCommand(state, command) {
       inverse = { type: "set-audio-automation", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, ...previous };
       break;
     }
+    case "set-clip-muted": {
+      assertEditableTrack(track);
+      const clip = findClipInTrack(track, command.clipId);
+      if (typeof command.muted !== "boolean") throw new TypeError("Clip mute must be boolean.");
+      inverse = { type: "set-clip-muted", sequenceId: sequence.id, trackId: track.id, clipId: clip.id, muted: clip.muted === true };
+      clip.muted = command.muted;
+      break;
+    }
     case "set-audio-clip": {
       assertEditableTrack(track);
       if (track.type !== "audio") throw new TypeError("Audio settings require an audio track.");
