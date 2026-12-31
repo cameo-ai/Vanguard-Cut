@@ -196,7 +196,7 @@ function waitForPresentedFrame(video, signal) {
       // has already completed, so draw the current frame instead of failing the preview.
       cleanup();
       resolve();
-    }, 500);
+    }, 40);
     callbackId = video.requestVideoFrameCallback(() => {
       cleanup();
       resolve();

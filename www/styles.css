@@ -393,3 +393,7 @@ body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-off
 .d-editor .d-timeline{position:relative;padding-right:20px}
 .x-meter{position:absolute;right:3px;bottom:8px;width:14px;height:160px;background:#0b0d11;border-radius:4px}
 .x-flash{position:absolute;inset:0;z-index:5;pointer-events:none;opacity:0}
+#videoFrame.vcut-multipista-active.vc-smooth #video{display:block!important;width:100%;height:100%;object-fit:contain}
+#videoFrame.vc-smooth canvas:not(.x-gl){visibility:hidden}
+.x-gl{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:4;pointer-events:none}
+.x-gl[hidden]{display:none}
