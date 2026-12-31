@@ -829,3 +829,25 @@ for (const [label, variable, options] of [["Altura", "--lane", [["Corto", "34px"
   select.onchange = () => document.documentElement.style.setProperty(variable, select.value);
   queueButton.after(select);
 }
+
+const joinButton = Object.assign(document.createElement("button"), { type: "button", id: "joinClips", className: "secondary", textContent: "Juntar clips" });
+queueButton.after(joinButton);
+joinButton.addEventListener("click", () => {
+  const tracks = history?.state.project.sequences[0].tracks;
+  const video = tracks?.find(track => track.type === "video" && track.clips.length);
+  if (!video) return notify("No hay clips de vídeo.");
+  const commands = [];
+  let start = 0;
+  for (const clip of [...video.clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame)) {
+    if (clip.timelineStartFrame !== start) {
+      // The clip's own audio moves with it.
+      const together = [{ track: video, clip }, ...companionsOf({ track: video, clip })];
+      for (const item of together) commands.push({ type: "move-clip", trackId: item.track.id, clipId: item.clip.id, timelineStartFrame: start });
+    }
+    start += clip.durationFrames;
+  }
+  if (!commands.length) return notify("Los clips ya están juntos.");
+  execute({ type: "batch", commands });
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+});
+globalThis.vanguardTimelineClips = () => [...(history?.state.project.sequences[0].tracks.find(track => track.type === "video" && track.clips.length)?.clips || [])].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame);

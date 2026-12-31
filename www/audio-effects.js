@@ -52,6 +52,8 @@
       const built = stage(ctx, current, step); current = built.out; nodes.push(...built.nodes);
     }
     current.connect(ctx.destination);
+    if (window.vanguardMeter === undefined && ctx.createAnalyser && !(ctx instanceof OfflineAudioContext)) window.vanguardMeter = ctx.createAnalyser();
+    if (window.vanguardMeter?.context === ctx) current.connect(window.vanguardMeter);
     return nodes;
   }
   const buses = new Map();

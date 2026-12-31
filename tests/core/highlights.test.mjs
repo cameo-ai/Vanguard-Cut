@@ -7,3 +7,10 @@ test('keeps the described moment within the time limit, in order', () => {
   const picked = pickHighlights(cues, { seconds: 8, describe: 'playa' });
   assert.deepEqual(picked.map(cue => cue.start), [4, 8]);
 });
+
+test('cuts long pauses and filler words', async () => {
+  const { removePauses, removeFillers } = await import('../../www/src/core/highlights.mjs');
+  const words = [['hola', 1, 1.5], ['eh', 1.5, 2], ['chao', 4, 4.5]].map(([text, start, end]) => ({ text, start, end }));
+  assert.equal(removePauses(words, 0.6).length, 2);
+  assert.equal(removeFillers(words)[0].end, 1.5);
+});

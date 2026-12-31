@@ -23,3 +23,22 @@ export function pickHighlights(cues, { seconds, type = "any", describe = "", ord
   }
   return order === "score" ? chosen : chosen.sort((a, b) => a.start - b.start);
 }
+
+/** Speech ranges with silences longer than `gap` seconds removed. */
+export function removePauses(words, gap = 0.6) {
+  const ranges = [];
+  for (const word of words) {
+    const last = ranges.at(-1);
+    if (last && word.start - last.end <= gap) last.end = Math.max(last.end, word.end);
+    else ranges.push({ start: Math.max(0, word.start - 0.08), end: word.end });
+  }
+  return ranges;
+}
+
+const fillers = new Set(["eh", "em", "um", "uh", "mm", "mmm", "ah", "este", "tipo", "né", "então"]);
+const bare = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Speech ranges without hesitation sounds and immediately repeated words. */
+export function removeFillers(words) {
+  const kept = words.filter((word, i) => !fillers.has(bare(word.text)) && bare(word.text) !== bare(words[i + 1]?.text || ""));
+  return removePauses(kept, 0.05);
+}
