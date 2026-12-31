@@ -58,12 +58,17 @@
   const shadowOf = s => s.fx === 'glow' ? `0 0 .15em ${s.stroke}, 0 0 .45em ${s.stroke}` : s.fx === 'deep' ? [.03, .06, .09, .12].map(d => `${d}em ${d}em ${s.stroke}`).join() : 'none';
   const active = t => captions.filter(cue => t >= cue.start && t < cue.end);
   function paint() {
-    const t = now(), unit = frame.clientWidth / 360;
+    // Keep subtitles and stickers inside the video picture, not the black borders around it.
+    const ratio = video.videoWidth / video.videoHeight || frame.clientWidth / frame.clientHeight || 1;
+    const width = Math.min(frame.clientWidth, frame.clientHeight * ratio), height = width / ratio;
+    Object.assign(layer.style, { left: (frame.clientWidth - width) / 2 + 'px', top: (frame.clientHeight - height) / 2 + 'px', width: width + 'px', height: height + 'px' });
+    const t = now(), unit = width / 360;
     const live = active(t).map(cue => [styleOf(cue), view(cue, t), cue.track || 1]);
     const key = live.length ? JSON.stringify([live, unit]) : '';
     if (key !== shown) {
       shown = key;
-      layer.replaceChildren(...live.map(([s, v, track]) => {
+      layer.querySelectorAll('.c-slot').forEach(old => old.remove());
+      layer.append(...live.map(([s, v, track]) => {
         const count = v.words.length;
         const line = make('div', { className: 'c-line' }, ...v.words.flatMap((word, i) => [
           ...(s.mix && i && i === Math.floor(count / 2) ? [make('br')] : []),
@@ -149,7 +154,13 @@
   function field(label, key, input) {
     inputs[key] = input;
     input.oninput = () => { target()[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value; shown = null; };
-    return make('label', {}, make('span', { textContent: label }), input);
+    const row = make('label', {}, make('span', { textContent: label }), input);
+    if (input.type === 'range') {
+      const output = make('output');
+      const show = () => { output.textContent = input.value; };
+      input.addEventListener('input', show); setInterval(show, 500); row.append(output);
+    }
+    return row;
   }
   const range = (min, max) => make('input', { type: 'range', min, max });
   const select = options => make('select', {}, ...options.map(([textContent, value]) => make('option', { textContent, value })));
@@ -262,12 +273,20 @@
     el.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); el.setPointerCapture(event.pointerId); };
     el.onpointermove = event => {
       if (!el.hasPointerCapture(event.pointerId)) return;
-      const box = frame.getBoundingClientRect();
+      const box = layer.getBoundingClientRect();
       item.x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)); item.y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)); place();
     };
     el.onwheel = event => { event.preventDefault(); item.size = Math.min(300, Math.max(20, item.size - Math.sign(event.deltaY) * 8)); place(); };
     el.ondblclick = () => { stickers.splice(stickers.indexOf(item), 1); el.remove(); };
-    el.append(item.image.cloneNode()); stickers.push(item); place(); frame.append(el);
+    const handle = make('span', { className: 's-handle', title: 'Arrastra para cambiar el tamaño' });
+    handle.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); handle.setPointerCapture(event.pointerId); };
+    handle.onpointermove = event => {
+      if (!handle.hasPointerCapture(event.pointerId)) return;
+      event.stopPropagation();
+      const box = el.getBoundingClientRect();
+      item.size = Math.min(300, Math.max(20, 2 * Math.max(Math.abs(event.clientX - box.left - box.width / 2), Math.abs(event.clientY - box.top - box.height / 2)))); place();
+    };
+    el.append(item.image.cloneNode(), handle); stickers.push(item); place(); layer.append(el);
   }
   // The owner's own emoticon set.
   const all = Array.from({ length: 112 }, (_, i) => `stickers/${String(i + 1).padStart(3, '0')}.webp`);

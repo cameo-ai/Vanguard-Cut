@@ -374,3 +374,9 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .d-editor .d-library .rail .rail-btn{width:100%;flex:none}
 .vcut-track-sound{border:0;background:none;cursor:pointer;padding:2px;font-size:13px}
 .c-editor{width:100%;box-sizing:border-box;padding:9px;margin-bottom:8px;background:var(--panel2);color:var(--text);border:1px solid var(--accent,#5b7cff);border-radius:7px}
+#videoFrame .c-layer{right:auto;bottom:auto}
+body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-offset:-1px}
+.c-layer .s-item{pointer-events:auto}
+.s-handle{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;border-radius:50%;background:#c8ff3d;cursor:nwse-resize;touch-action:none;pointer-events:auto}
+.c-line{max-width:100%;overflow-wrap:anywhere}
+.c-design output{width:34px;text-align:right}

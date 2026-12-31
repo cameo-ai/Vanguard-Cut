@@ -117,6 +117,8 @@ function updateSnappingButton() {
     : "Ajuste magnético desactivado · movimiento libre";
 }
 function notify(message) {
+  message = ({ "Clip can only move between tracks of the same type.": "Un clip solo puede ir a una pista de su mismo tipo.",
+    "Track is locked.": "La pista está bloqueada." })[message] || message;
   const toast = $("toast");
   if (!toast) return;
   toast.textContent = message;
@@ -302,7 +304,12 @@ function render() {
       } else if (payload.trackId === track.id) {
         execute({ type: "move-clip", trackId: track.id, clipId: payload.clipId, timelineStartFrame });
       } else {
-        execute({ type: "move-clip-to-track", trackId: payload.trackId, targetTrackId: track.id, clipId: payload.clipId, timelineStartFrame });
+        const sequenceTracks = history.state.project.sequences[0].tracks;
+        const source = sequenceTracks.find(item => item.id === payload.trackId);
+        // Dropped on a track of another type: queue it at the end of the first track of its own type.
+        const target = source.type === track.type ? track : sequenceTracks.find(item => item.type === source.type);
+        const start = target === track ? timelineStartFrame : Math.max(0, ...target.clips.filter(item => item.id !== payload.clipId).map(item => item.timelineStartFrame + item.durationFrames));
+        execute({ type: target.id === source.id ? "move-clip" : "move-clip-to-track", trackId: source.id, targetTrackId: target.id, clipId: payload.clipId, timelineStartFrame: start });
       }
     });
 
@@ -760,7 +767,7 @@ queueButton.addEventListener("click", () => {
   if (!item) return notify("Selecciona el clip que quieres poner al final.");
   const target = history.state.project.sequences[0].tracks.find(track => track.type === item.track.type);
   const end = Math.max(0, ...target.clips.filter(clip => clip.id !== item.clip.id).map(clip => clip.timelineStartFrame + clip.durationFrames));
-  execute({ type: "move-clip", trackId: item.track.id, targetTrackId: target.id, clipId: item.clip.id, timelineStartFrame: end });
+  execute({ type: target.id === item.track.id ? "move-clip" : "move-clip-to-track", trackId: item.track.id, targetTrackId: target.id, clipId: item.clip.id, timelineStartFrame: end });
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
 });
 // Mouse wheel moves along the timeline, and dragging an empty area pans it.
