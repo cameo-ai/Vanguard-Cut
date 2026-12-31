@@ -368,3 +368,9 @@ body.d-editor,.d-editor :is(button,input,select){font-family:"Segoe UI",system-u
 .c-track{position:relative;height:58px;margin:4px 0}.c-track button{position:absolute;top:0;height:28px;overflow:hidden;white-space:nowrap;text-align:left;padding:0 6px;font-size:11px;background:#a8412f;color:#fff;border:1px solid #e0705c;border-radius:5px}
 #exportDone{width:100%;margin-top:8px;padding:11px;border-radius:8px}#exportDone.hidden{display:none}
 .c-choices{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0;font-size:12px}.c-choices>span{width:110px}.c-choices button{min-width:36px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text)}
+#videoFrame canvas{object-fit:contain}
+.d-editor .d-library{flex-direction:row}
+.d-editor .d-library .rail{flex-direction:column;width:76px;flex:none;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto;gap:4px}
+.d-editor .d-library .rail .rail-btn{width:100%;flex:none}
+.vcut-track-sound{border:0;background:none;cursor:pointer;padding:2px;font-size:13px}
+.c-editor{width:100%;box-sizing:border-box;padding:9px;margin-bottom:8px;background:var(--panel2);color:var(--text);border:1px solid var(--accent,#5b7cff);border-radius:7px}

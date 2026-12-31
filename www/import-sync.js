@@ -23,6 +23,19 @@
       many.dispatchEvent(new Event('change', { bubbles: true }));
     }, 1500);
   });
+  // One-second fades on the selected audio clip.
+  const fades = document.createElement('div');
+  fades.className = 'c-choices';
+  for (const [label, id] of [['Fundido de entrada', 'audioFadeIn'], ['Fundido de salida', 'audioFadeOut']]) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+    button.onclick = () => {
+      const slider = document.getElementById(id);
+      slider.value = Number(slider.value) > 0 ? 0 : 1;
+      for (const type of ['input', 'change']) slider.dispatchEvent(new Event(type, { bubbles: true }));
+    };
+    fades.append(button);
+  }
+  document.getElementById('audioClipControls').append(fades);
   // Show the clip volume in decibels as well as percent.
   const gain = document.getElementById('audioGain'), readout = document.getElementById('audioGainOut');
   const decibels = () => {

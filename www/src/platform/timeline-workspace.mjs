@@ -243,6 +243,19 @@ function render() {
       execute({ type: "delete-track", trackId: track.id });
     });
     label.append(deleteTrack);
+    if (track.type !== "text") {
+      const sound = document.createElement("button");
+      const silent = track.clips.length > 0 && track.clips.every(clip => clip.muted === true);
+      sound.type = "button"; sound.className = "vcut-track-sound"; sound.textContent = silent ? "🔇" : "🔊";
+      sound.title = silent ? "Activar sonido" : "Silenciar pista";
+      sound.disabled = !track.clips.length; sound.draggable = false;
+      sound.addEventListener("click", event => {
+        event.preventDefault(); event.stopPropagation();
+        execute({ type: "batch", commands: track.clips.map(clip => ({ type: "set-clip-muted", trackId: track.id, clipId: clip.id, muted: !silent })) });
+        document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+      });
+      label.append(sound);
+    }
     label.addEventListener("click", () => { selectedTrackId = track.id; updateAudioTrackInspector(); render(); });
     label.addEventListener("dragstart", event => {
       event.dataTransfer.setData("application/x-vanguard-track", track.id);
@@ -738,3 +751,27 @@ muteButton.addEventListener("click", () => {
     notify(muted ? "Clip silenciado." : "Clip con sonido.");
   } catch (error) { notify(error.message); }
 });
+
+const queueButton = Object.assign(document.createElement("button"), { type: "button", id: "queueClip", className: "secondary", textContent: "Poner en cola" });
+muteButton.after(queueButton);
+queueButton.addEventListener("click", () => {
+  const items = history ? allClips(history.state) : [];
+  const item = items.find(entry => entry.clip.id === selected?.clipId);
+  if (!item) return notify("Selecciona el clip que quieres poner al final.");
+  const target = history.state.project.sequences[0].tracks.find(track => track.type === item.track.type);
+  const end = Math.max(0, ...target.clips.filter(clip => clip.id !== item.clip.id).map(clip => clip.timelineStartFrame + clip.durationFrames));
+  execute({ type: "move-clip", trackId: item.track.id, targetTrackId: target.id, clipId: item.clip.id, timelineStartFrame: end });
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+});
+// Mouse wheel moves along the timeline, and dragging an empty area pans it.
+const scroller = tracksHost?.closest(".timeline");
+scroller?.addEventListener("wheel", event => {
+  if (event.ctrlKey || scroller.scrollWidth <= scroller.clientWidth) return;
+  event.preventDefault(); scroller.scrollLeft += event.deltaY + event.deltaX;
+}, { passive: false });
+let pan = null;
+scroller?.addEventListener("pointerdown", event => {
+  if (event.button === 0 && !event.target.closest("button, .vcut-clip, input")) pan = { x: event.clientX, left: scroller.scrollLeft };
+});
+window.addEventListener("pointermove", event => { if (pan) scroller.scrollLeft = pan.left - (event.clientX - pan.x); });
+window.addEventListener("pointerup", () => { pan = null; });

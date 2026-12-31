@@ -44,7 +44,7 @@
     if (row.dataset.key === key) return;
     row.dataset.key = key;
     row.replaceChildren(...captions.map(cue => {
-      const block = button(cue.text, event => { event.stopPropagation(); selected = cue; sync(); seek(cue.start); });
+      const block = button(cue.text, event => { event.stopPropagation(); selected = cue; sync(); seek(cue.start); editor.value = cue.text; document.querySelector('.rail-btn[data-panel="captions"]').click(); editor.focus(); editor.select(); });
       block.style.top = cue.track === 2 ? '30px' : '0';
       Object.assign(block.style, { left: cue.start * px + 'px', width: Math.max(8, (cue.end - cue.start) * px) + 'px' });
       return block;
@@ -201,9 +201,12 @@
     captions = []; stickers = []; style = { ...base }; selected = null; projectId = null; window.vanguardClean = true;
     frame.querySelectorAll('.s-item').forEach(item => item.remove()); sync(); render();
   });
+  const editor = make('input', { className: 'c-editor', placeholder: 'Toca un bloque y escribe aquí', oninput: () => {
+    if (selected) { selected.text = editor.value; shown = null; const row = [...list.querySelectorAll('input')][captions.indexOf(selected)]; if (row) row.value = editor.value; }
+  } });
   const panel = make('section', { className: 'panel', id: 'panel-captions' },
-    make('h2', { textContent: 'Subtítulos' }), styles,
-    ...[1, 2].map(track => button('+ Texto en pista ' + track, () => { const start = now(); captions.push(selected = { start, end: start + 2, text: 'Escribe aquí', track }); render(); })),
+    make('h2', { textContent: 'Subtítulos' }), editor, styles,
+    ...[1, 2].map(track => button('+ Texto en pista ' + track, () => { const start = now(); captions.push(selected = { start, end: start + 2, text: 'Escribe aquí', track }); render(); editor.value = 'Escribe aquí'; editor.focus(); editor.select(); })),
     button('Importar SRT', () => file.click()), button('Exportar SRT', save), file,
     make('h4', { textContent: 'Transcripción' }), list);
   if (window.vanguardDesktop?.transcribe) {

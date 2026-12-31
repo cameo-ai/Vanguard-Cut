@@ -46,7 +46,11 @@ export function renderTimelinePlanToCanvas(plan, {
       try {
         context.filter = cssFilterForEffects(layer.effects);
         context.globalAlpha = 1;
-        context.drawImage(drawable, 0, 0, width, height);
+        // Keep the source proportions, centred inside the canvas.
+        const sourceWidth = drawable.videoWidth || drawable.width || width;
+        const sourceHeight = drawable.videoHeight || drawable.height || height;
+        const scale = Math.min(width / sourceWidth, height / sourceHeight);
+        context.drawImage(drawable, (width - sourceWidth * scale) / 2, (height - sourceHeight * scale) / 2, sourceWidth * scale, sourceHeight * scale);
         renderedVideoClipIds.push(layer.clipId);
       } finally {
         context.restore();
