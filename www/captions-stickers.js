@@ -3,20 +3,26 @@
   const $ = id => document.getElementById(id), frame = $('videoFrame'), video = $('video');
   const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
   const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
-  const base = { font: 'system-ui', color: '#ffffff', stroke: '#000000', outline: 15, box: '#000000', boxed: false, accent: '#3dff8b', mode: 'word', name: 'Limpio', anim: '', size: 100, spacing: 0, lineGap: 12, y: 82, upper: false };
+  const base = { font: 'system-ui', color: '#ffffff', stroke: '#000000', outline: 15, box: '#000000', boxed: false, accent: '#3dff8b', mode: 'word', name: 'Limpio', anim: '', size: 100, spacing: 0, lineGap: 12, y: 82, upper: false, x: 'center', mix: false, fx: '', tilt: 0 };
   const templates = {
     Limpio: {}, Impacto: { font: 'vc-anton', upper: true, size: 130, anim: 'pop' }, Amarillo: { font: 'vc-archivo-black', color: '#ffe000', anim: 'pop' },
-    Caja: { boxed: true, outline: 0 }, Etiqueta: { boxed: true, box: '#ffffff', color: '#111111', outline: 0, anim: 'rise' }, Karaoke: { mode: 'karaoke', color: '#ffffff', accent: '#3dff8b', font: 'vc-archivo-black' },
-    Resalta: { mode: 'word', accent: '#ff3d7f', font: 'vc-anton', upper: true, size: 125 }, 'Una palabra': { mode: 'single', font: 'vc-archivo-black', size: 160, anim: 'pop' },
+    Caja: { boxed: true, outline: 0 }, 'Neón': { font: 'vc-pacifico', color: '#e8fbff', stroke: '#19d3ff', outline: 4, fx: 'glow', accent: '#ff4fe0', size: 125 },
+    '3D': { font: 'vc-poppins', stroke: '#14233f', outline: 8, fx: 'deep', accent: '#46d5ff', size: 130, anim: 'pop' }, Gaming: { font: 'vc-orbitron', fx: 'glow', stroke: '#1b0b3a', accent: '#7dff2e', boxed: true, box: '#12102acc' },
+    Oro: { font: 'vc-cinzel', color: '#e9c46a', stroke: '#3a2600', outline: 6, accent: '#fff1b8', size: 120, anim: 'fade' }, Resaltador: { font: 'vc-poppins', color: '#111111', outline: 0, boxed: true, box: '#ffe600', accent: '#d6006c', tilt: -2 },
+    Suave: { font: 'vc-fredoka', boxed: true, box: '#00000099', outline: 0, accent: '#9fe8ff', anim: 'fade' }, Animado: { font: 'vc-righteous', outline: 22, stroke: '#10204a', accent: '#ffa61a', tilt: -4, size: 135, anim: 'pop' },
+    Podcast: { font: 'vc-montserrat', x: 'left', boxed: true, box: '#14141ae6', outline: 0, accent: '#b44dff' }, 'Mezclar fuentes': { mix: true, font: 'vc-poppins', size: 130, anim: 'rise', accent: '#ffe000' }, Etiqueta: { boxed: true, box: '#ffffff', color: '#111111', outline: 0, anim: 'rise' }, Karaoke: { mode: 'karaoke', color: '#ffffff', accent: '#3dff8b', font: 'vc-archivo-black' },
+    Resalta: { mode: 'vanish', accent: '#ff3d7f', font: 'vc-anton', upper: true, size: 125 }, 'Una palabra': { mode: 'single', font: 'vc-archivo-black', size: 160, anim: 'pop' },
     Elegante: { font: 'vc-playfair-display', outline: 0, anim: 'fade' }, Cine: { font: 'vc-bebas-neue', spacing: 3, size: 120, y: 90, anim: 'fade' },
     Manuscrito: { font: 'vc-caveat', size: 135, color: '#fff3c4' }, Cómic: { font: 'vc-bungee', color: '#ff5c50', stroke: '#ffffff', outline: 24, anim: 'pop' },
   };
-  const fonts = [['Sistema', 'system-ui'], ...['Anton', 'Archivo Black', 'Bebas Neue', 'Bungee', 'Caveat', 'Cinzel', 'Great Vibes', 'Lobster', 'Monoton', 'Orbitron', 'Pacifico', 'Permanent Marker', 'Playfair Display']
+  const fonts = [['Sistema', 'system-ui'], ...['Anton', 'Archivo Black', 'Bebas Neue', 'Bungee', 'Caveat', 'Cinzel', 'Great Vibes', 'Lobster', 'Monoton', 'Orbitron', 'Pacifico', 'Permanent Marker', 'Playfair Display', 'Poppins', 'Work Sans', 'Montserrat', 'Oswald', 'Dancing Script', 'Fredoka', 'Righteous', 'Abril Fatface']
     .map(name => [name, 'vc-' + name.toLowerCase().replaceAll(' ', '-')])];
-  let style = { ...base }, captions = [], stickers = [], shown = '';
+  let selected = null, everyone = true, style = { ...base }, captions = [], stickers = [], shown = '';
   const now = () => (window.vanguardTimelineFrame ?? 0) / (window.vanguardFps || 30) || video.currentTime || 0;
   // What is visible at time t: the words, which one is being said, and the entry animation.
+  const styleOf = cue => cue.style || style;
   function view(cue, t) {
+    const style = styleOf(cue);
     const all = (style.upper ? cue.text.toUpperCase() : cue.text).split(/\s+/);
     const step = (cue.end - cue.start) / all.length;
     // Real word timings when the voice was transcribed; evenly spread for typed or edited text.
@@ -26,9 +32,9 @@
     return { words: style.mode === 'single' ? [all[index]] : all, index: style.mode === 'single' ? 0 : index,
       alpha: style.anim ? Math.max(0.05, k) : 1, scale: style.anim === 'pop' ? 0.6 + 0.4 * k : 1, rise: style.anim === 'rise' ? (1 - k) * 0.6 : 0 };
   }
-  const colorOf = (i, index) => (style.mode === 'karaoke' && i <= index) || (style.mode === 'word' && i === index) ? style.accent : style.color;
-  const layer = make('div', { className: 'c-layer' }), line = make('div', { className: 'c-line' });
-  layer.append(line); frame.append(layer);
+  const colorOf = (style, i, index) => (style.mode === 'karaoke' && i <= index) || ((style.mode === 'word' || style.mode === 'vanish') && i === index) ? style.accent : style.color;
+  const layer = make('div', { className: 'c-layer' });
+  frame.append(layer);
   const row = make('div', { className: 'c-track' });
   function timeline() {
     const tracks = document.querySelector('#timelineTracks');
@@ -38,23 +44,35 @@
     if (row.dataset.key === key) return;
     row.dataset.key = key;
     row.replaceChildren(...captions.map(cue => {
-      const block = button(cue.text, event => { event.stopPropagation(); seek(cue.start); });
+      const block = button(cue.text, event => { event.stopPropagation(); selected = cue; sync(); seek(cue.start); });
+      block.style.top = cue.track === 2 ? '30px' : '0';
       Object.assign(block.style, { left: cue.start * px + 'px', width: Math.max(8, (cue.end - cue.start) * px) + 'px' });
       return block;
     }));
   }
+  // "Mix fonts" splits a phrase: a thin first line and a heavy second line.
+  const heavy = (s, i, count) => !s.mix || i >= Math.floor(count / 2);
+  const fontOf = (s, i, count) => heavy(s, i, count) ? s.font : 'vc-work-sans';
+  const sizeOf = (s, i, count) => s.mix && heavy(s, i, count) ? 1.3 : 1;
+  const topOf = (s, track) => track === 2 ? (s.y > 34 ? s.y - 26 : s.y + 26) : s.y;
+  const shadowOf = s => s.fx === 'glow' ? `0 0 .15em ${s.stroke}, 0 0 .45em ${s.stroke}` : s.fx === 'deep' ? [.03, .06, .09, .12].map(d => `${d}em ${d}em ${s.stroke}`).join() : 'none';
+  const active = t => captions.filter(cue => t >= cue.start && t < cue.end);
   function paint() {
-    const t = now(), cue = captions.find(item => t >= item.start && t < item.end), v = cue && view(cue, t);
-    const unit = frame.clientWidth / 360, key = v ? JSON.stringify([style, v, unit]) : '';
+    const t = now(), unit = frame.clientWidth / 360;
+    const live = active(t).map(cue => [styleOf(cue), view(cue, t), cue.track || 1]);
+    const key = live.length ? JSON.stringify([live, unit]) : '';
     if (key !== shown) {
       shown = key;
-      line.replaceChildren(...(v ? v.words.map((word, i) => make('span', { textContent: word + ' ', style: `color:${colorOf(i, v.index)}` })) : []));
-      if (v) {
-        layer.style.top = style.y + '%';
-        Object.assign(line.style, { fontFamily: `${style.font}, sans-serif`, fontSize: 20 * unit * style.size / 100 + 'px', letterSpacing: style.spacing * unit + 'px',
-          lineHeight: 1 + style.lineGap / 100, webkitTextStroke: style.outline ? `${style.outline / 100}em ${style.stroke}` : '0',
-          background: style.boxed ? style.box : 'none', opacity: v.alpha, transform: `translateY(${v.rise}em) scale(${v.scale})` });
-      } else line.style.background = 'none';
+      layer.replaceChildren(...live.map(([s, v, track]) => {
+        const count = v.words.length;
+        const line = make('div', { className: 'c-line' }, ...v.words.flatMap((word, i) => [
+          ...(s.mix && i && i === Math.floor(count / 2) ? [make('br')] : []),
+          make('span', { textContent: word + ' ', style: `color:${colorOf(s, i, v.index)};font-family:${fontOf(s, i, count)};font-weight:${heavy(s, i, count) ? 800 : 300};font-size:${sizeOf(s, i, count)}em;visibility:${s.mode === 'vanish' && i < v.index ? 'hidden' : 'visible'}` })]));
+        Object.assign(line.style, { fontSize: 20 * unit * s.size / 100 + 'px', letterSpacing: s.spacing * unit + 'px', lineHeight: 1 + s.lineGap / 100,
+          webkitTextStroke: s.outline ? `${s.outline / 100}em ${s.stroke}` : '0', textShadow: shadowOf(s), background: s.boxed ? s.box : 'none',
+          opacity: v.alpha, transform: `translateY(${v.rise}em) scale(${v.scale}) rotate(${s.tilt}deg)` });
+        return make('div', { className: 'c-slot', style: `top:${topOf(s, track)}%;text-align:${s.x}` }, line);
+      }));
     }
     timeline();
     requestAnimationFrame(paint);
@@ -62,24 +80,32 @@
   window.vanguardDrawLayers = (ctx, w, h, t) => {
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const item of stickers) { const side = item.size * w / 360; ctx.drawImage(item.image, item.x * w - side / 2, item.y * h - side / 2, side, side); }
-    const cue = captions.find(item => t >= item.start && t < item.end);
-    if (cue) {
-      const v = view(cue, t), size = 20 * w / 360 * style.size / 100 * v.scale;
-      ctx.font = `800 ${size}px ${style.font}, sans-serif`; ctx.letterSpacing = style.spacing * w / 360 + 'px'; ctx.globalAlpha = v.alpha;
-      const lines = [[]];
+    for (const cue of active(t)) {
+      const s = styleOf(cue), v = view(cue, t), count = v.words.length, size = 20 * w / 360 * s.size / 100 * v.scale;
+      const fontFor = i => `${heavy(s, i, count) ? 800 : 300} ${size * sizeOf(s, i, count)}px ${fontOf(s, i, count)}, sans-serif`;
+      ctx.letterSpacing = s.spacing * w / 360 + 'px'; ctx.globalAlpha = v.alpha;
+      const lines = [[]]; let used = 0;
       v.words.forEach((word, i) => {
-        const current = lines.at(-1);
-        if (current.length && ctx.measureText([...current.map(item => item[0]), word].join(' ')).width > w * 0.88) lines.push([[word, i]]); else current.push([word, i]);
+        ctx.font = fontFor(i);
+        const width = ctx.measureText(word + ' ').width;
+        if (lines.at(-1).length && (used + width > w * 0.9 || (s.mix && i === Math.floor(count / 2)))) { lines.push([]); used = 0; }
+        lines.at(-1).push([word, i, width]); used += width;
       });
-      const height = size * (1 + style.lineGap / 100);
+      const height = size * (1 + s.lineGap / 100) * (s.mix ? 1.15 : 1);
+      const top = topOf(s, cue.track) / 100 * h - (lines.length - 1) * height / 2;
       lines.forEach((words, n) => {
-        const total = ctx.measureText(words.map(item => item[0]).join(' ')).width, y = h * style.y / 100 + n * height + v.rise * size;
-        let x = (w - total) / 2;
-        if (style.boxed) { ctx.fillStyle = style.box; ctx.fillRect(x - size * 0.3, y - height / 2, total + size * 0.6, height); }
-        for (const [word, i] of words) {
-          if (style.outline) { ctx.strokeStyle = style.stroke; ctx.lineWidth = size * style.outline / 100; ctx.lineJoin = 'round'; ctx.strokeText(word, x, y); }
-          ctx.fillStyle = colorOf(i, v.index); ctx.fillText(word, x, y);
-          x += ctx.measureText(word + ' ').width;
+        const total = words.reduce((sum, item) => sum + item[2], 0), y = top + n * height + v.rise * size;
+        let x = s.x === 'left' ? w * 0.05 : s.x === 'right' ? w * 0.95 - total : (w - total) / 2;
+        if (s.boxed) { ctx.shadowColor = 'transparent'; ctx.fillStyle = s.box; ctx.fillRect(x - size * 0.3, y - height / 2, total + size * 0.4, height); }
+        for (const [word, i, width] of words) {
+          ctx.font = fontFor(i);
+          if (!(s.mode === 'vanish' && i < v.index)) {
+            if (s.fx === 'deep') { ctx.fillStyle = s.stroke; for (let d = 4; d > 0; d--) ctx.fillText(word, x + size * 0.03 * d, y + size * 0.03 * d); }
+            ctx.shadowColor = s.fx === 'glow' ? s.stroke : 'transparent'; ctx.shadowBlur = size * 0.4;
+            if (s.outline) { ctx.strokeStyle = s.stroke; ctx.lineWidth = size * s.outline / 100; ctx.lineJoin = 'round'; ctx.strokeText(word, x, y); }
+            ctx.fillStyle = colorOf(s, i, v.index); ctx.fillText(word, x, y);
+          }
+          x += width;
         }
       });
     }
@@ -97,7 +123,7 @@
   function render() {
     captions.sort((a, b) => a.start - b.start);
     list.replaceChildren(...captions.map(cue => make('div', { className: 'c-row' },
-      button(stamp(cue.start).slice(3, 8), () => seek(cue.start)),
+      button(stamp(cue.start).slice(3, 8), () => { selected = cue; sync(); seek(cue.start); }),
       make('input', { value: cue.text, oninput: event => { cue.text = event.target.value; shown = null; } }),
       button('✕', () => { captions.splice(captions.indexOf(cue), 1); shown = null; render(); }))));
   }
@@ -117,23 +143,39 @@
   };
   const styles = make('div', { className: 'c-design' });
   const inputs = {};
-  const sync = () => { [...styles.querySelectorAll('.a-grid button')].forEach(item => item.setAttribute('aria-pressed', String(item.textContent === style.name))); for (const [key, input] of Object.entries(inputs)) input[input.type === 'checkbox' ? 'checked' : 'value'] = style[key]; shown = null; };
+  const current = () => (!everyone && selected?.style) || style;
+  const target = () => { if (!everyone && selected) return (selected.style ??= { ...style }); captions.forEach(cue => delete cue.style); return style; };
+  const sync = () => { [...styles.querySelectorAll('.a-grid button')].forEach(item => item.setAttribute('aria-pressed', String(item.textContent === current().name))); for (const [key, input] of Object.entries(inputs)) input[input.type === 'checkbox' ? 'checked' : 'value'] = current()[key]; shown = null; };
   function field(label, key, input) {
     inputs[key] = input;
-    input.oninput = () => { style[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value; shown = null; };
+    input.oninput = () => { target()[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value; shown = null; };
     return make('label', {}, make('span', { textContent: label }), input);
   }
   const range = (min, max) => make('input', { type: 'range', min, max });
   const select = options => make('select', {}, ...options.map(([textContent, value]) => make('option', { textContent, value })));
   styles.append(
-    make('div', { className: 'a-grid' }, ...Object.entries(templates).map(([name, values]) => button(name, () => { style = { ...base, ...values, name }; sync(); }))),
+    make('div', { className: 'a-grid' }, ...Object.entries(templates).map(([name, values]) => button(name, () => { const next = { ...base, ...values, name }; if (everyone) { style = next; captions.forEach(cue => delete cue.style); } else if (selected) selected.style = next; sync(); }))),
     field('Fuente', 'font', select(fonts)), field('Color', 'color', make('input', { type: 'color' })), field('Destacado', 'accent', make('input', { type: 'color' })),
     field('Color de contorno', 'stroke', make('input', { type: 'color' })), field('Contorno', 'outline', range(0, 30)),
     field('Fondo', 'boxed', make('input', { type: 'checkbox' })), field('Color de fondo', 'box', make('input', { type: 'color' })),
     field('Escala', 'size', range(60, 220)), field('Carácter', 'spacing', range(-2, 12)), field('Línea', 'lineGap', range(0, 60)), field('Posición', 'y', range(10, 92)),
     field('Mayúsculas', 'upper', make('input', { type: 'checkbox' })),
     field('Animación', 'anim', select([['Ninguna', ''], ['Rebote', 'pop'], ['Aparecer', 'fade'], ['Subir', 'rise']])),
-    field('Palabras', 'mode', select([['Resaltar la que se dice', 'word'], ['Karaoke', 'karaoke'], ['Sin resaltar', ''], ['Una a la vez', 'single']])));
+    field('Palabras', 'mode', select([['Resaltar la que se dice', 'word'], ['Desaparecer al decirla', 'vanish'], ['Karaoke', 'karaoke'], ['Sin resaltar', ''], ['Una a la vez', 'single']])));
+  const choices = (label, options, pick) => make('div', { className: 'c-choices' }, make('span', { textContent: label }), ...options.map(([text, value]) => button(text, () => pick(value))));
+  const set = (key, value) => { target()[key] = value; sync(); };
+  async function regroup(count) {
+    const { groupWords } = await import('./src/core/caption-mapping.mjs');
+    const words = captions.flatMap(cue => cue.words || cue.text.split(/\s+/).map((text, i, all) => ({ text, start: cue.start + i * (cue.end - cue.start) / all.length, end: cue.start + (i + 1) * (cue.end - cue.start) / all.length })));
+    captions = groupWords(words, count, count * 1.2); selected = null; shown = null; render();
+  }
+  const only = make('input', { type: 'checkbox', checked: true, onchange: () => { everyone = only.checked; sync(); } });
+  styles.prepend(make('label', {}, only, make('b', { textContent: 'Aplicar a todos los subtítulos' })));
+  styles.append(
+    choices('Palabras', [['1', 1], ['2', 2], ['3', 3], ['4', 4], ['6', 6]], regroup),
+    choices('Alinear', [['⇤', 'left'], ['↔', 'center'], ['⇥', 'right']], value => set('x', value)),
+    choices('Altura', [['Arriba', 14], ['Medio', 50], ['Abajo', 82]], value => set('y', value)),
+    choices('Margen', [['−', -3], ['+', 3]], step => set('y', Math.min(92, Math.max(8, current().y + step)))));
   sync();
   // Subtitles and their design are kept per project on this device.
   let projectId = null, saved = '';
@@ -143,7 +185,9 @@
     try {
       if (id !== projectId) {
         projectId = id;
-        const data = JSON.parse(localStorage.getItem('vc-captions:' + id) || 'null');
+        // A project started from the dialog begins clean; a recovered or opened one keeps its subtitles.
+        const data = window.vanguardClean ? null : JSON.parse(localStorage.getItem('vc-captions:' + id) || 'null');
+        window.vanguardClean = false;
         captions = data?.captions || []; style = { ...base, ...data?.style }; saved = JSON.stringify({ captions, style });
         sync(); render();
       } else if (JSON.stringify({ captions, style }) !== saved) {
@@ -153,9 +197,13 @@
     } catch { /* Storage unavailable: subtitles stay for this session. */ }
   }, 700);
   requestAnimationFrame(paint);
+  document.addEventListener('vanguard:new-project', () => {
+    captions = []; stickers = []; style = { ...base }; selected = null; projectId = null; window.vanguardClean = true;
+    frame.querySelectorAll('.s-item').forEach(item => item.remove()); sync(); render();
+  });
   const panel = make('section', { className: 'panel', id: 'panel-captions' },
     make('h2', { textContent: 'Subtítulos' }), styles,
-    button('+ Añadir en el cursor', () => { const start = now(); captions.push({ start, end: start + 2, text: 'Escribe aquí' }); render(); }),
+    ...[1, 2].map(track => button('+ Texto en pista ' + track, () => { const start = now(); captions.push(selected = { start, end: start + 2, text: 'Escribe aquí', track }); render(); })),
     button('Importar SRT', () => file.click()), button('Exportar SRT', save), file,
     make('h4', { textContent: 'Transcripción' }), list);
   if (window.vanguardDesktop?.transcribe) {

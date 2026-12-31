@@ -28,10 +28,12 @@ dialog.append(
   make("div", { className: "n-row" }, make("span", { textContent: "Fondo" }), background),
   error, create,
   recover,
-  make("button", { type: "button", textContent: "Seguir sin crear", onclick: () => dialog.close() }),
+  make("button", { type: "button", textContent: "Seguir sin crear", onclick: () => { followVideo = true; create.click(); } }),
 );
 document.body.append(dialog);
+dialog.addEventListener("cancel", event => event.preventDefault());
 
+let followVideo = false;
 create.onclick = async () => {
   const [a, b] = choice.shape.split(":").map(Number);
   const width = a >= b ? even(choice.size * a / b) : choice.size;
@@ -40,7 +42,8 @@ create.onclick = async () => {
     const project = createProject({ name: name.value.trim() || "Proyecto sin título", width, height, frameRate: { numerator: choice.fps, denominator: 1 } });
     await window.vanguardAutosave.openProjectFile({ text: async () => serializeProject(project) });
     window.vanguardFps = choice.fps;
-    window.vanguardShapeChosen = true;
+    window.vanguardShapeChosen = !followVideo;
+    document.dispatchEvent(new CustomEvent("vanguard:new-project"));
     const frame = document.getElementById("videoFrame");
     frame.style.aspectRatio = `${a}/${b}`;
     frame.style.background = choice.background;
