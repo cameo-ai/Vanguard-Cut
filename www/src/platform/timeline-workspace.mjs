@@ -782,3 +782,50 @@ scroller?.addEventListener("pointerdown", event => {
 });
 window.addEventListener("pointermove", event => { if (pan) scroller.scrollLeft = pan.left - (event.clientX - pan.x); });
 window.addEventListener("pointerup", () => { pan = null; });
+// Replace one file's clips with the chosen ranges (seconds of the source), placed back to back. Undo restores it.
+globalThis.vanguardKeepRanges = (name, ranges) => {
+  if (!history) throw new Error("El proyecto aún no está listo.");
+  const rate = frameRate();
+  const mine = allClips(history.state).filter(({ track, clip }) => track.type !== "text" &&
+    history.state.project.media.find(media => media.id === clip.mediaId)?.name === name);
+  if (!mine.length) throw new Error("Ese vídeo no está en la línea de tiempo.");
+  const commands = mine.map(({ track, clip }) => ({ type: "delete-clip", trackId: track.id, clipId: clip.id }));
+  for (const track of new Set(mine.map(item => item.track))) {
+    const base = mine.find(item => item.track === track).clip;
+    let start = Math.min(...mine.filter(item => item.track === track).map(item => item.clip.timelineStartFrame));
+    for (const range of ranges) {
+      const sourceInFrame = Math.round(range.start * rate), durationFrames = Math.max(1, Math.round((range.end - range.start) * rate));
+      const { linkedGroupId, timeRemap, ...rest } = base;
+      commands.push({ type: "insert-clip", trackId: track.id, clip: { ...rest, id: makeId("clip"), sourceInFrame, durationFrames, timelineStartFrame: start } });
+      start += durationFrames;
+    }
+  }
+  execute({ type: "batch", commands });
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+};
+// Drag the ruler or the playhead handle to move through the video.
+let scrubbing = false;
+const scrub = event => {
+  const ruler = $("ruler");
+  const frame = Math.round(Math.max(0, (event.clientX - ruler.getBoundingClientRect().left) / pxPerSecond()) * frameRate());
+  globalThis.vanguardTimelineFrame = frame;
+  showPlayhead();
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-seek", { detail: { frame } }));
+};
+tracksHost?.addEventListener("pointerdown", event => {
+  if (!history || !event.target.closest("#ruler, .vcut-playhead")) return;
+  event.preventDefault(); event.stopPropagation();
+  scrubbing = true; scrub(event);
+}, true);
+window.addEventListener("pointermove", event => { if (scrubbing) scrub(event); });
+window.addEventListener("pointerup", () => { scrubbing = false; });
+// Track height and waveform size.
+for (const [label, variable, options] of [["Altura", "--lane", [["Corto", "34px"], ["Normal", "44px"], ["Alto", "72px"]]], ["Onda", "--wave", [["30 %", ".3"], ["60 %", ".6"], ["100 %", "1"]]]]) {
+  const select = document.createElement("select");
+  select.className = "secondary";
+  select.setAttribute("aria-label", label);
+  for (const [text, value] of options) select.append(new Option(`${label}: ${text}`, value));
+  select.value = variable === "--lane" ? "44px" : "1";
+  select.onchange = () => document.documentElement.style.setProperty(variable, select.value);
+  queueButton.after(select);
+}

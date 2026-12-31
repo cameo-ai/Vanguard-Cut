@@ -380,3 +380,9 @@ body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-off
 .s-handle{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;border-radius:50%;background:#c8ff3d;cursor:nwse-resize;touch-action:none;pointer-events:auto}
 .c-line{max-width:100%;overflow-wrap:anywhere}
 .c-design output{width:34px;text-align:right}
+.vcut-track-lane,#trackLabels .vcut-track-label{height:var(--lane,44px)}
+.vcut-track-lane canvas{transform:scaleY(var(--wave,1))}
+.vcut-track-lane[data-track-type="video"] canvas{transform:none}
+.vcut-playhead:before{left:-8px;border-left-width:9px;border-right-width:9px;border-top-width:15px;pointer-events:auto;cursor:ew-resize}
+#ruler{cursor:ew-resize;touch-action:none}
+.k-dialog select,.k-dialog textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:8px;background:#2a2b30;color:#eee;border:1px solid #444;border-radius:8px}
