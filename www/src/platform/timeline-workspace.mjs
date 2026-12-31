@@ -833,21 +833,27 @@ for (const [label, variable, options] of [["Altura", "--lane", [["Corto", "34px"
 const joinButton = Object.assign(document.createElement("button"), { type: "button", id: "joinClips", className: "secondary", textContent: "Juntar clips" });
 queueButton.after(joinButton);
 joinButton.addEventListener("click", () => {
-  const tracks = history?.state.project.sequences[0].tracks;
-  const video = tracks?.find(track => track.type === "video" && track.clips.length);
-  if (!video) return notify("No hay clips de vídeo.");
+  const videoTracks = history?.state.project.sequences[0].tracks.filter(track => track.type === "video") || [];
+  const target = videoTracks[0];
+  const clips = videoTracks.flatMap(track => track.clips.map(clip => ({ track, clip })))
+    .sort((a, b) => a.clip.timelineStartFrame - b.clip.timelineStartFrame);
+  if (!clips.length) return notify("No hay clips de vídeo.");
   const commands = [];
   let start = 0;
-  for (const clip of [...video.clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame)) {
-    if (clip.timelineStartFrame !== start) {
-      // The clip's own audio moves with it.
-      const together = [{ track: video, clip }, ...companionsOf({ track: video, clip })];
-      for (const item of together) commands.push({ type: "move-clip", trackId: item.track.id, clipId: item.clip.id, timelineStartFrame: start });
+  for (const item of clips) {
+    const { track, clip } = item;
+    if (clip.timelineStartFrame !== start || track !== target) {
+      commands.push({ type: track === target ? "move-clip" : "move-clip-to-track", trackId: track.id, targetTrackId: target.id, clipId: clip.id, timelineStartFrame: start });
+      // Audio taken from the same file travels with its video.
+      for (const other of companionsOf(item).filter(entry => entry.track.type === "audio")) {
+        commands.push({ type: "move-clip", trackId: other.track.id, clipId: other.clip.id, timelineStartFrame: start });
+      }
     }
     start += clip.durationFrames;
   }
   if (!commands.length) return notify("Los clips ya están juntos.");
   execute({ type: "batch", commands });
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+  notify("Clips unidos.");
 });
 globalThis.vanguardTimelineClips = () => [...(history?.state.project.sequences[0].tracks.find(track => track.type === "video" && track.clips.length)?.clips || [])].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame);

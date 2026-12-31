@@ -400,3 +400,5 @@ body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-off
 /* The hidden canvas keeps its place, so the native player is laid on top of it instead of beside it. */
 #videoFrame.vc-smooth{position:relative}
 #videoFrame.vcut-multipista-active.vc-smooth #video{position:absolute;inset:0;margin:0}
+.t-row{height:30px!important}.t-block{padding:0 12px!important;background:#6a3df0!important;border-color:#9b7bff!important}
+.t-block i{position:absolute;left:0;top:0;bottom:0;width:9px;background:#fff8;cursor:ew-resize;touch-action:none}.t-block i.end{left:auto;right:0}

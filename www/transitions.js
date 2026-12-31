@@ -9,7 +9,18 @@
   let program = null, chosen = null;
   const select = Object.assign(document.createElement('select'), { className: 'secondary' });
   select.append(new Option('Transición: ninguna', ''), ...all.map((item, i) => new Option('Transición: ' + item.n, i)));
-  select.onchange = () => { chosen = all[select.value] || null; program = chosen && gl ? build(chosen) : null; if (chosen && !program) select.title = 'No compatible con este equipo'; };
+  select.onchange = () => { chosen = all[select.value] || null; program = chosen && gl ? build(chosen) : null; if (chosen && !program) select.title = 'No compatible con este equipo'; demo = program ? performance.now() : 0; };
+  let demo = 0;
+  // Used by the exporter: draws the chosen transition between two pictures.
+  window.vanguardTransition = (from, to, progress) => {
+    if (!program) return null;
+    view.width = to.width; view.height = to.height; gl.viewport(0, 0, to.width, to.height);
+    texture(0, from); texture(1, to);
+    gl.uniform1f(gl.getUniformLocation(program, 'progress'), progress);
+    gl.uniform1f(gl.getUniformLocation(program, 'ratio'), to.width / to.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return view;
+  };
   document.querySelector('.timeline-actions')?.append(select);
   function build(item) {
     const shader = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(made, s); };
@@ -51,6 +62,18 @@
     const video = document.getElementById('video');
     const picture = frame.classList.contains('vc-smooth') ? video : frame.querySelector('canvas:not(.x-gl)') || video;
     const width = picture.videoWidth || picture.width, height = picture.videoHeight || picture.height;
+    // Choosing a transition plays a one-second sample from black, so it can be seen without a cut.
+    if (demo && program && width) {
+      const progress = (performance.now() - demo) / 1000;
+      const black = Object.assign(document.createElement('canvas'), { width, height });
+      black.getContext('2d').fillRect(0, 0, width, height);
+      const still = Object.assign(document.createElement('canvas'), { width, height });
+      still.getContext('2d').drawImage(picture, 0, 0, width, height);
+      view.hidden = progress >= 1;
+      if (progress < 1) window.vanguardTransition(black, still, progress); else demo = 0;
+      requestAnimationFrame(tick);
+      return;
+    }
     view.hidden = !(program && cut !== undefined && width && before.width);
     if (cut === undefined && width) {
       // Remember the last picture, to use as the outgoing side of the next cut.
