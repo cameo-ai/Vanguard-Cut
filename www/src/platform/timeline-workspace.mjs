@@ -839,22 +839,23 @@ joinButton.addEventListener("click", () => {
     .sort((a, b) => a.clip.timelineStartFrame - b.clip.timelineStartFrame);
   if (!clips.length) return notify("No hay clips de vídeo.");
   const commands = [];
-  const first = globalThis.vanguardCoverFrames || 0;
-  let start = first;
-  for (const item of clips) {
+  const starts = packedStarts(clips.map(entry => entry.clip));
+  let later = false;
+  for (const [index, item] of clips.entries()) {
     const { track, clip } = item;
+    const start = starts[index];
     if (clip.timelineStartFrame !== start || track !== target) {
+      later ||= start > clip.timelineStartFrame;
       commands.push({ type: track === target ? "move-clip" : "move-clip-to-track", trackId: track.id, targetTrackId: target.id, clipId: clip.id, timelineStartFrame: start });
       // Audio taken from the same file travels with its video.
       for (const other of companionsOf(item).filter(entry => entry.track.type === "audio")) {
         commands.push({ type: "move-clip", trackId: other.track.id, clipId: other.clip.id, timelineStartFrame: start });
       }
     }
-    start += clip.durationFrames;
   }
   if (!commands.length) return notify("Los clips ya están juntos.");
-  // Moving to the right starts with the last clip, so clips never overlap on the way.
-  if (first && clips[0].clip.timelineStartFrame < first) commands.reverse();
+  // When clips move right, start with the last one so they never overlap on the way.
+  if (later) commands.reverse();
   execute({ type: "batch", commands });
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
   notify("Clips unidos.");
@@ -865,9 +866,9 @@ globalThis.vanguardTimelineClips = () => [...(history?.state.project.sequences[0
 let videoClipIds = "";
 const closeGaps = () => {
   const clips = history?.state.project.sequences[0].tracks.filter(track => track.type === "video").flatMap(track => track.clips) || [];
-  let end = globalThis.vanguardCoverFrames || 0;
-  const gap = [...clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame)
-    .some(clip => { const apart = clip.timelineStartFrame !== end; end = clip.timelineStartFrame + clip.durationFrames; return apart; });
+  const sorted = [...clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame);
+  const starts = packedStarts(sorted);
+  const gap = sorted.some((clip, index) => clip.timelineStartFrame !== starts[index]);
   if (gap) joinButton.click();
 };
 setInterval(() => {
@@ -879,3 +880,13 @@ setInterval(() => {
 tracksHost?.addEventListener("drop", () => setTimeout(closeGaps, 100));
 globalThis.vanguardSelectedClip = () => history && allClips(history.state).find(entry => entry.track.type === "video" && entry.clip.id === selected?.clipId)?.clip;
 globalThis.vanguardPlaceClips = () => joinButton.click();
+function packedStarts(clips) {
+  const reserved = [...(globalThis.vanguardReserved?.() || [])].sort((a, b) => a[0] - b[0]);
+  let start = 0;
+  return clips.map(clip => {
+    for (const [from, to] of reserved) if (from < start + clip.durationFrames && to > start) start = to;
+    const placed = start;
+    start += clip.durationFrames;
+    return placed;
+  });
+}

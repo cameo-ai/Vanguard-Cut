@@ -411,3 +411,11 @@ body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-off
 .f-image{grid-column:span 2;display:flex;flex-direction:column;gap:3px}.f-image img{width:100%;height:60px;object-fit:cover;border-radius:6px}
 .x-text{position:absolute;transform:translate(-50%,-50%);font-weight:800;white-space:nowrap;cursor:move;pointer-events:auto;touch-action:none;user-select:none;paint-order:stroke fill;z-index:7}
 .x-entry{display:flex;gap:4px;margin-bottom:6px;align-items:center}.x-entry input[type=text]{flex:1;min-width:0}.x-entry input[type=color]{width:34px}.x-entry input[type=range]{width:70px}
+.x-images{position:relative}.f-block{position:absolute;top:0;height:28px;overflow:hidden;white-space:nowrap;background:#0f7c8c!important;border-color:#37d0e0!important;color:#fff}
+.f-block b{margin-left:8px;cursor:pointer}
+.f-stage{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}.f-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.f-stage img.small{inset:auto;height:auto;background:none;transform:translate(-50%,-50%);pointer-events:auto;cursor:move;touch-action:none}.f-stage img[hidden]{display:none}
+/* Extra rows (images, texts, subtitles) always go below the labelled tracks. */
+#timelineTracks{display:flex;flex-direction:column}
+#timelineTracks>*{flex-shrink:0}
+#timelineTracks>.c-track{order:1}

@@ -14,7 +14,7 @@
     const anyVideo = sequence.tracks.filter(track => track.type === 'video');
     const clips = sequence.tracks.filter(track => track.type !== 'text').flatMap(track => track.clips.map(clip => ({ track, clip,
       start: clip.timelineStartFrame / fps, end: (clip.timelineStartFrame + clip.durationFrames) / fps, from: clip.sourceInFrame / fps })));
-    const total = Math.max(0, ...clips.map(item => item.end));
+    const total = Math.max(window.vanguardExtraEnd?.() || 0, ...clips.map(item => item.end));
     if (!total) throw new Error('La línea de tiempo está vacía.');
     const quality = Number($('exportQuality').value), [a, b] = $('aspect').value.split(':').map(Number);
     const canvas = make('canvas', { width: a >= b ? Math.round(quality * a / b / 2) * 2 : quality, height: a >= b ? quality : Math.round(quality * b / a / 2) * 2 });

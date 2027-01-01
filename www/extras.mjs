@@ -33,30 +33,47 @@ if (grid) {
   search.oninput = () => [...grid.children].forEach(item => { item.hidden = !item.dataset.name.toLowerCase().includes(search.value.toLowerCase()) || (only && !favorites.has(item.dataset.name)); });
 }
 
-// The cover takes the first seconds and everything else moves to the right.
-const placeCover = () => {
-  const frames = cover ? Math.round(Number(seconds.value) * rate()) : 0;
-  const moved = (frames - (window.vanguardCoverFrames || 0)) / rate();
-  window.vanguardCoverFrames = frames;
-  if (!moved) return;
-  window.vanguardPlaceClips?.();
-  window.vanguardShiftCaptions?.(moved);
-};
-
-// Images: a cover at the start, or a picture on top that can be moved and resized.
-let cover = null;
-const coverView = make("img", { className: "f-cover", hidden: true });
-$("videoFrame").append(coverView);
-const seconds = make("input", { type: "number", min: 0.5, max: 30, step: 0.5, value: 2 });
-const list = make("div", { className: "s-grid" });
+// Images are timed blocks: at the start, at the cursor or at the end. Full screen ones make room in the video.
+const images = [], list = make("div", { className: "s-grid" }), row = make("div", { className: "c-track x-images" });
+const stage = make("div", { className: "f-stage" });
+$("videoFrame").append(stage);
+const pixels = () => 0.7 * (parseFloat($("zoomLabel")?.textContent) || 100);
+window.vanguardReserved = () => images.filter(item => !item.small).map(item => [Math.round(item.start * rate()), Math.round(item.end * rate())]);
+window.vanguardExtraEnd = () => Math.max(0, ...images.map(item => item.end));
+const videoEnd = () => Math.max(0, ...(window.vanguardTimelineClips?.() || []).map(clip => (clip.timelineStartFrame + clip.durationFrames) / rate()));
+const reflow = () => window.vanguardPlaceClips?.();
+function drag(element, move, done) {
+  element.onpointerdown = event => { event.preventDefault(); event.stopPropagation(); element.setPointerCapture(event.pointerId); element.from = event.clientX; };
+  element.onpointermove = event => { if (element.hasPointerCapture(event.pointerId)) { event.stopPropagation(); move(event); element.from = event.clientX; } };
+  element.onpointerup = done;
+}
+function place(source, at) {
+  // Cut the video under the cursor first, so the image goes between the two halves.
+  if (at > 0 && at < videoEnd()) document.getElementById("splitAtPlayhead").click();
+  const item = { source, start: at, end: at + 3, small: false, x: 0.5, y: 0.5, size: 0.4 };
+  item.view = make("img", { src: source.src, draggable: false });
+  const head = make("i"), edge = make("i", { className: "end" }), label = make("span", { textContent: "🖼 " + source.alt });
+  item.block = make("button", { type: "button", className: "t-block f-block", title: "Arrastra para mover. Doble clic: pantalla completa o pequeña" }, head, label, edge,
+    make("b", { textContent: "✕", onpointerdown: event => { event.stopPropagation(); images.splice(images.indexOf(item), 1); item.view.remove(); item.block.remove(); reflow(); } }));
+  const step = event => (event.clientX - (event.target.from ?? event.clientX)) / pixels();
+  drag(item.block, event => { const moved = Math.max(-item.start, (event.clientX - item.block.from) / pixels()); item.start += moved; item.end += moved; }, reflow);
+  drag(head, event => { item.start = Math.max(0, Math.min(item.end - 0.3, item.start + step(event))); }, reflow);
+  drag(edge, event => { item.end = Math.max(item.start + 0.3, item.end + step(event)); }, reflow);
+  item.block.ondblclick = () => { item.small = !item.small; reflow(); };
+  drag(item.view, event => {
+    const box = stage.getBoundingClientRect();
+    item.x = (event.clientX - box.left) / box.width; item.y = (event.clientY - box.top) / box.height;
+  });
+  item.view.onwheel = event => { event.preventDefault(); item.size = Math.max(0.1, Math.min(1.5, item.size - Math.sign(event.deltaY) * 0.05)); };
+  images.push(item); row.append(item.block); stage.append(item.view);
+  setTimeout(reflow, 700);
+}
 const input = make("input", { type: "file", accept: "image/*", multiple: true, hidden: true, id: "imageInput" });
 input.onchange = () => {
   for (const file of input.files) {
-    const url = URL.createObjectURL(file);
-    const image = make("img", { src: url });
-    list.append(make("div", { className: "f-image" }, image,
-      make("button", { type: "button", textContent: "Carátula", onclick: () => { cover = image; coverView.src = url; placeCover(); } }),
-      make("button", { type: "button", textContent: "Encima", onclick: () => window.vanguardAddSticker?.(url) })));
+    const source = make("img", { src: URL.createObjectURL(file), alt: file.name });
+    const add = (textContent, where) => make("button", { type: "button", textContent, onclick: () => place(source, where()) });
+    list.append(make("div", { className: "f-image" }, source, add("Al inicio", () => 0), add("En el cursor", now), add("Al final", videoEnd)));
   }
   input.value = "";
 };
@@ -72,18 +89,28 @@ function savePicture() {
 }
 $("panel-media").append(make("h4", { textContent: "Imágenes y carátulas" }),
   make("button", { type: "button", className: "d-import", textContent: "＋ Importar imágenes", onclick: () => input.click() }), input,
-  make("label", { className: "f-row" }, "Segundos de carátula", seconds),
-  make("button", { type: "button", className: "d-import", textContent: "Quitar carátula", onclick: () => { cover = null; placeCover(); } }),
   make("button", { type: "button", className: "d-import", textContent: "Guardar este fotograma como carátula (PNG)", onclick: savePicture }), list);
-seconds.onchange = placeCover;
 const layers = window.vanguardDrawLayers;
 window.vanguardDrawLayers = (context, width, height, time) => {
-  if (cover && time < Number(seconds.value)) {
-    const scale = Math.max(width / cover.naturalWidth, height / cover.naturalHeight);
-    context.drawImage(cover, (width - cover.naturalWidth * scale) / 2, (height - cover.naturalHeight * scale) / 2, cover.naturalWidth * scale, cover.naturalHeight * scale);
+  for (const item of images.filter(entry => time >= entry.start && time < entry.end)) {
+    const { naturalWidth: w, naturalHeight: h } = item.source;
+    const scale = item.small ? (width * item.size) / w : Math.min(width / w, height / h);
+    if (!item.small) { context.fillStyle = "#000"; context.fillRect(0, 0, width, height); }
+    context.drawImage(item.source, (item.small ? item.x : 0.5) * width - (w * scale) / 2, (item.small ? item.y : 0.5) * height - (h * scale) / 2, w * scale, h * scale);
   }
   layers?.(context, width, height, time);
 };
+setInterval(() => {
+  const tracks = $("timelineTracks");
+  if (images.length && tracks && !row.isConnected) tracks.append(row);
+  row.style.height = images.length ? "32px" : "0";
+  for (const item of images) {
+    item.view.hidden = !(now() >= item.start && now() < item.end);
+    item.view.className = item.small ? "small" : "";
+    item.view.style.cssText = item.small ? `left:${item.x * 100}%;top:${item.y * 100}%;width:${item.size * 100}%` : "";
+    Object.assign(item.block.style, { left: item.start * pixels() + "px", width: (item.end - item.start) * pixels() + "px" });
+  }
+}, 80);
 
 // Soft entry and exit for the selected video clip: sound, and optionally picture.
 const effects = read("vc-clip-fades", {});
@@ -125,7 +152,6 @@ setInterval(() => {
     info.textContent = clip ? "Se aplica al clip seleccionado." : "Selecciona un clip de vídeo.";
   }
   const time = now();
-  coverView.hidden = !(cover && time < Number(seconds.value));
   const at = (window.vanguardTimelineClips?.() || []).find(item => time * rate() >= item.timelineStartFrame && time * rate() < item.timelineStartFrame + item.durationFrames);
   shade.style.opacity = at ? 1 - window.vanguardFade(at.id, time - at.timelineStartFrame / rate(), at.durationFrames / rate()).image : 0;
 }, 60);
