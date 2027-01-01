@@ -874,3 +874,4 @@ setInterval(() => {
   closeGaps();
 }, 500);
 tracksHost?.addEventListener("drop", () => setTimeout(closeGaps, 100));
+globalThis.vanguardSelectedClip = () => history && allClips(history.state).find(entry => entry.track.type === "video" && entry.clip.id === selected?.clipId)?.clip;

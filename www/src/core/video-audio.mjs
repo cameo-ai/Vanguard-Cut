@@ -15,7 +15,7 @@ export function withVideoAudio(plan, project) {
     const track = sequence.tracks.find(item => item.id === layer.trackId);
     const clip = track?.clips.find(item => item.id === layer.clipId);
     if (!clip || !layer.mediaId || track.muted || clip.muted || playing.has(nameOf(layer.mediaId))) continue;
-    extra.push({ ...layer, gain: 1, trackGain: 1, pan: 0, clipPan: 0,
+    extra.push({ ...layer, gain: globalThis.vanguardFade?.(clip.id, seconds(layer.offsetFrames), seconds(clip.durationFrames)).audio ?? 1, trackGain: 1, pan: 0, clipPan: 0,
       remainingDurationSeconds: seconds(clip.durationFrames - layer.offsetFrames),
       clipDurationSeconds: seconds(clip.durationFrames) });
   }

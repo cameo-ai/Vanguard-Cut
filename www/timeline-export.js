@@ -28,6 +28,7 @@
       const gain = audio.createGain();
       gain.gain.value = item.clip.muted || item.track.muted ? 0 : item.clip.gain ?? 1;
       audio.createMediaElementSource(item.el).connect(gain).connect(mix);
+      item.gain = gain; item.level = gain.gain.value;
     }
     const stream = canvas.captureStream(30);
     mix.stream.getAudioTracks().forEach(track => stream.addTrack(track));
@@ -46,12 +47,16 @@
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
         for (const item of clips) {
           const live = t >= item.start && t < item.end;
+          const fade = live && item.track.type === 'video' ? window.vanguardFade?.(item.clip.id, t - item.start, item.end - item.start) : null;
+          if (fade) item.gain.gain.value = item.level * fade.audio;
           if (live && item.el.paused) item.el.play().catch(() => {});
           if (!live && !item.el.paused) item.el.pause();
           if (!live || item.track.type !== 'video' || item.track.enabled === false) continue;
           const scale = Math.min(canvas.width / item.el.videoWidth, canvas.height / item.el.videoHeight);
           const w = item.el.videoWidth * scale, h = item.el.videoHeight * scale;
+          ctx.globalAlpha = fade?.image ?? 1;
           ctx.drawImage(item.el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+          ctx.globalAlpha = 1;
         }
         const cut = cuts.find(value => t >= value && t < value + 0.7);
         const mixed = cut !== undefined && window.vanguardTransition?.(before, canvas, (t - cut) / 0.7);
