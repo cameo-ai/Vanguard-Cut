@@ -839,7 +839,8 @@ joinButton.addEventListener("click", () => {
     .sort((a, b) => a.clip.timelineStartFrame - b.clip.timelineStartFrame);
   if (!clips.length) return notify("No hay clips de vídeo.");
   const commands = [];
-  let start = 0;
+  const first = globalThis.vanguardCoverFrames || 0;
+  let start = first;
   for (const item of clips) {
     const { track, clip } = item;
     if (clip.timelineStartFrame !== start || track !== target) {
@@ -852,6 +853,8 @@ joinButton.addEventListener("click", () => {
     start += clip.durationFrames;
   }
   if (!commands.length) return notify("Los clips ya están juntos.");
+  // Moving to the right starts with the last clip, so clips never overlap on the way.
+  if (first && clips[0].clip.timelineStartFrame < first) commands.reverse();
   execute({ type: "batch", commands });
   document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
   notify("Clips unidos.");
@@ -862,7 +865,7 @@ globalThis.vanguardTimelineClips = () => [...(history?.state.project.sequences[0
 let videoClipIds = "";
 const closeGaps = () => {
   const clips = history?.state.project.sequences[0].tracks.filter(track => track.type === "video").flatMap(track => track.clips) || [];
-  let end = 0;
+  let end = globalThis.vanguardCoverFrames || 0;
   const gap = [...clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame)
     .some(clip => { const apart = clip.timelineStartFrame !== end; end = clip.timelineStartFrame + clip.durationFrames; return apart; });
   if (gap) joinButton.click();
@@ -875,3 +878,4 @@ setInterval(() => {
 }, 500);
 tracksHost?.addEventListener("drop", () => setTimeout(closeGaps, 100));
 globalThis.vanguardSelectedClip = () => history && allClips(history.state).find(entry => entry.track.type === "video" && entry.clip.id === selected?.clipId)?.clip;
+globalThis.vanguardPlaceClips = () => joinButton.click();

@@ -268,6 +268,10 @@
   document.querySelector('.rail').append(tab);
 
   window.vanguardAddSticker = src => addSticker(src);
+  window.vanguardShiftCaptions = moved => {
+    for (const cue of captions) for (const item of [cue, ...(cue.words || [])]) { item.start = Math.max(0, item.start + moved); item.end = Math.max(0, item.end + moved); }
+    shown = null; render();
+  };
   function addSticker(src) {
     const item = { x: .5, y: .4, size: 72, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
     const place = () => Object.assign(el.style, { left: item.x * 100 + '%', top: item.y * 100 + '%', width: item.size + 'px' });

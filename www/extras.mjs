@@ -33,6 +33,16 @@ if (grid) {
   search.oninput = () => [...grid.children].forEach(item => { item.hidden = !item.dataset.name.toLowerCase().includes(search.value.toLowerCase()) || (only && !favorites.has(item.dataset.name)); });
 }
 
+// The cover takes the first seconds and everything else moves to the right.
+const placeCover = () => {
+  const frames = cover ? Math.round(Number(seconds.value) * rate()) : 0;
+  const moved = (frames - (window.vanguardCoverFrames || 0)) / rate();
+  window.vanguardCoverFrames = frames;
+  if (!moved) return;
+  window.vanguardPlaceClips?.();
+  window.vanguardShiftCaptions?.(moved);
+};
+
 // Images: a cover at the start, or a picture on top that can be moved and resized.
 let cover = null;
 const coverView = make("img", { className: "f-cover", hidden: true });
@@ -45,7 +55,7 @@ input.onchange = () => {
     const url = URL.createObjectURL(file);
     const image = make("img", { src: url });
     list.append(make("div", { className: "f-image" }, image,
-      make("button", { type: "button", textContent: "Carátula", onclick: () => { cover = image; coverView.src = url; } }),
+      make("button", { type: "button", textContent: "Carátula", onclick: () => { cover = image; coverView.src = url; placeCover(); } }),
       make("button", { type: "button", textContent: "Encima", onclick: () => window.vanguardAddSticker?.(url) })));
   }
   input.value = "";
@@ -63,8 +73,9 @@ function savePicture() {
 $("panel-media").append(make("h4", { textContent: "Imágenes y carátulas" }),
   make("button", { type: "button", className: "d-import", textContent: "＋ Importar imágenes", onclick: () => input.click() }), input,
   make("label", { className: "f-row" }, "Segundos de carátula", seconds),
-  make("button", { type: "button", className: "d-import", textContent: "Quitar carátula", onclick: () => { cover = null; } }),
+  make("button", { type: "button", className: "d-import", textContent: "Quitar carátula", onclick: () => { cover = null; placeCover(); } }),
   make("button", { type: "button", className: "d-import", textContent: "Guardar este fotograma como carátula (PNG)", onclick: savePicture }), list);
+seconds.onchange = placeCover;
 const layers = window.vanguardDrawLayers;
 window.vanguardDrawLayers = (context, width, height, time) => {
   if (cover && time < Number(seconds.value)) {
