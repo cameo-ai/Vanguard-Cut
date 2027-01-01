@@ -33,3 +33,6 @@
   document.getElementById('exportQuality').after(label, select);
   window.vanguardMimes = () => formats[select.value]?.[1] || ['video/webm'];
 })();
+
+// Timeline overview, kept in its own file.
+document.head.append(Object.assign(document.createElement('script'), { src: 'overview.js' }));
