@@ -106,7 +106,7 @@
     handle.onpointermove = event => {
       if (!handle.hasPointerCapture(event.pointerId)) return;
       const value = Math.max(0, (event.clientX - row.getBoundingClientRect().left) / pixels());
-      title[key] = key === 'start' ? Math.min(value, (title.end ?? 5) - .3) : Math.max(value, title.start + .3);
+      title[key] = key === 'start' ? Math.min(value, (title.end ?? 1e9) - .3) : Math.max(value, title.start + .3);
     };
   }
   setInterval(() => {
@@ -114,11 +114,14 @@
     if (!tracks) return;
     if (!text) { row.remove(); $('titleOverlay').style.visibility = ''; return; }
     if (!row.isConnected) tracks.append(row);
-    title.end ??= 5;
+    const length = Math.max(5, ...(window.vanguardTimelineClips?.() || []).map(clip => (clip.timelineStartFrame + clip.durationFrames) / (window.vanguardFps || 30)));
+    const end = title.end ?? length; // Until its block is resized, the title lasts the whole video.
     const at = (window.vanguardTimelineFrame ?? 0) / (window.vanguardFps || 30);
-    Object.assign(block.style, { left: title.start * pixels() + 'px', width: (title.end - title.start) * pixels() + 'px' });
+    Object.assign(block.style, { left: title.start * pixels() + 'px', width: (end - title.start) * pixels() + 'px' });
     label.textContent = 'T  ' + text;
-    $('titleOverlay').style.visibility = at >= title.start && at < title.end ? '' : 'hidden';
+    const show = at >= title.start && at < end ? '' : 'hidden';
+    $('titleOverlay').style.visibility = show;
+    document.querySelectorAll('.t-handle').forEach(handle => { handle.style.visibility = show; });
   }, 100);
 
   // One button for video and audio files.
@@ -140,4 +143,32 @@
   const button = make('button', { type: 'button', className: 'd-import', textContent: '＋ Importar archivos multimedia', onclick: () => input.click() });
   $('panel-media').prepend(button, input);
   $('panel-media').querySelectorAll('button, label').forEach(el => { if (/Importar vídeo|Añadir varios|Importar audio/.test(el.textContent)) el.style.display = 'none'; });
+
+  // Side bar: an import icon on top and a transitions panel with one button per effect.
+  const rail = document.querySelector('.rail');
+  const tab = (icon, text, onclick) => make('button', { type: 'button', className: 'rail-btn', innerHTML: `<span>${icon}</span>${text}`, onclick });
+  rail.prepend(tab('⤓', 'Importar', () => input.click()));
+  const list = make('div', { className: 'a-grid' });
+  const choose = (value, button) => {
+    const select = $('transitionSelect');
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    [...list.children].forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+  };
+  [['Ninguna', ''], ...(window.vanguardGLTransitions || []).map((item, i) => [item.n, String(i)])].forEach(([name, value]) => {
+    const button = make('button', { type: 'button', textContent: name });
+    button.onclick = () => choose(value, button);
+    list.append(button);
+  });
+  const search = make('input', { className: 'c-editor', placeholder: 'Buscar (fade, zoom, wipe, cube…)',
+    oninput: () => [...list.children].forEach(button => { button.hidden = !button.textContent.toLowerCase().includes(search.value.toLowerCase()); }) });
+  const panel = make('section', { className: 'panel', id: 'panel-transitions' });
+  panel.append(make('h2', { textContent: 'Transiciones' }), make('p', { textContent: 'Toca una para ver una muestra. Se usa en cada corte.' }), search, list);
+  document.querySelector('.sidebar').append(panel);
+  const open = tab('⧉', 'Transiciones', () => {
+    document.querySelectorAll('.rail-btn').forEach(other => other.classList.toggle('active', other === open));
+    document.querySelectorAll('.panel').forEach(other => other.classList.toggle('active', other === panel));
+  });
+  open.dataset.panel = 'transitions';
+  rail.insertBefore(open, rail.children[4] || null);
 })();

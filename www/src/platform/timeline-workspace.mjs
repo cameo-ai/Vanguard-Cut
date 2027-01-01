@@ -857,3 +857,20 @@ joinButton.addEventListener("click", () => {
   notify("Clips unidos.");
 });
 globalThis.vanguardTimelineClips = () => [...(history?.state.project.sequences[0].tracks.find(track => track.type === "video" && track.clips.length)?.clips || [])].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame);
+
+// Magnetic main track: when clips are added, removed or dropped, close the gaps between them.
+let videoClipIds = "";
+const closeGaps = () => {
+  const clips = history?.state.project.sequences[0].tracks.filter(track => track.type === "video").flatMap(track => track.clips) || [];
+  let end = 0;
+  const gap = [...clips].sort((a, b) => a.timelineStartFrame - b.timelineStartFrame)
+    .some(clip => { const apart = clip.timelineStartFrame !== end; end = clip.timelineStartFrame + clip.durationFrames; return apart; });
+  if (gap) joinButton.click();
+};
+setInterval(() => {
+  const ids = history?.state.project.sequences[0].tracks.filter(track => track.type === "video").flatMap(track => track.clips.map(clip => clip.id)).join() || "";
+  if (ids === videoClipIds) return;
+  videoClipIds = ids;
+  closeGaps();
+}, 500);
+tracksHost?.addEventListener("drop", () => setTimeout(closeGaps, 100));

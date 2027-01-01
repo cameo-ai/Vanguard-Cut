@@ -7,7 +7,7 @@
   const gl = view.getContext('webgl', { preserveDrawingBuffer: true });
   const before = document.createElement('canvas'), pen = before.getContext('2d');
   let program = null, chosen = null;
-  const select = Object.assign(document.createElement('select'), { className: 'secondary' });
+  const select = Object.assign(document.createElement('select'), { className: 'secondary', id: 'transitionSelect' });
   select.append(new Option('Transición: ninguna', ''), ...all.map((item, i) => new Option('Transición: ' + item.n, i)));
   select.onchange = () => { chosen = all[select.value] || null; program = chosen && gl ? build(chosen) : null; if (chosen && !program) select.title = 'No compatible con este equipo'; demo = program ? performance.now() : 0; };
   let demo = 0;
@@ -45,9 +45,10 @@
     gl.uniform1i(gl.getUniformLocation(made, 'a'), 0); gl.uniform1i(gl.getUniformLocation(made, 'b'), 1);
     return made;
   }
+  const textures = [];
   function texture(unit, source) {
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, textures[unit] ??= gl.createTexture());
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     for (const [key, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
