@@ -419,3 +419,5 @@ body:has(#panel-captions.active) .c-layer{outline:1px dashed #c8ff3d;outline-off
 #timelineTracks{display:flex;flex-direction:column}
 #timelineTracks>*{flex-shrink:0}
 #timelineTracks>.c-track{order:1}
+/* With many rows the timeline grows and scrolls instead of clipping the last ones (images and texts). */
+#timelineTracks{height:max-content!important;min-height:100%;align-self:start}

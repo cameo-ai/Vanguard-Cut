@@ -50,6 +50,8 @@ function drag(element, move, done) {
 function place(source, at) {
   // Cut the video under the cursor first, so the image goes between the two halves.
   if (at > 0 && at < videoEnd()) document.getElementById("splitAtPlayhead").click();
+  // A new full-screen image waits for any other one to finish instead of covering it.
+  for (const other of [...images].filter(entry => !entry.small).sort((a, b) => a.start - b.start)) if (at < other.end && at + 3 > other.start) at = other.end;
   const item = { source, start: at, end: at + 3, small: false, x: 0.5, y: 0.5, size: 0.4 };
   item.view = make("img", { src: source.src, draggable: false });
   const head = make("i"), edge = make("i", { className: "end" }), label = make("span", { textContent: "🖼 " + source.alt });
@@ -103,12 +105,12 @@ window.vanguardDrawLayers = (context, width, height, time) => {
 setInterval(() => {
   const tracks = $("timelineTracks");
   if (images.length && tracks && !row.isConnected) tracks.append(row);
-  row.style.height = images.length ? "32px" : "0";
-  for (const item of images) {
+  row.style.height = images.length * 30 + "px";
+  for (const [index, item] of images.entries()) {
     item.view.hidden = !(now() >= item.start && now() < item.end);
     item.view.className = item.small ? "small" : "";
     item.view.style.cssText = item.small ? `left:${item.x * 100}%;top:${item.y * 100}%;width:${item.size * 100}%` : "";
-    Object.assign(item.block.style, { left: item.start * pixels() + "px", width: (item.end - item.start) * pixels() + "px" });
+    Object.assign(item.block.style, { top: index * 30 + "px", left: item.start * pixels() + "px", width: (item.end - item.start) * pixels() + "px" });
   }
 }, 80);
 

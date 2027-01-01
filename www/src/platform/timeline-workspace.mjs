@@ -1,6 +1,7 @@
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { evaluateClipSourceFrame } from "../core/time-remap.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
+import { timelineRows } from "../core/timeline-rows.mjs";
 import { snapTimelineFrame } from "../core/timeline-snapping.mjs";
 import { resolvePlayheadFrame, evaluateAutomation } from "../core/timeline-playback.mjs";
 import { createRetimingInspector } from "./retiming-inspector.mjs";
@@ -222,10 +223,10 @@ function render() {
   ruler.style.position = "relative";
   ruler.style.minWidth = width + "px";
 
-  sequence.tracks.forEach(track => {
+  timelineRows(sequence.tracks).forEach(({ track, clips: rowClips, name, first }) => {
     const label = document.createElement("div");
     label.className = "vcut-track-label" + (selectedTrackId === track.id ? " selected" : "");
-    label.textContent = track.name;
+    label.textContent = name;
     label.title = track.type + (track.locked ? " · bloqueada" : "") + " · Arrastra para reordenar";
     label.draggable = true;
     const deleteTrack = document.createElement("button");
@@ -244,16 +245,16 @@ function render() {
       if (selectedTrackId === track.id) selectedTrackId = null;
       execute({ type: "delete-track", trackId: track.id });
     });
-    label.append(deleteTrack);
+    if (first) label.append(deleteTrack);
     if (track.type !== "text") {
       const sound = document.createElement("button");
-      const silent = track.clips.length > 0 && track.clips.every(clip => clip.muted === true);
+      const silent = rowClips.length > 0 && rowClips.every(clip => clip.muted === true);
       sound.type = "button"; sound.className = "vcut-track-sound"; sound.textContent = silent ? "🔇" : "🔊";
       sound.title = silent ? "Activar sonido" : "Silenciar pista";
-      sound.disabled = !track.clips.length; sound.draggable = false;
+      sound.disabled = !rowClips.length; sound.draggable = false;
       sound.addEventListener("click", event => {
         event.preventDefault(); event.stopPropagation();
-        execute({ type: "batch", commands: track.clips.map(clip => ({ type: "set-clip-muted", trackId: track.id, clipId: clip.id, muted: !silent })) });
+        execute({ type: "batch", commands: rowClips.map(clip => ({ type: "set-clip-muted", trackId: track.id, clipId: clip.id, muted: !silent })) });
         document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
       });
       label.append(sound);
@@ -280,7 +281,7 @@ function render() {
     lane.dataset.trackId = track.id;
     lane.dataset.trackType = track.type;
     lane.style.width = width + "px";
-    if (track.type === "audio") { const meter=document.createElement("div");meter.className="vcut-track-meter";meter.dataset.trackMeter=track.id;const fill=document.createElement("span");meter.append(fill);lane.append(meter); }
+    if (first && track.type === "audio") { const meter=document.createElement("div");meter.className="vcut-track-meter";meter.dataset.trackMeter=track.id;const fill=document.createElement("span");meter.append(fill);lane.append(meter); }
     lane.addEventListener("dragover", event => {
       if (!track.locked && track.enabled !== false) event.preventDefault();
     });
@@ -313,7 +314,7 @@ function render() {
       }
     });
 
-    track.clips.forEach(clip => {
+    rowClips.forEach(clip => {
       const block = document.createElement("button");
       block.type = "button";
       block.className = "vcut-clip" + (selectedClips.some(ref => ref.clipId === clip.id) ? " selected" : "");
@@ -438,7 +439,7 @@ function render() {
         drawAudioAutomationOverlay(waveform, clip);
       }
       lane.append(block);
-      const ordered = [...track.clips].sort((a,b)=>a.timelineStartFrame-b.timelineStartFrame);
+      const ordered = rowClips;
       const clipIndex = ordered.findIndex(item=>item.id===clip.id);
       const nextClip = ordered[clipIndex+1];
       if (!track.locked && track.enabled !== false && nextClip &&
