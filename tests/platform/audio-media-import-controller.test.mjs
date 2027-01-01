@@ -37,7 +37,7 @@ test("imports audio files into sequential audio clips and registers their source
     readDuration: async () => 2,
     notify: () => {},
   });
-  const audio = h.project.sequences[0].tracks.find(track => track.type === "audio");
+  const audio = h.project.sequences[0].tracks.find(track => track.name === "A2");
   assert.equal(result.imported.length, 2);
   assert.equal(result.failed.length, 0);
   assert.equal(audio.clips.length, 2);
@@ -85,7 +85,7 @@ test("relinks an existing audio source by matching its stored SHA-256 without ad
     size: 100, lastModified: 1, sha256: digest,
   }, 3);
   h.autosave.setProjectSnapshot(existing.project);
-  const before = h.project.sequences[0].tracks.find(track => track.type === "audio").clips.length;
+  const before = h.project.sequences[0].tracks.find(track => track.name === "A2").clips.length;
   const result = await importAudioFiles([
     { name: "saved.wav", type: "audio/wav", size: 100, lastModified: 1 },
   ], {
@@ -97,6 +97,6 @@ test("relinks an existing audio source by matching its stored SHA-256 without ad
   assert.equal(result.imported.length, 1);
   assert.equal(result.imported[0].relinked, true);
   assert.equal(result.imported[0].mediaId, "existing-audio");
-  assert.equal(h.project.sequences[0].tracks.find(track => track.type === "audio").clips.length, before);
+  assert.equal(h.project.sequences[0].tracks.find(track => track.name === "A2").clips.length, before);
   assert.ok(h.registered.has("existing-audio"));
 });

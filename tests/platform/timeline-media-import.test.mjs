@@ -53,7 +53,7 @@ test("persists Android audio content URIs and rejects unpersistable paths", () =
     size: 2048, sha256: digest, uri: "content://com.android.providers.media.documents/document/audio%3A12",
   }, 2, { idFactory: ids });
   assert.equal(result.project.media[0].source.kind, "android-content-uri");
-  assert.equal(result.project.sequences[0].tracks.find(track => track.type === "audio").clips[0].mediaId, "android-audio");
+  assert.equal(result.project.sequences[0].tracks.find(track => track.name === "A2").clips[0].mediaId, "android-audio");
   assert.throws(() => appendAndroidVideoMediaToProject(project, {
     id: "bad-uri", sha256: digest, uri: "file:///sdcard/video.mp4",
   }, 1), /content:\/\//);

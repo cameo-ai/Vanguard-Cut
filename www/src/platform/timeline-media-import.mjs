@@ -113,8 +113,13 @@ export function appendAudioMediaToProject(project, media, durationSeconds, {
   if(typeof media.sha256!=="string"||! /^[a-f0-9]{64}$/i.test(media.sha256))throw new TypeError("A valid SHA-256 digest is required.");
   const next=typeof structuredClone==="function"?structuredClone(project):JSON.parse(JSON.stringify(project));
   const sequence=next.sequences.find(x=>x.id===sequenceId);if(!sequence)throw new RangeError("Sequence does not exist.");
-  let track=sequence.tracks.find(x=>x.type==="audio");
-  if(!track){track={id:idFactory("track"),name:"A1",type:"audio",enabled:true,locked:false,muted:false,clips:[]};sequence.tracks.push(track);}
+  // A1 keeps the videos' own sound; imported audio gets a separate track.
+  const videoIds=new Set(next.media.filter(x=>String(x.mimeType).startsWith("video/")).map(x=>x.id));
+  const audioTracks=sequence.tracks.filter(x=>x.type==="audio");
+  let track=audioTracks.find(x=>x.name!=="A1"&&!x.locked&&x.enabled!==false&&!x.clips.some(clip=>videoIds.has(clip.mediaId)));
+  const addTrack=name=>{const added={id:idFactory("track"),name,type:"audio",enabled:true,locked:false,muted:false,clips:[]};const last=sequence.tracks.map(x=>x.type).lastIndexOf("audio");sequence.tracks.splice(last<0?sequence.tracks.length:last+1,0,added);return added;};
+  if(!audioTracks.length)addTrack("A1");
+  if(!track){let number=2;while(sequence.tracks.some(x=>x.name==="A"+number))number+=1;track=addTrack("A"+number);}
   const durationFrames=secondsToFrames(durationSeconds,next.settings.frameRate,"ceil");
   if(durationFrames<1)throw new RangeError("Audio is shorter than one timeline frame.");
   const timelineStartFrame=track.clips.reduce((end,x)=>Math.max(end,x.timelineStartFrame+x.durationFrames),0);
