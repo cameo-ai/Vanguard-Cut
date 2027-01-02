@@ -6,7 +6,7 @@
   const canvas = Object.assign(document.createElement('canvas'), { className: 'o-strip', title: 'Vista general: haz clic o arrastra para moverte' });
   canvas.setAttribute('aria-label', 'Vista general de la línea de tiempo');
   timeline.before(canvas);
-  const colorOf = block => block.matches('.f-block') ? '#22b8c8' : block.matches('.t-block') ? '#8b66ff'
+  const colorOf = block => block.matches('.f-block') ? '#22b8c8' : block.matches('.s-block') ? '#e58ad0' : block.matches('.t-block') ? '#8b66ff'
     : block.closest('[data-track-type="audio"]') ? '#39a47e' : block.closest('[data-track-type="video"]') ? '#4b82f4' : '#d08a4a';
   let view = null;
   function measure() {

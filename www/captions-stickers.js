@@ -36,6 +36,33 @@
   const layer = make('div', { className: 'c-layer' });
   frame.append(layer);
   const row = make('div', { className: 'c-track' });
+  // Every sticker has its own row in the timeline and shows only during its block.
+  const stickerRow = make('div', { className: 'c-track x-stickers' });
+  const pixels = () => 0.7 * (parseFloat($('zoomLabel')?.textContent) || 100);
+  const visible = (item, t) => t >= item.start && t < item.end;
+  function stickerTimeline() {
+    const tracks = document.querySelector('#timelineTracks'), t = now(), px = pixels();
+    if (tracks && stickers.length && !stickerRow.isConnected) tracks.append(stickerRow);
+    stickerRow.style.height = stickers.length * 30 + 'px';
+    stickerRow.style.margin = stickers.length ? '' : '0';
+    stickers.forEach((item, i) => {
+      item.view.style.display = visible(item, t) ? '' : 'none';
+      Object.assign(item.block.style, { top: i * 30 + 'px', left: item.start * px + 'px', width: Math.max(28, (item.end - item.start) * px) + 'px' });
+    });
+  }
+  function dragX(element, move) {
+    let from = 0;
+    element.onpointerdown = event => { event.preventDefault(); event.stopPropagation(); element.setPointerCapture(event.pointerId); from = event.clientX; };
+    element.onpointermove = event => {
+      if (!element.hasPointerCapture(event.pointerId)) return;
+      event.stopPropagation(); move((event.clientX - from) / pixels()); from = event.clientX;
+    };
+  }
+  function removeSticker(item) {
+    const index = stickers.indexOf(item);
+    if (index >= 0) stickers.splice(index, 1);
+    item.view.remove(); item.block.remove(); stickerTimeline();
+  }
   function timeline() {
     const tracks = document.querySelector('#timelineTracks');
     if (!tracks || !window.vanguardAutosave) return;
@@ -80,11 +107,12 @@
       }));
     }
     timeline();
+    stickerTimeline();
     requestAnimationFrame(paint);
   }
   window.vanguardDrawLayers = (ctx, w, h, t) => {
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    for (const item of stickers) { const side = item.size * w / 360; ctx.drawImage(item.image, item.x * w - side / 2, item.y * h - side / 2, side, side); }
+    for (const item of stickers.filter(sticker => visible(sticker, t))) { const side = item.size * w / 360; ctx.drawImage(item.image, item.x * w - side / 2, item.y * h - side / 2, side, side); }
     for (const cue of active(t)) {
       const s = styleOf(cue), v = view(cue, t), count = v.words.length, size = 20 * w / 360 * s.size / 100 * v.scale;
       const fontFor = i => `${heavy(s, i, count) ? 800 : 300} ${size * sizeOf(s, i, count)}px ${fontOf(s, i, count)}, sans-serif`;
@@ -210,7 +238,7 @@
   requestAnimationFrame(paint);
   document.addEventListener('vanguard:new-project', () => {
     captions = []; stickers = []; style = { ...base }; selected = null; projectId = null; window.vanguardClean = true;
-    frame.querySelectorAll('.s-item').forEach(item => item.remove()); sync(); render();
+    frame.querySelectorAll('.s-item').forEach(item => item.remove()); stickerRow.replaceChildren(); sync(); render();
   });
   const editor = make('input', { className: 'c-editor', placeholder: 'Toca un bloque y escribe aquí', oninput: () => {
     if (selected) { selected.text = editor.value; shown = null; const row = [...list.querySelectorAll('input')][captions.indexOf(selected)]; if (row) row.value = editor.value; }
@@ -273,7 +301,7 @@
     shown = null; render();
   };
   function addSticker(src) {
-    const item = { x: .5, y: .4, size: 72, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
+    const item = { x: .5, y: .4, size: 72, start: now(), end: now() + 4, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
     const place = () => Object.assign(el.style, { left: item.x * 100 + '%', top: item.y * 100 + '%', width: item.size + 'px' });
     el.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); el.setPointerCapture(event.pointerId); };
     el.onpointermove = event => {
@@ -282,7 +310,7 @@
       item.x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)); item.y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)); place();
     };
     el.onwheel = event => { event.preventDefault(); item.size = Math.min(300, Math.max(20, item.size - Math.sign(event.deltaY) * 8)); place(); };
-    el.ondblclick = () => { stickers.splice(stickers.indexOf(item), 1); el.remove(); };
+    el.ondblclick = () => removeSticker(item);
     const handle = make('span', { className: 's-handle', title: 'Arrastra para cambiar el tamaño' });
     handle.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); handle.setPointerCapture(event.pointerId); };
     handle.onpointermove = event => {
@@ -291,8 +319,25 @@
       const box = el.getBoundingClientRect();
       item.size = Math.min(300, Math.max(20, 2 * Math.max(Math.abs(event.clientX - box.left - box.width / 2), Math.abs(event.clientY - box.top - box.height / 2)))); place();
     };
-    el.append(item.image.cloneNode(), handle); stickers.push(item); place(); layer.append(el);
+    el.append(item.image.cloneNode(), handle); item.view = el;
+    const head = make('i'), tail = make('i', { className: 'end' }), remove = make('span', { className: 'x-remove', textContent: '✕', title: 'Quitar sticker' });
+    item.block = make('button', { type: 'button', className: 't-block s-block', title: 'Arrastra para moverlo; estira los extremos para cambiar cuánto dura' },
+      head, make('img', { src, alt: '', draggable: false }), remove, tail);
+    dragX(item.block, moved => { const by = Math.max(-item.start, moved); item.start += by; item.end += by; });
+    dragX(head, moved => { item.start = Math.min(item.end - .3, Math.max(0, item.start + moved)); });
+    dragX(tail, moved => { item.end = Math.max(item.start + .3, item.end + moved); });
+    remove.onpointerdown = event => { event.preventDefault(); event.stopPropagation(); removeSticker(item); };
+    stickers.push(item); place(); layer.append(el); stickerRow.append(item.block); stickerTimeline();
   }
+  // The quick emoji buttons are stickers too, so each one gets its own row instead of joining the title text.
+  document.querySelectorAll('#panel-stickers [data-sticker]').forEach(old => {
+    const fresh = old.cloneNode(true); old.replaceWith(fresh); // Drops the "write into the text box" handler.
+    fresh.onclick = () => {
+      const picture = make('canvas', { width: 160, height: 160 }), pen = picture.getContext('2d');
+      pen.font = '128px system-ui'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillText(fresh.dataset.sticker, 80, 88);
+      addSticker(picture.toDataURL());
+    };
+  });
   // The owner's own emoticon set.
   const all = Array.from({ length: 112 }, (_, i) => `stickers/${String(i + 1).padStart(3, '0')}.webp`);
   $('panel-stickers').append(make('h4', { textContent: 'Mis emoticones' }), make('div', { className: 's-grid' },
