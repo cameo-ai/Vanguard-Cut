@@ -88,7 +88,10 @@
   const sizeOf = (s, i, count) => s.mix && heavy(s, i, count) ? 1.3 : 1;
   const topOf = (s, track) => track === 2 ? (s.y > 34 ? s.y - 26 : s.y + 26) : s.y;
   const shadowOf = s => s.fx === 'glow' ? `0 0 .15em ${s.stroke}, 0 0 .45em ${s.stroke}` : s.fx === 'deep' ? [.03, .06, .09, .12].map(d => `${d}em ${d}em ${s.stroke}`).join() : 'none';
-  const active = t => captions.filter(cue => t >= cue.start && t < cue.end);
+  // The first text track, and the earliest subtitle, keep their place.
+  const active = t => captions.filter(cue => t >= cue.start && t < cue.end).sort((a, b) => (a.track || 1) - (b.track || 1) || a.start - b.start);
+  let stack = boxes => boxes.map(box => box.top);
+  import('./src/core/caption-stack.mjs').then(module => { stack = module.stackBoxes; shown = null; });
   function paint() {
     // Keep subtitles and stickers inside the video picture, not the black borders around it.
     const ratio = video.videoWidth / video.videoHeight || frame.clientWidth / frame.clientHeight || 1;
@@ -110,6 +113,10 @@
           opacity: v.alpha, transform: `translateY(${v.rise}em) scale(${v.scale}) rotate(${s.tilt}deg)` });
         return make('div', { className: 'c-slot', style: `top:${topOf(s, track)}%;text-align:${s.x}` }, line);
       }));
+      // Slots are centred on their top, so convert to box edges and back.
+      const slots = [...layer.querySelectorAll('.c-slot')];
+      const boxes = slots.map(slot => ({ top: slot.offsetTop - slot.offsetHeight / 2, height: slot.offsetHeight }));
+      stack(boxes, height).forEach((top, i) => { if (top !== boxes[i].top) slots[i].style.top = top + boxes[i].height / 2 + 'px'; });
     }
     timeline();
     stickerTimeline();
@@ -118,10 +125,10 @@
   window.vanguardDrawLayers = (ctx, w, h, t) => {
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const item of stickers.filter(sticker => visible(sticker, t))) { const side = item.size * w / 360; ctx.drawImage(item.image, item.x * w - side / 2, item.y * h - side / 2, side, side); }
-    for (const cue of active(t)) {
+    const blocks = active(t).map(cue => {
       const s = styleOf(cue), v = view(cue, t), count = v.words.length, size = 20 * w / 360 * s.size / 100 * v.scale;
       const fontFor = i => `${heavy(s, i, count) ? 800 : 300} ${size * sizeOf(s, i, count)}px ${fontOf(s, i, count)}, sans-serif`;
-      ctx.letterSpacing = s.spacing * w / 360 + 'px'; ctx.globalAlpha = v.alpha;
+      ctx.letterSpacing = s.spacing * w / 360 + 'px';
       const lines = [[]]; let used = 0;
       v.words.forEach((word, i) => {
         ctx.font = fontFor(i);
@@ -130,7 +137,13 @@
         lines.at(-1).push([word, i, width]); used += width;
       });
       const height = size * (1 + s.lineGap / 100) * (s.mix ? 1.15 : 1);
-      const top = topOf(s, cue.track) / 100 * h - (lines.length - 1) * height / 2;
+      const top = topOf(s, cue.track) / 100 * h - lines.length * height / 2;
+      return { s, v, size, fontFor, lines, height, box: { top, height: lines.length * height } };
+    });
+    const tops = stack(blocks.map(block => block.box), h);
+    blocks.forEach(({ s, v, size, fontFor, lines, height }, b) => {
+      ctx.letterSpacing = s.spacing * w / 360 + 'px'; ctx.globalAlpha = v.alpha;
+      const top = tops[b] + height / 2;
       lines.forEach((words, n) => {
         const total = words.reduce((sum, item) => sum + item[2], 0), y = top + n * height + v.rise * size;
         let x = s.x === 'left' ? w * 0.05 : s.x === 'right' ? w * 0.95 - total : (w - total) / 2;
@@ -146,7 +159,7 @@
           x += width;
         }
       });
-    }
+    });
     ctx.restore();
   };
 
