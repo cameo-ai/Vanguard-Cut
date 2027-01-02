@@ -1,0 +1,33 @@
+name: Core tests
+on:
+  pull_request:
+  push:
+    branches: [main, 'feat/**']
+permissions:
+  contents: read
+jobs:
+  core-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check browser module syntax
+        run: |
+          node --check www/app.js
+          node --check www/src/platform/legacy-editor-autosave.mjs
+          node --check www/src/platform/timeline-workspace.mjs
+          node --check www/src/platform/retiming-inspector.mjs
+          node --check www/src/core/editor-state.mjs
+          node --check www/src/core/timeline-snapping.mjs
+          node --check www/src/core/editor-state.mjs
+          node --check www/src/core/timeline-playback.mjs
+          node --check www/src/core/timeline-playback-controller.mjs
+          node --check www/src/platform/canvas-compositor.mjs
+          node --check www/src/platform/browser-media-registry.mjs
+          node --check www/src/platform/browser-frame-decoder.mjs
+          node --check www/src/platform/browser-timeline-renderer.mjs

@@ -1,0 +1,44 @@
+/* Phone editor. Every rule is scoped to body.m-editor, set by mobile-shell.js. */
+body.m-editor{--bg:#141416;height:100dvh;min-height:0;margin:0;overflow:hidden;background:var(--bg);color:#eee;box-sizing:border-box;
+ padding:0} /* MainActivity already insets the WebView below the system bars. */
+.m-editor>.topbar,.m-editor .rail,.m-editor .preview-head,.m-editor .mobile-editor-lower,.m-editor .transport,.m-editor .empty-state span{display:none!important}
+.m-editor .app-shell{display:block;height:100%;min-height:0;padding:0}
+.m-editor .workspace{display:flex;flex-direction:column;height:100%;width:100%;min-width:0;padding:0;overflow:hidden;background:var(--bg)}
+.m-editor [hidden]{display:none!important}
+.m-editor svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.m-editor :is(.m-icon,.m-nav button,.m-mute,.play-btn){background:none;border:0;color:#eee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:44px;min-height:44px;padding:0}
+.m-editor button:disabled{opacity:.35}
+.m-top{display:flex;align-items:center;gap:10px;padding:6px 14px;flex:none}
+.m-top .m-quality{margin-left:auto;width:auto;background:#2a2a2e;color:#fff;border:0;border-radius:8px;padding:9px 10px;font-weight:700}
+.m-export{background:#20d3e0;color:#04181a;border:0;border-radius:8px;padding:10px 18px;font-weight:800;font-size:14px}
+.m-editor .preview-stage{flex:1;min-height:0;height:auto;display:flex;justify-content:center;align-items:center;border:0;border-radius:0;background:none;padding:0}
+.m-editor .video-frame{height:100%;max-width:100%;width:auto;aspect-ratio:9/16;border:0;border-radius:0;box-shadow:none;background:#000}
+.m-editor .video-frame.wide{width:100%;height:auto;aspect-ratio:16/9}
+.m-editor .video-frame.square{aspect-ratio:1}
+.m-transport{display:grid;grid-template-columns:1fr auto 1fr 44px;align-items:center;padding:2px 12px;flex:none}
+.m-transport>:first-child{justify-self:start}
+.m-transport .play-btn{font-size:20px}
+.m-transport>:nth-child(3){justify-self:end}
+.m-time{flex:none;font-size:12px;color:#999;padding:5px 16px;background:#1d1d20}
+.m-timeline{position:relative;flex:none;height:clamp(150px,25dvh,200px);background:#1d1d20;display:grid;grid-template-columns:minmax(0,1fr)}
+.m-mute{display:none!important}
+.m-editor .timeline{display:grid;grid-template-columns:54px minmax(0,1fr);min-width:0;height:100%;margin:0;overflow:hidden;border:0;border-radius:0;background:none}
+.m-editor .track-labels{display:block!important;padding-top:28px;overflow:hidden}
+.m-editor .track-labels div{height:44px;padding-left:6px;font-size:9px;white-space:nowrap}
+.m-editor .tracks{min-height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.m-add{position:absolute;right:10px;top:42px;width:44px;height:44px;border:0;border-radius:9px;background:#fff;color:#111;font-size:28px;z-index:5}
+.m-nav{flex:none;display:flex;overflow-x:auto;gap:8px;padding:10px 8px;border-top:1px solid #29292d;scrollbar-width:none}
+.m-editor .m-nav button{flex:1 0 auto;min-width:60px;font-size:11px}
+.m-sheet{position:fixed;left:0;right:0;bottom:0;max-height:52dvh;display:flex;flex-direction:column;background:#202024;border-radius:16px 16px 0 0;z-index:40;box-shadow:0 -8px 30px #000a}
+.m-sheet-close{align-self:flex-end;flex:none;background:none;border:0;color:#20d3e0;padding:12px 18px;font-weight:700}
+.m-sheet-body{overflow-y:auto;padding:0 14px 16px}
+.m-editor .m-sheet .sidebar{display:block;position:static;width:auto;height:auto;border:0;background:none;padding:0;overflow:visible}
+.m-group{display:flex;flex-direction:column;gap:10px}
+.m-editor .m-group .timeline-actions{display:flex;flex-wrap:wrap;gap:8px;max-width:none;overflow:visible}
+.m-editor .m-group .timeline-actions :is(button,#zoomLabel){display:inline-flex!important;align-items:center;min-height:40px}
+.m-editor .ruler{min-width:520px}
+.m-editor .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.m-editor .track{min-height:46px;height:auto;margin:6px 0;min-width:520px}
+.m-editor .track .clip-block{min-height:46px}
+.m-editor .m-sheet-shortcut{display:inline-flex;align-items:center;gap:8px;min-height:42px;margin-top:12px;padding:8px 12px;border:1px solid #39393f;border-radius:10px;background:#29292e;color:#eee;font-weight:600}
+.m-editor .m-sheet-shortcut svg{width:18px;height:18px}
