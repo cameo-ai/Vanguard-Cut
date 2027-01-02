@@ -1,4 +1,4 @@
-import { keyPixels } from "../core/chroma-key.mjs";
+import { keyPixels, inheritFromSplit } from "../core/chroma-key.mjs";
 
 /* Green screen for each video clip, used by the preview and the exporter. */
 const $ = id => document.getElementById(id);
@@ -131,6 +131,10 @@ const panel = make("div", { className: "f-fades", id: "chromaPanel" }, make("h4"
 
 let shownId = null;
 setInterval(() => {
+  const project = window.vanguardAutosave?.getProjectSnapshot?.();
+  const clips = (project?.sequences?.[0]?.tracks || []).filter(track => track.type === "video").flatMap(track => track.clips);
+  const added = inheritFromSplit(clips, settings);
+  if (Object.keys(added).length) { Object.assign(settings, added); remember(); redraw(); }
   const selected = clip();
   if ((selected?.id ?? null) === shownId) return;
   shownId = selected?.id ?? null;

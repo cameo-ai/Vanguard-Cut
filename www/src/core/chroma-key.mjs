@@ -2,6 +2,22 @@
 const cb = (r, g, b) => -0.168736 * r - 0.331264 * g + 0.5 * b;
 const cr = (r, g, b) => 0.5 * r - 0.418688 * g - 0.081312 * b;
 
+/**
+ * After a split, the second half has a new id: give it the settings of the piece it continues.
+ * A clip that already has its own settings, even switched off, is left alone.
+ */
+export function inheritFromSplit(clips, settings) {
+  const added = {};
+  const ordered = [...clips].sort((a, b) => a.sourceInFrame - b.sourceInFrame);
+  for (const clip of ordered) {
+    if (settings[clip.id]) continue;
+    const before = ordered.find(other => other.id !== clip.id && other.mediaId === clip.mediaId &&
+      other.sourceInFrame + other.durationFrames === clip.sourceInFrame && (settings[other.id] || added[other.id]));
+    if (before) added[clip.id] = { ...(settings[before.id] || added[before.id]) };
+  }
+  return added;
+}
+
 export function parseColor(hex) {
   const value = /^#?([0-9a-f]{6})$/i.exec(String(hex))?.[1];
   if (!value) return [0, 177, 64];
