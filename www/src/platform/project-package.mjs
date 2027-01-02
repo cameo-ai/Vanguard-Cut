@@ -37,6 +37,7 @@ async function save(project) {
     fades: window.vanguardFades?.get(clipIds(project)),
     cutTransitions: window.vanguardCutTransitions?.get(clipIds(project)),
     chroma: window.vanguardChroma?.get(clipIds(project)),
+    beats: window.vanguardBeats?.get((project.media || []).map(media => media.id)),
     transition: transition?.value ? transition.selectedOptions[0].textContent : "",
   };
   const url = URL.createObjectURL(buildPackage(data, files));
@@ -69,6 +70,7 @@ async function open(file, openProject) {
   window.vanguardFades?.set(data.fades || {});
   window.vanguardCutTransitions?.set(data.cutTransitions || {});
   window.vanguardChroma?.set(data.chroma || {});
+  window.vanguardBeats?.set(data.beats || {});
   const transition = document.getElementById("transitionSelect");
   const option = [...(transition?.options || [])].find(item => item.textContent === data.transition);
   if (transition) { transition.value = option?.value || ""; transition.dispatchEvent(new Event("change")); }

@@ -11,7 +11,7 @@
 - **Al terminar cada trabajo, actualizar este archivo y subirlo**: el usuario alterna entre varias IA.
 - Si no se puede leer o subir al repositorio, decirlo antes de programar, para no repetir trabajo sobre código viejo.
 - Cada video, audio, foto y texto debe tener su propia fila en la línea de tiempo, sin montarse.
-- Pruebas: `npm test` (279 pasaban).
+- Pruebas: `npm test` (282 pasaban).
 
 ## Hecho el 1-2 de enero de 2027
 - Audio importado en su pista y una fila por archivo, foto y texto.
@@ -32,6 +32,8 @@
 
 - Croma verde por clip (panel «Croma» a la derecha): color, tomar color con un clic, tolerancia, suavizado, detrás negro/otra pista, color o imagen, aplicar a todos (`www/src/core/chroma-key.mjs`, `www/src/platform/chroma-panel.mjs`, `localStorage` `vc-clip-chroma`, se incluye en `.vcut`). Probado en Electron sobre Linux con un video verde sintético, vista previa y un fotograma exportado. No probado: material real, videos grandes, guardar/abrir `.vcut` con croma. Al dividir un clip, la mitad nueva hereda el croma (probado en Electron).
 - Quitar el fondo sin tela verde (IA con Transformers.js): propuesto, no hecho.
+
+- Marcas de ritmo: «♪ Marcar ritmo» sobre la línea de tiempo analiza las pistas de audio y pone rombos amarillos; tocar uno lleva el cursor (`www/src/core/beats.mjs`, `www/src/platform/beat-markers.mjs`, `localStorage` `vc-beats` por archivo, se incluye en `.vcut`). Probado en Electron con un sonido sintético de golpes regulares, no con música real.
 
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
@@ -57,7 +59,7 @@ Quien haga uno, que lo marque aquí como hecho.
 3. Carátula/imágenes: al insertar, borrar, estirar el final o pasar a pequeña ya desplazan música, textos, stickers y subtítulos (`ripple` en `www/extras.mjs`, `www/src/core/ripple.mjs`). Mover la imagen arrastrándola o recortar su inicio **no** arrastra lo demás. Lo que empezó antes del punto de inserción (p. ej. música de fondo) no se corta ni se mueve.
 4. (HECHO) Imagen al final en la vista previa.
 5. (HECHO) Transición distinta por corte.
-6. Marcas al ritmo de la música (propuesta desde DaVinci Resolve).
+6. (HECHO) Marcas al ritmo de la música.
 
 ## Ideas propuestas, no pedidas aún
 Bajar la música cuando hay voz, marcadores, normalizar audio, voz en off, fotogramas clave, aislar la voz.
