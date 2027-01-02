@@ -109,6 +109,8 @@ function create(source, saved) {
 let restoring = 0;
 (window.vanguardLayerStores ||= []).push({
   name: "images",
+  file: key => files("readonly", store => store.get(key)),
+  putFile: (key, blob) => files("readwrite", store => store.put(blob, key)),
   get: () => ({
     library: library.map(({ key, name }) => ({ key, name })),
     placed: images.map(({ source, start, end, small, x, y, size }) => ({ key: source.dataset.key, start, end, small, x, y, size })),
@@ -176,6 +178,10 @@ setInterval(() => {
 
 // Soft entry and exit for the selected video clip: sound, and optionally picture.
 const effects = read("vc-clip-fades", {});
+window.vanguardFades = {
+  get: ids => Object.fromEntries(ids.filter(id => effects[id]).map(id => [id, effects[id]])),
+  set: saved => { Object.assign(effects, saved); write("vc-clip-fades", effects); },
+};
 window.vanguardFade = (clipId, at, duration) => {
   const fx = effects[clipId];
   if (!fx) return { audio: 1, image: 1 };

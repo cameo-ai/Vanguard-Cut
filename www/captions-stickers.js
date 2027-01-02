@@ -236,6 +236,7 @@
     } catch { /* Storage unavailable: subtitles stay for this session. */ }
   }, 700);
   requestAnimationFrame(paint);
+  window.vanguardCaptions = { get: () => ({ captions, style }), reload: () => { projectId = null; window.vanguardClean = false; } };
   document.addEventListener('vanguard:new-project', () => {
     captions = []; stickers = []; style = { ...base }; selected = null; projectId = null; window.vanguardClean = true;
     frame.querySelectorAll('.s-item').forEach(item => item.remove()); stickerRow.replaceChildren(); sync(); render();

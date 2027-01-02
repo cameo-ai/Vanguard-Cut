@@ -20,7 +20,7 @@ export function createLayerPersistence({ storage, getProjectId, stores, onError 
     } catch (error) { fail(error); }
   }
 
-  return function tick() {
+  function tick() {
     const projectId = getProjectId();
     if (!projectId) return;
     for (const store of stores) {
@@ -34,7 +34,10 @@ export function createLayerPersistence({ storage, getProjectId, stores, onError 
         state.saved = data;
       } catch (error) { onError(error, store.name); }
     }
-  };
+  }
+  // Reads the stored layers again, for when a file has just replaced them.
+  tick.reload = () => { states.clear(); tick(); };
+  return tick;
 }
 
 const keyOf = (store, projectId) => `vc-layers:${store.name}:${projectId}`;

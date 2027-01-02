@@ -351,6 +351,11 @@ export async function connectLegacyEditorAutosave({
   const saveProjectAs = async () => {
     const project = readSnapshot();
     project.updatedAt = new Date().toISOString();
+    if (globalThis.vanguardPackage) {
+      const result = await globalThis.vanguardPackage.save(project);
+      onStatus('Proyecto guardado');
+      return result;
+    }
     const contents = serializeProject(project);
     let path = null;
     const bridge = globalThis.vanguardDesktop?.autosave;
@@ -437,6 +442,10 @@ export async function connectLegacyEditorAutosave({
 
   const openProjectFile = async file => {
     if (!file) return null;
+    if (await globalThis.vanguardPackage?.open(file, openProjectFile)) {
+      onStatus('Proyecto abierto correctamente');
+      return { mediaNeedsRelink: false };
+    }
     const contents = await file.text();
     const project = parseProject(contents);
     // Save pending edits before replacing the session. A failed save keeps the current project open.

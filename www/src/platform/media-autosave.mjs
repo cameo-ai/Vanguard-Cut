@@ -19,9 +19,9 @@ async function transaction(mode, run) {
     });
   } finally { db.close(); }
 }
-const store = {
+export const mediaStore = {
   get: id => transaction("readonly", files => files.get(id)),
-  put: (id, record) => transaction("readwrite", files => files.put(record, id)),
+  put: (id, record) => { touch([id]); return transaction("readwrite", files => files.put(record, id)); },
 };
 const toast = message => {
   const element = document.getElementById("toast");
@@ -72,7 +72,7 @@ function connect() {
   registry.register = (mediaId, blob, metadata = {}) => {
     const result = register(mediaId, blob, metadata);
     touch([mediaId]);
-    store.put(mediaId, { ...metadata, blob }).catch(error => {
+    mediaStore.put(mediaId, { ...metadata, blob }).catch(error => {
       console.warn("No se pudo guardar la copia del archivo", error);
       toast("No hay espacio para guardar " + (metadata.name || "el archivo") + ". Tendrás que vincularlo al reabrir.");
     });
@@ -82,7 +82,7 @@ function connect() {
   const restore = async project => {
     if (!project) return;
     const isCurrent = () => api.getProjectSnapshot().id === project.id;
-    const { restored, missing } = await restoreProjectMedia({ project, registry, register, store, isCurrent });
+    const { restored, missing } = await restoreProjectMedia({ project, registry, register, store: mediaStore, isCurrent });
     touch((project.media || []).map(media => media.id));
     if (!restored.length || !isCurrent()) return;
     // The main player shows the first video of the project.
