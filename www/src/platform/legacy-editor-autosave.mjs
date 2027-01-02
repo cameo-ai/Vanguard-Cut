@@ -122,7 +122,7 @@ export async function connectLegacyEditorAutosave({
       onError(error, 'mark-dirty');
     }
   };
-  const markLegacyDirty = () => {
+  const markLegacyDirty = event => {
     if (projectOverride && !globalThis.vanguardRestoringMedia) {
       const project = projectOverride;
       const name = element('projectName')?.value;
@@ -136,12 +136,16 @@ export async function connectLegacyEditorAutosave({
       const startFrame = Math.min(availableFrames, Math.max(0, Math.floor((Number(element('trimStart')?.value) || 0) / 10 * fps)));
       const endFrame = Math.min(availableFrames, Math.max(startFrame, Math.ceil((Number(element('trimEnd')?.value) || 0) / 10 * fps)));
       const tracks = project.sequences.flatMap(sequence => sequence.tracks);
+      // The cuts belong to the timeline: only the trim handles may change them from here.
+      const trimming = event?.target?.id === 'trimStart' || event?.target?.id === 'trimEnd';
       const videoClip = tracks.find(track => track.type === 'video')?.clips?.[0];
       const audioClip = tracks.find(track => track.type === 'audio')?.clips?.[0];
-      if (videoClip && endFrame > startFrame) {
-        videoClip.sourceInFrame = startFrame;
-        videoClip.sourceOutFrame = endFrame;
-        videoClip.durationFrames = endFrame - startFrame;
+      if (videoClip) {
+        if (trimming && endFrame > startFrame) {
+          videoClip.sourceInFrame = startFrame;
+          videoClip.sourceOutFrame = endFrame;
+          videoClip.durationFrames = endFrame - startFrame;
+        }
         const effects = videoClip.effects?.[0];
         if (effects) {
           effects.filter = documentRef.querySelector('[data-filter].selected')?.dataset.filter || 'none';
@@ -150,7 +154,7 @@ export async function connectLegacyEditorAutosave({
           effects.saturation = Number(element('saturation')?.value) || 100;
         }
       }
-      if (audioClip?.source === 'embedded-video-audio' && endFrame > startFrame) {
+      if (trimming && audioClip?.source === 'embedded-video-audio' && endFrame > startFrame) {
         audioClip.sourceInFrame = startFrame;
         audioClip.sourceOutFrame = endFrame;
         audioClip.durationFrames = endFrame - startFrame;
@@ -160,12 +164,12 @@ export async function connectLegacyEditorAutosave({
       if (textTrack && videoClip) {
         let textClip = textTrack.clips[0];
         if (!textClip && text.trim()) {
-          textClip = { id: 'clip-text-' + project.id, timelineStartFrame: 0, durationFrames: Math.max(1, endFrame - startFrame), content: text, style: {} };
+          textClip = { id: 'clip-text-' + project.id, timelineStartFrame: 0, durationFrames: Math.max(1, videoClip.durationFrames), content: text, style: {} };
           textTrack.clips.push(textClip);
         }
         if (textClip) {
           textClip.content = text;
-          textClip.durationFrames = Math.max(1, endFrame - startFrame);
+          textClip.durationFrames = Math.max(1, videoClip.durationFrames);
           textClip.style = {
             ...(textClip.style || {}),
             fontSize: Number(element('fontSize')?.value) || 34,

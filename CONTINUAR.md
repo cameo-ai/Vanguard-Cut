@@ -20,7 +20,7 @@
 - Textos, stickers e imágenes/carátulas se guardan por proyecto en el equipo y vuelven al reabrir. Textos y stickers en `localStorage` (`vc-layers:<nombre>:<proyecto>`), archivos de imagen en IndexedDB (`vanguard-cut-images`). Cada módulo registra `{name, get, set}` en `window.vanguardLayerStores`; para guardar algo nuevo, registrar otro igual.
 - Límite: van ligados a este equipo y al id del proyecto; **no viajan dentro del archivo `.vcut`**. Los vídeos y audios ya no hay que vincularlos (ver abajo).
 - Vídeos y audios: al importarlos se guarda una copia en IndexedDB (`vanguard-cut-media`) y vuelven solos al recuperar o abrir el proyecto (`www/src/platform/media-autosave.mjs`, `www/src/core/media-restore.mjs`). Las copias sin usar se borran a los 30 días. Lo importado antes de este cambio no tiene copia. Probado en Electron sobre Linux, no en Windows ni con videos grandes.
-- Ojo: `markLegacyDirty` reescribe el recorte del primer clip con los valores del editor antiguo cada vez que hay un cambio (escribir texto, ajustar brillo). Es anterior a esto y conviene arreglarlo.
+- Arreglado: escribir texto, ajustar brillo o cambiar el nombre ya no deshace el recorte del primer clip; solo lo cambian los controles de recorte (`markLegacyDirty`).
 
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
