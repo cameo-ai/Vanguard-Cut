@@ -11,7 +11,7 @@
 - **Al terminar cada trabajo, actualizar este archivo y subirlo**: el usuario alterna entre varias IA.
 - Si no se puede leer o subir al repositorio, decirlo antes de programar, para no repetir trabajo sobre código viejo.
 - Cada video, audio, foto y texto debe tener su propia fila en la línea de tiempo, sin montarse.
-- Pruebas: `npm test` (271 pasaban).
+- Pruebas: `npm test` (272 pasaban).
 
 ## Hecho el 1-2 de enero de 2027
 - Audio importado en su pista y una fila por archivo, foto y texto.
@@ -23,6 +23,8 @@
 - "Guardar proyecto" genera un solo `.vcut` con todo: proyecto, textos, stickers, subtítulos, imágenes, fundidos, transición elegida, videos y audios. Se abre en otro equipo con "Abrir" (`www/src/core/project-package.mjs`, `www/src/platform/project-package.mjs`). Los `.vcut` antiguos (solo JSON) siguen abriendo. Al guardar ya no se sigue escribiendo solo sobre ese archivo: hay que volver a pulsar Guardar. En Android se guarda como antes. No incluye los favoritos de transiciones. Probado en Electron sobre Linux con videos cortos, entre dos perfiles.
 - Cada subtítulo tiene su propia fila en la línea de tiempo; los de la pista 2 van debajo.
 - Arreglado: escribir texto, ajustar brillo o cambiar el nombre ya no deshace el recorte del primer clip; solo lo cambian los controles de recorte (`markLegacyDirty`).
+
+- La imagen puesta al final ya se reproduce en la vista previa: el reloj usa `minimumEndFrame` = `window.vanguardExtraEnd()` (`www/src/core/timeline-playback-controller.mjs`, `www/src/platform/timeline-preview.mjs`). Probado en Electron sobre Linux. El total mostrado se actualiza al reproducir o mover el cursor.
 
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
@@ -46,7 +48,7 @@ Quien haga uno, que lo marque aquí como hecho.
 1. Probar guardar/abrir el `.vcut` completo en Windows con videos grandes.
 2. Dos subtítulos de la misma pista que coinciden en el tiempo se dibujan uno encima del otro en el video. Abrir un `.vcut` con doble clic en Windows: requiere instalador (electron-builder, `fileAssociations`) y leer el archivo recibido en `electron/main.js`.
 3. Carátula/imágenes: al insertar, borrar, estirar el final o pasar a pequeña ya desplazan música, textos, stickers y subtítulos (`ripple` en `www/extras.mjs`, `www/src/core/ripple.mjs`). Mover la imagen arrastrándola o recortar su inicio **no** arrastra lo demás. Lo que empezó antes del punto de inserción (p. ej. música de fondo) no se corta ni se mueve.
-4. La imagen puesta al final no se reproduce (la vista previa para al acabar el video).
+4. (HECHO) Imagen al final en la vista previa.
 5. La misma transición se aplica a todos los cortes.
 6. Marcas al ritmo de la música (propuesta desde DaVinci Resolve).
 

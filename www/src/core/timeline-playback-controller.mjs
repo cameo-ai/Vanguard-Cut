@@ -20,6 +20,7 @@ export class TimelinePlaybackController {
   #cancelFrame;
   #now;
   #onFrame;
+  #minimumEndFrame;
 
   constructor({
     project,
@@ -28,6 +29,7 @@ export class TimelinePlaybackController {
     cancelFrame,
     now = () => globalThis.performance?.now?.() ?? Date.now(),
     onFrame = () => {},
+    minimumEndFrame = () => 0,
   }) {
     if (typeof requestFrame !== "function" || typeof cancelFrame !== "function") {
       throw new TypeError("Playback requires requestFrame and cancelFrame functions.");
@@ -39,20 +41,22 @@ export class TimelinePlaybackController {
     this.#cancelFrame = cancelFrame;
     this.#now = now;
     this.#onFrame = onFrame;
+    this.#minimumEndFrame = minimumEndFrame;
     this.#setProject(project, sequenceId);
     this.#emit();
   }
 
   get currentFrame() { return this.#frame; }
   get isPlaying() { return this.#playing; }
-  get endFrame() { return this.#bounds.endFrame; }
+  // Layers outside the project (images, covers) can last longer than the clips.
+  get endFrame() { return Math.max(this.#bounds.endFrame, Math.round(this.#minimumEndFrame()) || 0); }
 
   seek(frame) {
-    if (!Number.isSafeInteger(frame) || frame < 0 || frame > this.#bounds.endFrame) {
+    if (!Number.isSafeInteger(frame) || frame < 0 || frame > this.endFrame) {
       throw new RangeError("Seek frame is outside the sequence bounds.");
     }
     this.#frame = frame;
-    this.#ended = frame >= this.#bounds.endFrame;
+    this.#ended = frame >= this.endFrame;
     if (this.#playing) {
       this.#anchorFrame = frame;
       this.#anchorTime = this.#now();
@@ -62,8 +66,8 @@ export class TimelinePlaybackController {
   }
 
   play() {
-    if (this.#playing || this.#bounds.endFrame === 0) return;
-    if (this.#ended || this.#frame >= this.#bounds.endFrame) this.#frame = 0;
+    if (this.#playing || this.endFrame === 0) return;
+    if (this.#ended || this.#frame >= this.endFrame) this.#frame = 0;
     this.#ended = false;
     this.#playing = true;
     this.#anchorFrame = this.#frame;
@@ -109,8 +113,8 @@ export class TimelinePlaybackController {
         elapsedMs * this.#rate.numerator / (1000 * this.#rate.denominator),
       );
       const nextFrame = this.#anchorFrame + elapsedFrames;
-      if (nextFrame >= this.#bounds.endFrame) {
-        this.#frame = Math.max(0, this.#bounds.endFrame - 1);
+      if (nextFrame >= this.endFrame) {
+        this.#frame = Math.max(0, this.endFrame - 1);
         this.#ended = true;
         this.#emit();
         this.pause();

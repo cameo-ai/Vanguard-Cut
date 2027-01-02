@@ -218,6 +218,10 @@ function initialize(project, { forceRecreate = false } = {}) {
       cancelFrame: id => cancelAnimationFrame(id),
       now: () => audioMixer.getClockTimeMs(),
       onFrame: queueRender,
+      minimumEndFrame: () => {
+        const { numerator, denominator } = project.settings.frameRate;
+        return (globalThis.vanguardExtraEnd?.() || 0) * numerator / denominator;
+      },
     });
     setActive(true);
     controller.seek(0);

@@ -110,3 +110,20 @@ test("rejects out-of-range seeks and requires an injected scheduler", () => {
   assert.throws(() => playback.seek(-1), /outside the sequence bounds/);
   assert.throws(() => playback.seek(91), /outside the sequence bounds/);
 });
+
+test("playback continues over layers that outlast the clips", () => {
+  const clock = fakeClock();
+  let extra = 0;
+  const controller = new TimelinePlaybackController({ project: fixture(), ...clock, minimumEndFrame: () => extra });
+  assert.equal(controller.endFrame, 90);
+  extra = 180;
+  assert.equal(controller.endFrame, 180);
+  controller.seek(89);
+  controller.play();
+  clock.advance(2000);
+  assert.ok(controller.currentFrame > 89);
+  assert.equal(controller.isPlaying, true);
+  clock.advance(5000);
+  assert.equal(controller.currentFrame, 179);
+  assert.equal(controller.isPlaying, false);
+});
