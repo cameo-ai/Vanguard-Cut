@@ -21,7 +21,7 @@
 - Límite: van ligados a este equipo y al id del proyecto.
 - Vídeos y audios: al importarlos se guarda una copia en IndexedDB (`vanguard-cut-media`) y vuelven solos al recuperar o abrir el proyecto (`www/src/platform/media-autosave.mjs`, `www/src/core/media-restore.mjs`). Las copias sin usar se borran a los 30 días. Lo importado antes de este cambio no tiene copia. Probado en Electron sobre Linux, no en Windows ni con videos grandes.
 - "Guardar proyecto" genera un solo `.vcut` con todo: proyecto, textos, stickers, subtítulos, imágenes, fundidos, transición elegida, videos y audios. Se abre en otro equipo con "Abrir" (`www/src/core/project-package.mjs`, `www/src/platform/project-package.mjs`). Los `.vcut` antiguos (solo JSON) siguen abriendo. Al guardar ya no se sigue escribiendo solo sobre ese archivo: hay que volver a pulsar Guardar. En Android se guarda como antes. No incluye los favoritos de transiciones. Probado en Electron sobre Linux con videos cortos, entre dos perfiles.
-- Los subtítulos que coinciden en el tiempo van en filas distintas de la línea de tiempo (los que no coinciden comparten fila). La pista 2 queda debajo de la 1.
+- Cada subtítulo tiene su propia fila en la línea de tiempo; los de la pista 2 van debajo.
 - Arreglado: escribir texto, ajustar brillo o cambiar el nombre ya no deshace el recorte del primer clip; solo lo cambian los controles de recorte (`markLegacyDirty`).
 
 ## Ramas duplicadas (no fusionar)
@@ -37,7 +37,7 @@ El usuario aprobó borrar `vista-general`, pero el borrado desde la nube falló;
 ## Pendiente
 
 ### Pedido por el usuario el 2 de enero, en este orden
-A. Cada subtítulo en su propia fila de la línea de tiempo, aunque no se monten (`timeline()` en `www/captions-stickers.js`).
+A. (HECHO) Cada subtítulo en su propia fila de la línea de tiempo, aunque no se monten (`timeline()` en `www/captions-stickers.js`).
 B. Al insertar la carátula o una imagen a pantalla completa, desplazar también la música, los textos y los stickers (y los subtítulos), no solo los videos. Ver `place()`/`reflow` en `www/extras.mjs`, `window.vanguardShiftCaptions` y `window.vanguardReserved`.
 
 Quien haga uno, que lo marque aquí como hecho.
