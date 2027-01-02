@@ -47,16 +47,53 @@ function drag(element, move, done) {
   element.onpointermove = event => { if (element.hasPointerCapture(event.pointerId)) { event.stopPropagation(); move(event); element.from = event.clientX; } };
   element.onpointerup = done;
 }
+// The imported pictures are kept in the browser database, so they survive closing the app.
+const database = () => new Promise((resolve, reject) => {
+  const request = indexedDB.open("vanguard-cut-images", 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("files");
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+async function files(mode, run) {
+  const db = await database();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction("files", mode);
+      const request = run(transaction.objectStore("files"));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally { db.close(); }
+}
+const library = [];
+function remove(item) {
+  const index = images.indexOf(item);
+  if (index >= 0) images.splice(index, 1);
+  item.view.remove(); item.block.remove();
+}
+function addThumbnail(key, name, blob) {
+  const source = make("img", { src: URL.createObjectURL(blob), alt: name });
+  source.dataset.key = key;
+  const add = (textContent, where) => make("button", { type: "button", textContent, onclick: () => place(source, where()) });
+  library.push({ key, name, source });
+  list.append(make("div", { className: "f-image" }, source, add("Al inicio", () => 0), add("En el cursor", now), add("Al final", videoEnd)));
+  return source;
+}
 function place(source, at) {
   // Cut the video under the cursor first, so the image goes between the two halves.
   if (at > 0 && at < videoEnd()) document.getElementById("splitAtPlayhead").click();
   // A new full-screen image waits for any other one to finish instead of covering it.
   for (const other of [...images].filter(entry => !entry.small).sort((a, b) => a.start - b.start)) if (at < other.end && at + 3 > other.start) at = other.end;
-  const item = { source, start: at, end: at + 3, small: false, x: 0.5, y: 0.5, size: 0.4 };
+  create(source, { start: at, end: at + 3 });
+  setTimeout(reflow, 700);
+}
+// Builds the block and the picture; restoring uses it directly so the video is not cut again.
+function create(source, saved) {
+  const item = { small: false, x: 0.5, y: 0.5, size: 0.4, ...saved, source };
   item.view = make("img", { src: source.src, draggable: false });
   const head = make("i"), edge = make("i", { className: "end" }), label = make("span", { textContent: "🖼 " + source.alt });
   item.block = make("button", { type: "button", className: "t-block f-block", title: "Arrastra para mover. Doble clic: pantalla completa o pequeña" }, head, label, edge,
-    make("b", { textContent: "✕", onpointerdown: event => { event.stopPropagation(); images.splice(images.indexOf(item), 1); item.view.remove(); item.block.remove(); reflow(); } }));
+    make("b", { textContent: "✕", onpointerdown: event => { event.stopPropagation(); remove(item); reflow(); } }));
   const step = event => (event.clientX - (event.target.from ?? event.clientX)) / pixels();
   drag(item.block, event => { const moved = Math.max(-item.start, (event.clientX - item.block.from) / pixels()); item.start += moved; item.end += moved; }, reflow);
   drag(head, event => { item.start = Math.max(0, Math.min(item.end - 0.3, item.start + step(event))); }, reflow);
@@ -68,14 +105,37 @@ function place(source, at) {
   });
   item.view.onwheel = event => { event.preventDefault(); item.size = Math.max(0.1, Math.min(1.5, item.size - Math.sign(event.deltaY) * 0.05)); };
   images.push(item); row.append(item.block); stage.append(item.view);
-  setTimeout(reflow, 700);
 }
+let restoring = 0;
+(window.vanguardLayerStores ||= []).push({
+  name: "images",
+  get: () => ({
+    library: library.map(({ key, name }) => ({ key, name })),
+    placed: images.map(({ source, start, end, small, x, y, size }) => ({ key: source.dataset.key, start, end, small, x, y, size })),
+  }),
+  async set(data) {
+    const turn = ++restoring;
+    [...images].forEach(remove); library.length = 0; list.replaceChildren();
+    const found = await Promise.all((data?.library || []).map(async entry => ({ ...entry, blob: await files("readonly", store => store.get(entry.key)) })));
+    if (turn !== restoring) return;
+    for (const { key, name, blob } of found) if (blob) addThumbnail(key, name, blob);
+    for (const { key, ...saved } of data?.placed || []) {
+      const entry = library.find(item => item.key === key);
+      if (!entry) continue;
+      await entry.source.decode().catch(() => {});
+      if (turn !== restoring) return;
+      create(entry.source, saved);
+    }
+    // Clips that arrived first may have taken the place of a full-screen image: make room again.
+    if (images.some(item => !item.small) && window.vanguardTimelineClips?.().length) reflow();
+  },
+});
 const input = make("input", { type: "file", accept: "image/*", multiple: true, hidden: true, id: "imageInput" });
 input.onchange = () => {
   for (const file of input.files) {
-    const source = make("img", { src: URL.createObjectURL(file), alt: file.name });
-    const add = (textContent, where) => make("button", { type: "button", textContent, onclick: () => place(source, where()) });
-    list.append(make("div", { className: "f-image" }, source, add("Al inicio", () => 0), add("En el cursor", now), add("Al final", videoEnd)));
+    const key = crypto.randomUUID();
+    addThumbnail(key, file.name, file);
+    files("readwrite", store => store.put(file, key)).catch(error => console.warn("No se pudo guardar la imagen", error));
   }
   input.value = "";
 };

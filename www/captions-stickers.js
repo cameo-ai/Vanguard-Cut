@@ -300,8 +300,13 @@
     for (const cue of captions) for (const item of [cue, ...(cue.words || [])]) { item.start = Math.max(0, item.start + moved); item.end = Math.max(0, item.end + moved); }
     shown = null; render();
   };
-  function addSticker(src) {
-    const item = { x: .5, y: .4, size: 72, start: now(), end: now() + 4, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
+  (window.vanguardLayerStores ||= []).push({
+    name: 'stickers',
+    get: () => stickers.map(({ image, x, y, size, start, end }) => ({ src: image.getAttribute('src'), x, y, size, start, end })),
+    set: data => { [...stickers].forEach(removeSticker); (data || []).forEach(({ src, ...saved }) => addSticker(src, saved)); },
+  });
+  function addSticker(src, saved) {
+    const item = { x: .5, y: .4, size: 72, start: now(), end: now() + 4, ...saved, image: make('img', { src, alt: 'sticker', draggable: false }) }, el = make('div', { className: 's-item', title: 'Arrastra. Rueda: tamaño. Doble clic: quitar' });
     const place = () => Object.assign(el.style, { left: item.x * 100 + '%', top: item.y * 100 + '%', width: item.size + 'px' });
     el.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); el.setPointerCapture(event.pointerId); };
     el.onpointermove = event => {

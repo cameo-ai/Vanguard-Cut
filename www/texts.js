@@ -19,9 +19,14 @@
     element.onpointerdown = event => { event.preventDefault(); event.stopPropagation(); element.setPointerCapture(event.pointerId); element.from = event.clientX; };
     element.onpointermove = event => { if (element.hasPointerCapture(event.pointerId)) { event.stopPropagation(); move(event); element.from = event.clientX; } };
   }
-  function add() {
-    const typed = $('overlayText').value.trim();
-    const item = { text: typed || 'Nuevo texto', color: $('textColor').value, style: window.vanguardTextStyle, size: 34, x: .5, y: .2 + (texts.length % 5) * .14, start: now(), end: now() + 4 };
+  function remove(item) {
+    const index = texts.indexOf(item);
+    if (index >= 0) texts.splice(index, 1);
+    item.view.remove(); item.block.remove(); item.entry.remove();
+  }
+  function add(saved) {
+    const typed = saved ? '' : $('overlayText').value.trim();
+    const item = { text: typed || 'Nuevo texto', color: $('textColor').value, style: window.vanguardTextStyle, size: 34, x: .5, y: .2 + (texts.length % 5) * .14, start: now(), end: now() + 4, ...saved };
     // The text typed above becomes this new layer, so the box is free for the next one.
     if (typed) { $('overlayText').value = ''; $('overlayText').dispatchEvent(new Event('input', { bubbles: true })); }
     item.view = make('div', { className: 'x-text' });
@@ -35,10 +40,16 @@
     drag(edge, event => { item.end = Math.max(item.start + .3, item.end + (event.clientX - edge.from) / pixels()); });
     const field = (type, key, extra = {}) => make('input', { type, value: item[key], ...extra, oninput: event => { item[key] = type === 'range' ? Number(event.target.value) : event.target.value; paint(item); } });
     const entry = make('div', { className: 'x-entry' }, field('text', 'text'), field('color', 'color'), field('range', 'size', { min: 12, max: 120 }),
-      make('button', { type: 'button', textContent: '✕', onclick: () => { texts.splice(texts.indexOf(item), 1); item.view.remove(); item.block.remove(); entry.remove(); } }));
+      make('button', { type: 'button', textContent: '✕', onclick: () => remove(item) }));
+    item.entry = entry;
     texts.push(item); list.append(entry); row.append(item.block); layer().append(item.view); paint(item);
   }
-  $('panel-text').prepend(make('button', { type: 'button', className: 'd-import', textContent: '＋ Agregar otro texto', onclick: add }), list);
+  $('panel-text').prepend(make('button', { type: 'button', className: 'd-import', textContent: '＋ Agregar otro texto', onclick: () => add() }), list);
+  (window.vanguardLayerStores ||= []).push({
+    name: 'texts',
+    get: () => texts.map(({ text, color, style, size, x, y, start, end }) => ({ text, color, style, size, x, y, start, end })),
+    set: saved => { [...texts].forEach(remove); (saved || []).forEach(add); },
+  });
 
   setInterval(() => {
     const unit = (layer()?.clientWidth || 360) / 360, tracks = $('timelineTracks');
