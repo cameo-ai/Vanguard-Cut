@@ -70,9 +70,22 @@
     if (tracks.lastElementChild !== row) tracks.append(row); // Keep it below the labelled tracks.
     if (row.dataset.key === key) return;
     row.dataset.key = key;
+    // Subtitles that meet in time go on separate rows; the second text track stays under the first.
+    const lanes = [], place = new Map();
+    for (const track of [1, 2]) {
+      const first = lanes.length;
+      for (const cue of captions.filter(item => (item.track || 1) === track).sort((a, b) => a.start - b.start)) {
+        const left = cue.start * px, right = left + Math.max(8, (cue.end - cue.start) * px);
+        let lane = lanes.findIndex((end, i) => i >= first && end <= left + 0.5);
+        if (lane < 0) lane = lanes.length;
+        lanes[lane] = right; place.set(cue, lane);
+      }
+    }
+    row.style.height = lanes.length * 30 + 'px';
+    row.style.margin = lanes.length ? '' : '0';
     row.replaceChildren(...captions.map(cue => {
       const block = button(cue.text, event => { event.stopPropagation(); selected = cue; sync(); seek(cue.start); editor.value = cue.text; document.querySelector('.rail-btn[data-panel="captions"]').click(); editor.focus(); editor.select(); });
-      block.style.top = cue.track === 2 ? '30px' : '0';
+      block.style.top = place.get(cue) * 30 + 'px';
       Object.assign(block.style, { left: cue.start * px + 'px', width: Math.max(8, (cue.end - cue.start) * px) + 'px' });
       return block;
     }));

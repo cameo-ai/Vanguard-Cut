@@ -21,6 +21,7 @@
 - Límite: van ligados a este equipo y al id del proyecto.
 - Vídeos y audios: al importarlos se guarda una copia en IndexedDB (`vanguard-cut-media`) y vuelven solos al recuperar o abrir el proyecto (`www/src/platform/media-autosave.mjs`, `www/src/core/media-restore.mjs`). Las copias sin usar se borran a los 30 días. Lo importado antes de este cambio no tiene copia. Probado en Electron sobre Linux, no en Windows ni con videos grandes.
 - "Guardar proyecto" genera un solo `.vcut` con todo: proyecto, textos, stickers, subtítulos, imágenes, fundidos, transición elegida, videos y audios. Se abre en otro equipo con "Abrir" (`www/src/core/project-package.mjs`, `www/src/platform/project-package.mjs`). Los `.vcut` antiguos (solo JSON) siguen abriendo. Al guardar ya no se sigue escribiendo solo sobre ese archivo: hay que volver a pulsar Guardar. En Android se guarda como antes. No incluye los favoritos de transiciones. Probado en Electron sobre Linux con videos cortos, entre dos perfiles.
+- Los subtítulos que coinciden en el tiempo van en filas distintas de la línea de tiempo (los que no coinciden comparten fila). La pista 2 queda debajo de la 1.
 - Arreglado: escribir texto, ajustar brillo o cambiar el nombre ya no deshace el recorte del primer clip; solo lo cambian los controles de recorte (`markLegacyDirty`).
 
 ## Ramas duplicadas (no fusionar)
@@ -35,7 +36,7 @@ El usuario aprobó borrar `vista-general`, pero el borrado desde la nube falló;
 
 ## Pendiente
 1. Probar guardar/abrir el `.vcut` completo en Windows con videos grandes.
-2. Los subtítulos comparten una fila.
+2. Dos subtítulos de la misma pista que coinciden en el tiempo se dibujan uno encima del otro en el video. Abrir un `.vcut` con doble clic en Windows: requiere instalador (electron-builder, `fileAssociations`) y leer el archivo recibido en `electron/main.js`.
 3. Carátula e imágenes no desplazan música, textos ni stickers; las imágenes tampoco los subtítulos.
 4. La imagen puesta al final no se reproduce (la vista previa para al acabar el video).
 5. La misma transición se aplica a todos los cortes.
