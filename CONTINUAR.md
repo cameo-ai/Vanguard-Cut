@@ -35,6 +35,14 @@ El usuario aprobó borrar `vista-general`, pero el borrado desde la nube falló;
 - En la prueba de navegador aparece `Timed out waiting for video loadedmetadata`; no se investigó la causa.
 
 ## Pendiente
+
+### Pedido por el usuario el 2 de enero, en este orden
+A. Cada subtítulo en su propia fila de la línea de tiempo, aunque no se monten (`timeline()` en `www/captions-stickers.js`).
+B. Al insertar la carátula o una imagen a pantalla completa, desplazar también la música, los textos y los stickers (y los subtítulos), no solo los videos. Ver `place()`/`reflow` en `www/extras.mjs`, `window.vanguardShiftCaptions` y `window.vanguardReserved`.
+
+Quien haga uno, que lo marque aquí como hecho.
+
+### Resto
 1. Probar guardar/abrir el `.vcut` completo en Windows con videos grandes.
 2. Dos subtítulos de la misma pista que coinciden en el tiempo se dibujan uno encima del otro en el video. Abrir un `.vcut` con doble clic en Windows: requiere instalador (electron-builder, `fileAssociations`) y leer el archivo recibido en `electron/main.js`.
 3. Carátula e imágenes no desplazan música, textos ni stickers; las imágenes tampoco los subtítulos.
