@@ -6,14 +6,45 @@
   frame.append(view);
   const gl = view.getContext('webgl', { preserveDrawingBuffer: true });
   const before = document.createElement('canvas'), pen = before.getContext('2d');
-  let program = null, chosen = null;
+  let chosen = null, demoProgram = null;
+  const programs = new Map(); // One compiled shader per transition; null when this computer cannot run it.
+  function programFor(name) {
+    const item = gl && all.find(entry => entry.n === name);
+    if (!item) return null;
+    if (gl.isContextLost()) return null;
+    if (!programs.has(name)) programs.set(name, build(item));
+    return programs.get(name);
+  }
+  // The graphics card can drop the context; everything is rebuilt when it comes back.
+  view.addEventListener('webglcontextlost', event => event.preventDefault());
+  view.addEventListener('webglcontextrestored', () => { programs.clear(); textures.length = 0; demo = 0; });
+  // A cut can have its own transition, kept by the id of the clip that comes in. '' means none.
+  let own = {};
+  try { own = JSON.parse(localStorage.getItem('vc-cut-transitions')) || {}; } catch { /* kept for this session */ }
+  const remember = () => { try { localStorage.setItem('vc-cut-transitions', JSON.stringify(own)); } catch { /* kept for this session */ } };
+  const programOf = clipId => programFor(clipId in own ? own[clipId] : chosen?.n);
+  window.vanguardCutTransitions = {
+    get: ids => Object.fromEntries(ids.filter(id => id in own).map(id => [id, own[id]])),
+    set: saved => { Object.assign(own, saved); remember(); },
+  };
   const select = Object.assign(document.createElement('select'), { className: 'secondary', id: 'transitionSelect' });
   select.append(new Option('Transición: ninguna', ''), ...all.map((item, i) => new Option('Transición: ' + item.n, i)));
-  select.onchange = () => { chosen = all[select.value] || null; program = chosen && gl ? build(chosen) : null; if (chosen && !program) select.title = 'No compatible con este equipo'; demo = program ? performance.now() : 0; };
+  const sample = name => { demoProgram = programFor(name); demo = demoProgram ? performance.now() : 0; return demoProgram; };
+  select.onchange = () => { chosen = all[select.value] || null; select.title = !sample(chosen?.n) && chosen ? 'No compatible con este equipo' : ''; };
+  const single = Object.assign(document.createElement('select'), { className: 'secondary', id: 'cutTransitionSelect', disabled: true });
+  single.append(new Option('Este corte: como los demás', '*'), new Option('Este corte: sin transición', ''), ...all.map(item => new Option('Este corte: ' + item.n, item.n)));
+  let cutClip = null;
+  single.onchange = () => {
+    if (!cutClip) return;
+    if (single.value === '*') delete own[cutClip]; else own[cutClip] = single.value;
+    remember();
+    sample(cutClip in own ? own[cutClip] : chosen?.n);
+  };
   let demo = 0;
   // Used by the exporter: draws the chosen transition between two pictures.
-  window.vanguardTransition = (from, to, progress) => {
+  const draw = (program, from, to, progress) => {
     if (!program) return null;
+    gl.useProgram(program);
     view.width = to.width; view.height = to.height; gl.viewport(0, 0, to.width, to.height);
     texture(0, from); texture(1, to);
     gl.uniform1f(gl.getUniformLocation(program, 'progress'), progress);
@@ -21,7 +52,8 @@
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return view;
   };
-  document.querySelector('.timeline-actions')?.append(select);
+  window.vanguardTransition = (from, to, progress, clipId) => draw(programOf(clipId), from, to, progress);
+  document.querySelector('.timeline-actions')?.append(select, single);
   function build(item) {
     const shader = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(made, s); };
     const made = gl.createProgram();
@@ -58,31 +90,37 @@
   const paint = meter.getContext('2d'), data = new Float32Array(256);
   function tick() {
     const rate = window.vanguardFps || 30, at = (window.vanguardTimelineFrame ?? 0) / rate;
-    const cuts = (window.vanguardTimelineClips?.() || []).slice(1).map(clip => clip.timelineStartFrame / rate);
-    const cut = cuts.find(value => at >= value && at < value + 0.7);
+    const cuts = (window.vanguardTimelineClips?.() || []).slice(1).map(clip => ({ id: clip.id, at: clip.timelineStartFrame / rate }));
+    const cut = cuts.find(value => at >= value.at && at < value.at + 0.7);
+    const program = cut && programOf(cut.id);
+    // The second list changes the cut where the selected clip comes in; the first clip has none.
+    const picked = window.vanguardSelectedClip?.()?.id;
+    const clipId = cuts.some(value => value.id === picked) ? picked : null;
+    if (clipId !== cutClip) { cutClip = clipId; single.disabled = !clipId; single.value = clipId in own ? own[clipId] : '*'; }
     const video = document.getElementById('video');
     const picture = frame.classList.contains('vc-smooth') ? video : frame.querySelector('canvas:not(.x-gl)') || video;
     const width = picture.videoWidth || picture.width, height = picture.videoHeight || picture.height;
     // Choosing a transition plays a one-second sample from black, so it can be seen without a cut.
-    if (demo && program && width) {
+    if (demo && demoProgram && width) {
       const progress = (performance.now() - demo) / 1000;
       const black = Object.assign(document.createElement('canvas'), { width, height });
       black.getContext('2d').fillRect(0, 0, width, height);
       const still = Object.assign(document.createElement('canvas'), { width, height });
       still.getContext('2d').drawImage(picture, 0, 0, width, height);
       view.hidden = progress >= 1;
-      if (progress < 1) window.vanguardTransition(black, still, progress); else demo = 0;
+      if (progress < 1) draw(demoProgram, black, still, progress); else demo = 0;
       requestAnimationFrame(tick);
       return;
     }
-    view.hidden = !(program && cut !== undefined && width && before.width);
+    view.hidden = !(program && width && before.width);
     if (cut === undefined && width) {
       // Remember the last picture, to use as the outgoing side of the next cut.
       before.width = width; before.height = height; pen.drawImage(picture, 0, 0);
     } else if (!view.hidden) {
       view.width = width; view.height = height; gl.viewport(0, 0, width, height);
+      gl.useProgram(program);
       texture(0, before); texture(1, picture);
-      gl.uniform1f(gl.getUniformLocation(program, 'progress'), (at - cut) / 0.7);
+      gl.uniform1f(gl.getUniformLocation(program, 'progress'), (at - cut.at) / 0.7);
       gl.uniform1f(gl.getUniformLocation(program, 'ratio'), width / height);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

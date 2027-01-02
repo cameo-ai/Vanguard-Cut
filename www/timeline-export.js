@@ -36,7 +36,7 @@
     const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: quality >= 1080 ? 8e6 : 4e6 }), chunks = [];
     recorder.ondataavailable = event => chunks.push(event.data);
     const finished = new Promise(resolve => { recorder.onstop = resolve; });
-    const cuts = clips.filter(item => item.track === anyVideo[0]).map(item => item.start).sort((x, y) => x - y).slice(1);
+    const cuts = clips.filter(item => item.track === anyVideo[0]).sort((x, y) => x.start - y.start).slice(1);
     await audio.resume();
     recorder.start(500);
     const began = performance.now();
@@ -58,8 +58,8 @@
           ctx.drawImage(item.el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
           ctx.globalAlpha = 1;
         }
-        const cut = cuts.find(value => t >= value && t < value + 0.7);
-        const mixed = cut !== undefined && window.vanguardTransition?.(before, canvas, (t - cut) / 0.7);
+        const cut = cuts.find(item => t >= item.start && t < item.start + 0.7);
+        const mixed = cut !== undefined && window.vanguardTransition?.(before, canvas, (t - cut.start) / 0.7, cut.clip.id);
         if (mixed) ctx.drawImage(mixed, 0, 0);
         else if (cut === undefined) before.getContext('2d').drawImage(canvas, 0, 0);
         const text = $('overlayText').value.trim();
@@ -168,7 +168,7 @@
   const search = make('input', { className: 'c-editor', placeholder: 'Buscar (fade, zoom, wipe, cube…)',
     oninput: () => [...list.children].forEach(button => { button.hidden = !button.textContent.toLowerCase().includes(search.value.toLowerCase()); }) });
   const panel = make('section', { className: 'panel', id: 'panel-transitions' });
-  panel.append(make('h2', { textContent: 'Transiciones' }), make('p', { textContent: 'Toca una para ver una muestra. Se usa en cada corte.' }), search, list);
+  panel.append(make('h2', { textContent: 'Transiciones' }), make('p', { textContent: 'Toca una para ver una muestra. Se usa en todos los cortes. Para cambiar solo uno, selecciona el clip que entra y usa «Este corte», sobre la línea de tiempo.' }), search, list);
   document.querySelector('.sidebar').append(panel);
   const open = tab('⧉', 'Transiciones', () => {
     document.querySelectorAll('.rail-btn').forEach(other => other.classList.toggle('active', other === open));

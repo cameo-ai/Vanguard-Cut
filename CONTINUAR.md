@@ -28,6 +28,8 @@
 
 - Subtítulos que coinciden en el tiempo ya no se montan: se apilan en la vista previa y en el dibujo del video (`www/src/core/caption-stack.mjs`). El primero de la pista 1 no se mueve. Probado en Electron sobre Linux, no en un archivo exportado.
 
+- Cada corte puede tener su propia transición: seleccionar el clip que entra y usar «Este corte» sobre la línea de tiempo (`www/transitions.js`, `localStorage` `vc-cut-transitions`, por id de clip; se guarda en el `.vcut`). La lista general sigue valiendo para los cortes sin elección propia. Vista previa probada en Electron sobre Linux; en algunas corridas el WebGL por software perdió el contexto. No probado: exportación ni guardar/abrir `.vcut` con esta opción.
+
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
 - `feat/vista-general`: ya incluida en la rama de trabajo.
@@ -51,7 +53,7 @@ Quien haga uno, que lo marque aquí como hecho.
 2. (HECHO) Subtítulos montados. Pendiente: abrir un `.vcut` con doble clic en Windows: requiere instalador (electron-builder, `fileAssociations`) y leer el archivo recibido en `electron/main.js`.
 3. Carátula/imágenes: al insertar, borrar, estirar el final o pasar a pequeña ya desplazan música, textos, stickers y subtítulos (`ripple` en `www/extras.mjs`, `www/src/core/ripple.mjs`). Mover la imagen arrastrándola o recortar su inicio **no** arrastra lo demás. Lo que empezó antes del punto de inserción (p. ej. música de fondo) no se corta ni se mueve.
 4. (HECHO) Imagen al final en la vista previa.
-5. La misma transición se aplica a todos los cortes.
+5. (HECHO) Transición distinta por corte.
 6. Marcas al ritmo de la música (propuesta desde DaVinci Resolve).
 
 ## Ideas propuestas, no pedidas aún
