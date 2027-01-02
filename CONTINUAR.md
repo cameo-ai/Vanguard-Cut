@@ -11,7 +11,7 @@
 - **Al terminar cada trabajo, actualizar este archivo y subirlo**: el usuario alterna entre varias IA.
 - Si no se puede leer o subir al repositorio, decirlo antes de programar, para no repetir trabajo sobre código viejo.
 - Cada video, audio, foto y texto debe tener su propia fila en la línea de tiempo, sin montarse.
-- Pruebas: `npm test` (275 pasaban).
+- Pruebas: `npm test` (278 pasaban).
 
 ## Hecho el 1-2 de enero de 2027
 - Audio importado en su pista y una fila por archivo, foto y texto.
@@ -29,6 +29,9 @@
 - Subtítulos que coinciden en el tiempo ya no se montan: se apilan en la vista previa y en el dibujo del video (`www/src/core/caption-stack.mjs`). El primero de la pista 1 no se mueve. Probado en Electron sobre Linux, no en un archivo exportado.
 
 - Cada corte puede tener su propia transición: seleccionar el clip que entra y usar «Este corte» sobre la línea de tiempo (`www/transitions.js`, `localStorage` `vc-cut-transitions`, por id de clip; se guarda en el `.vcut`). La lista general sigue valiendo para los cortes sin elección propia. Vista previa probada en Electron sobre Linux; en algunas corridas el WebGL por software perdió el contexto. No probado: exportación ni guardar/abrir `.vcut` con esta opción.
+
+- Croma verde por clip (panel «Croma» a la derecha): color, tomar color con un clic, tolerancia, suavizado, detrás negro/otra pista, color o imagen, aplicar a todos (`www/src/core/chroma-key.mjs`, `www/src/platform/chroma-panel.mjs`, `localStorage` `vc-clip-chroma`, se incluye en `.vcut`). Probado en Electron sobre Linux con un video verde sintético, vista previa y un fotograma exportado. No probado: material real, videos grandes, guardar/abrir `.vcut` con croma. Al dividir un clip, la mitad nueva no hereda el croma.
+- Quitar el fondo sin tela verde (IA con Transformers.js): propuesto, no hecho.
 
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
