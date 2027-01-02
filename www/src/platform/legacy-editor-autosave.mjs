@@ -123,7 +123,7 @@ export async function connectLegacyEditorAutosave({
     }
   };
   const markLegacyDirty = () => {
-    if (projectOverride) {
+    if (projectOverride && !globalThis.vanguardRestoringMedia) {
       const project = projectOverride;
       const name = element('projectName')?.value;
       if (typeof name === 'string') project.name = name;

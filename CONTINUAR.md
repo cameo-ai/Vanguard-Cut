@@ -11,14 +11,16 @@
 - **Al terminar cada trabajo, actualizar este archivo y subirlo**: el usuario alterna entre varias IA.
 - Si no se puede leer o subir al repositorio, decirlo antes de programar, para no repetir trabajo sobre código viejo.
 - Cada video, audio, foto y texto debe tener su propia fila en la línea de tiempo, sin montarse.
-- Pruebas: `npm test` (262 pasaban).
+- Pruebas: `npm test` (265 pasaban).
 
 ## Hecho el 1-2 de enero de 2027
 - Audio importado en su pista y una fila por archivo, foto y texto.
 - Vista general sobre la línea de tiempo: `www/timeline-overview.js`.
 - Stickers con fila propia, mover y cambiar duración (también los 12 emojis del panel).
 - Textos, stickers e imágenes/carátulas se guardan por proyecto en el equipo y vuelven al reabrir. Textos y stickers en `localStorage` (`vc-layers:<nombre>:<proyecto>`), archivos de imagen en IndexedDB (`vanguard-cut-images`). Cada módulo registra `{name, get, set}` en `window.vanguardLayerStores`; para guardar algo nuevo, registrar otro igual.
-- Límite: van ligados a este equipo y al id del proyecto; **no viajan dentro del archivo `.vcut`**. Los vídeos y audios hay que volver a vincularlos, como antes.
+- Límite: van ligados a este equipo y al id del proyecto; **no viajan dentro del archivo `.vcut`**. Los vídeos y audios ya no hay que vincularlos (ver abajo).
+- Vídeos y audios: al importarlos se guarda una copia en IndexedDB (`vanguard-cut-media`) y vuelven solos al recuperar o abrir el proyecto (`www/src/platform/media-autosave.mjs`, `www/src/core/media-restore.mjs`). Las copias sin usar se borran a los 30 días. Lo importado antes de este cambio no tiene copia. Probado en Electron sobre Linux, no en Windows ni con videos grandes.
+- Ojo: `markLegacyDirty` reescribe el recorte del primer clip con los valores del editor antiguo cada vez que hay un cambio (escribir texto, ajustar brillo). Es anterior a esto y conviene arreglarlo.
 
 ## Ramas duplicadas (no fusionar)
 - `vista-general`: otra versión de la vista general hecha sobre código antiguo (`www/overview.js`).
@@ -31,7 +33,7 @@ El usuario aprobó borrar `vista-general`, pero el borrado desde la nube falló;
 - En la prueba de navegador aparece `Timed out waiting for video loadedmetadata`; no se investigó la causa.
 
 ## Pendiente
-1. Meter textos, stickers e imágenes dentro del `.vcut`, y volver a vincular vídeos y audios sin pasos manuales.
+1. Meter textos, stickers e imágenes dentro del `.vcut`, y los videos si se abre en otro equipo.
 2. Los subtítulos comparten una fila.
 3. Carátula e imágenes no desplazan música, textos ni stickers; las imágenes tampoco los subtítulos.
 4. La imagen puesta al final no se reproduce (la vista previa para al acabar el video).
