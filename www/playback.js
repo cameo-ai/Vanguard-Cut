@@ -10,7 +10,7 @@
     const project = window.vanguardAutosave?.getProjectSnapshot?.();
     const clip = window.vanguardTimelineClips?.().find(item => position >= item.timelineStartFrame && position < item.timelineStartFrame + item.durationFrames);
     const same = clip && project?.media.find(item => item.id === clip.mediaId)?.name === document.getElementById('clipName')?.textContent;
-    const smooth = Boolean(playing && same && video.currentSrc && !clip.timeRemap);
+    const smooth = Boolean(playing && same && video.currentSrc && !clip.timeRemap && !window.vanguardChroma?.activeAt(project, position));
     if (smooth) {
       const wanted = (clip.sourceInFrame + position - clip.timelineStartFrame) / rate;
       if (Math.abs(video.currentTime - wanted) > 0.3) video.currentTime = wanted;

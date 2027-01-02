@@ -50,7 +50,9 @@ export function renderTimelinePlanToCanvas(plan, {
         const sourceWidth = drawable.videoWidth || drawable.width || width;
         const sourceHeight = drawable.videoHeight || drawable.height || height;
         const scale = Math.min(width / sourceWidth, height / sourceHeight);
-        context.drawImage(drawable, (width - sourceWidth * scale) / 2, (height - sourceHeight * scale) / 2, sourceWidth * scale, sourceHeight * scale);
+        const box = [(width - sourceWidth * scale) / 2, (height - sourceHeight * scale) / 2, sourceWidth * scale, sourceHeight * scale];
+        // A clip with green screen draws itself.
+        if (!globalThis.vanguardChroma?.draw(context, drawable, layer.clipId, ...box)) context.drawImage(drawable, ...box);
         renderedVideoClipIds.push(layer.clipId);
       } finally {
         context.restore();

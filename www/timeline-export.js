@@ -55,7 +55,8 @@
           const scale = Math.min(canvas.width / item.el.videoWidth, canvas.height / item.el.videoHeight);
           const w = item.el.videoWidth * scale, h = item.el.videoHeight * scale;
           ctx.globalAlpha = fade?.image ?? 1;
-          ctx.drawImage(item.el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+          const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
+          if (!window.vanguardChroma?.draw(ctx, item.el, item.clip.id, x, y, w, h)) ctx.drawImage(item.el, x, y, w, h);
           ctx.globalAlpha = 1;
         }
         const cut = cuts.find(item => t >= item.start && t < item.start + 0.7);
