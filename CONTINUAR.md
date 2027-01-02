@@ -11,7 +11,7 @@
 - **Al terminar cada trabajo, actualizar este archivo y subirlo**: el usuario alterna entre varias IA.
 - Si no se puede leer o subir al repositorio, decirlo antes de programar, para no repetir trabajo sobre código viejo.
 - Cada video, audio, foto y texto debe tener su propia fila en la línea de tiempo, sin montarse.
-- Pruebas: `npm test` (268 pasaban).
+- Pruebas: `npm test` (271 pasaban).
 
 ## Hecho el 1-2 de enero de 2027
 - Audio importado en su pista y una fila por archivo, foto y texto.
@@ -38,14 +38,14 @@ El usuario aprobó borrar `vista-general`, pero el borrado desde la nube falló;
 
 ### Pedido por el usuario el 2 de enero, en este orden
 A. (HECHO) Cada subtítulo en su propia fila de la línea de tiempo, aunque no se monten (`timeline()` en `www/captions-stickers.js`).
-B. Al insertar la carátula o una imagen a pantalla completa, desplazar también la música, los textos y los stickers (y los subtítulos), no solo los videos. Ver `place()`/`reflow` en `www/extras.mjs`, `window.vanguardShiftCaptions` y `window.vanguardReserved`.
+B. (HECHO) Al insertar la carátula o una imagen a pantalla completa, desplazar también la música, los textos y los stickers (y los subtítulos), no solo los videos. Ver `place()`/`reflow` en `www/extras.mjs`, `window.vanguardShiftCaptions` y `window.vanguardReserved`.
 
 Quien haga uno, que lo marque aquí como hecho.
 
 ### Resto
 1. Probar guardar/abrir el `.vcut` completo en Windows con videos grandes.
 2. Dos subtítulos de la misma pista que coinciden en el tiempo se dibujan uno encima del otro en el video. Abrir un `.vcut` con doble clic en Windows: requiere instalador (electron-builder, `fileAssociations`) y leer el archivo recibido en `electron/main.js`.
-3. Carátula e imágenes no desplazan música, textos ni stickers; las imágenes tampoco los subtítulos.
+3. Carátula/imágenes: al insertar, borrar, estirar el final o pasar a pequeña ya desplazan música, textos, stickers y subtítulos (`ripple` en `www/extras.mjs`, `www/src/core/ripple.mjs`). Mover la imagen arrastrándola o recortar su inicio **no** arrastra lo demás. Lo que empezó antes del punto de inserción (p. ej. música de fondo) no se corta ni se mueve.
 4. La imagen puesta al final no se reproduce (la vista previa para al acabar el video).
 5. La misma transición se aplica a todos los cortes.
 6. Marcas al ritmo de la música (propuesta desde DaVinci Resolve).

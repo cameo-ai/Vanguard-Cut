@@ -45,6 +45,9 @@
     texts.push(item); list.append(entry); row.append(item.block); layer().append(item.view); paint(item);
   }
   $('panel-text').prepend(make('button', { type: 'button', className: 'd-import', textContent: '＋ Agregar otro texto', onclick: () => add() }), list);
+  (window.vanguardRippleHooks ||= []).push((from, delta) => texts.filter(item => item.start >= from - .02).forEach(item => {
+    const by = Math.max(-item.start, delta); item.start += by; item.end += by;
+  }));
   (window.vanguardLayerStores ||= []).push({
     name: 'texts',
     get: () => texts.map(({ text, color, style, size, x, y, start, end }) => ({ text, color, style, size, x, y, start, end })),

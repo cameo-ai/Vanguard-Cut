@@ -1,3 +1,4 @@
+import { rippleClips } from "../core/ripple.mjs";
 import { createEditorState, EditorHistory } from "../core/editor-state.mjs";
 import { evaluateClipSourceFrame } from "../core/time-remap.mjs";
 import { drawAudioAutomationOverlay, attachAudioAutomationEditing } from "./audio-automation-overlay.mjs";
@@ -881,6 +882,18 @@ setInterval(() => {
 tracksHost?.addEventListener("drop", () => setTimeout(closeGaps, 100));
 globalThis.vanguardSelectedClip = () => history && allClips(history.state).find(entry => entry.track.type === "video" && entry.clip.id === selected?.clipId)?.clip;
 globalThis.vanguardPlaceClips = () => joinButton.click();
+// Imported music and voices move with the rest when an image makes room. The videos' own sound follows its video.
+globalThis.vanguardShiftAudio = (from, delta) => {
+  if (!history || !delta) return;
+  const media = new Map((history.state.project.media || []).map(item => [item.id, String(item.mimeType || "")]));
+  const commands = history.state.project.sequences[0].tracks
+    .filter(track => track.type === "audio" && !track.locked)
+    .flatMap(track => rippleClips(track.clips, from, delta, clip => media.get(clip.mediaId)?.startsWith("audio/"))
+      .map(move => ({ type: "move-clip", trackId: track.id, ...move })));
+  if (!commands.length) return;
+  execute({ type: "batch", commands });
+  document.dispatchEvent(new CustomEvent("vanguard:timeline-changed", { detail: { project: history.state.project } }));
+};
 function packedStarts(clips) {
   const reserved = [...(globalThis.vanguardReserved?.() || [])].sort((a, b) => a[0] - b[0]);
   let start = 0;

@@ -1,3 +1,4 @@
+import { rippleItems } from "./src/core/ripple.mjs";
 import { fadeLevel } from "./src/core/fade.mjs";
 
 /* Transition favourites, images and covers, and soft entry/exit for each video clip. */
@@ -42,6 +43,13 @@ window.vanguardReserved = () => images.filter(item => !item.small).map(item => [
 window.vanguardExtraEnd = () => Math.max(0, ...images.map(item => item.end));
 const videoEnd = () => Math.max(0, ...(window.vanguardTimelineClips?.() || []).map(clip => (clip.timelineStartFrame + clip.durationFrames) / rate()));
 const reflow = () => window.vanguardPlaceClips?.();
+// A full-screen image takes time of its own: the other images, music, texts, stickers and subtitles move with it.
+function ripple(from, delta, except) {
+  if (!delta) return;
+  rippleItems(images, from, delta, except);
+  window.vanguardShiftAudio?.(Math.round(from * rate()), Math.round(delta * rate()));
+  for (const shift of window.vanguardRippleHooks || []) shift(from, delta);
+}
 function drag(element, move, done) {
   element.onpointerdown = event => { event.preventDefault(); event.stopPropagation(); element.setPointerCapture(event.pointerId); element.from = event.clientX; };
   element.onpointermove = event => { if (element.hasPointerCapture(event.pointerId)) { event.stopPropagation(); move(event); element.from = event.clientX; } };
@@ -84,6 +92,7 @@ function place(source, at) {
   if (at > 0 && at < videoEnd()) document.getElementById("splitAtPlayhead").click();
   // A new full-screen image waits for any other one to finish instead of covering it.
   for (const other of [...images].filter(entry => !entry.small).sort((a, b) => a.start - b.start)) if (at < other.end && at + 3 > other.start) at = other.end;
+  ripple(at, 3);
   create(source, { start: at, end: at + 3 });
   setTimeout(reflow, 700);
 }
@@ -93,12 +102,22 @@ function create(source, saved) {
   item.view = make("img", { src: source.src, draggable: false });
   const head = make("i"), edge = make("i", { className: "end" }), label = make("span", { textContent: "🖼 " + source.alt });
   item.block = make("button", { type: "button", className: "t-block f-block", title: "Arrastra para mover. Doble clic: pantalla completa o pequeña" }, head, label, edge,
-    make("b", { textContent: "✕", onpointerdown: event => { event.stopPropagation(); remove(item); reflow(); } }));
+    make("b", { textContent: "✕", onpointerdown: event => { event.stopPropagation(); remove(item); if (!item.small) ripple(item.end, item.start - item.end); reflow(); } }));
   const step = event => (event.clientX - (event.target.from ?? event.clientX)) / pixels();
   drag(item.block, event => { const moved = Math.max(-item.start, (event.clientX - item.block.from) / pixels()); item.start += moved; item.end += moved; }, reflow);
   drag(head, event => { item.start = Math.max(0, Math.min(item.end - 0.3, item.start + step(event))); }, reflow);
-  drag(edge, event => { item.end = Math.max(item.start + 0.3, item.end + step(event)); }, reflow);
-  item.block.ondblclick = () => { item.small = !item.small; reflow(); };
+  // Stretching the end makes or closes room when the handle is released.
+  let before = null;
+  drag(edge, event => { before ??= item.end; item.end = Math.max(item.start + 0.3, item.end + step(event)); }, () => {
+    if (before !== null && !item.small) ripple(before, item.end - before, item);
+    before = null; reflow();
+  });
+  item.block.ondblclick = () => {
+    item.small = !item.small;
+    const length = item.end - item.start;
+    ripple(item.small ? item.end : item.start, item.small ? -length : length, item);
+    reflow();
+  };
   drag(item.view, event => {
     const box = stage.getBoundingClientRect();
     item.x = (event.clientX - box.left) / box.width; item.y = (event.clientY - box.top) / box.height;

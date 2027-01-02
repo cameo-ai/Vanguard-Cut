@@ -302,10 +302,15 @@
   document.querySelector('.rail').append(tab);
 
   window.vanguardAddSticker = src => addSticker(src);
-  window.vanguardShiftCaptions = moved => {
-    for (const cue of captions) for (const item of [cue, ...(cue.words || [])]) { item.start = Math.max(0, item.start + moved); item.end = Math.max(0, item.end + moved); }
+  window.vanguardShiftCaptions = (moved, from = 0) => {
+    for (const cue of captions.filter(item => item.start >= from - .02)) for (const item of [cue, ...(cue.words || [])]) { item.start = Math.max(0, item.start + moved); item.end = Math.max(0, item.end + moved); }
     shown = null; render();
   };
+  (window.vanguardRippleHooks ||= []).push((from, delta) => {
+    window.vanguardShiftCaptions(delta, from);
+    for (const item of stickers.filter(sticker => sticker.start >= from - .02)) { const by = Math.max(-item.start, delta); item.start += by; item.end += by; }
+    stickerTimeline();
+  });
   (window.vanguardLayerStores ||= []).push({
     name: 'stickers',
     get: () => stickers.map(({ image, x, y, size, start, end }) => ({ src: image.getAttribute('src'), x, y, size, start, end })),
